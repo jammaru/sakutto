@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { loadExtension } from './extension';
+import { installOfficialModel } from './folder-model-helpers';
 import {
   FIXTURE_ORIGIN,
   MARKER,
@@ -209,6 +210,7 @@ test.describe('unset shortcut notice', () => {
     const extension = await loadExtension('en-US');
     try {
       await resetExtensionStorage(extension.worker);
+      await installOfficialModel(extension);
       await simulateNeverAssignedShortcuts(extension.worker);
       const popup = await extension.context.newPage();
       await popup.goto(`chrome-extension://${extension.extensionId}/popup.html`);
