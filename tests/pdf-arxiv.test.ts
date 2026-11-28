@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import papers from '../bench/pdf/arxiv/corpus.json';
+import { sourceLineExposed } from '../scripts/bench/arxiv/analyze';
 import { PAPER_ID, PDF_LIMIT, pdfCache } from '../scripts/bench/arxiv/cache';
 import { compareRuns } from '../scripts/bench/arxiv/compare';
 import { RULES, runFailed, type Finding, type Run } from '../scripts/bench/arxiv/model';
@@ -149,6 +150,14 @@ describe('arXiv corpus', () => {
 });
 
 describe('arXiv baseline', () => {
+  it('counts actual left or right exposure beyond half a point, allowing flush edges', () => {
+    const line = { x: 10, width: 100 };
+    expect(sourceLineExposed(line, line)).toBe(false);
+    expect(sourceLineExposed(line, { x: 9.375, width: 101.25 })).toBe(false);
+    expect(sourceLineExposed(line, { x: 10.5, width: 99 })).toBe(false);
+    expect(sourceLineExposed(line, { x: 10.51, width: 100 })).toBe(true);
+    expect(sourceLineExposed(line, { x: 10, width: 99.49 })).toBe(true);
+  });
   it('normalizes version shorthand to a release tag and rejects branch names', () => {
     expect(releaseTag('v1.10.1')).toBe('v1.10.1');
     expect(releaseTag('1.10.1')).toBe('v1.10.1');

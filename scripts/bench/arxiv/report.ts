@@ -141,6 +141,10 @@ function conditions(run: Run, label: string): string {
 
 export async function renderReport(run: Run, serve?: ServeConfig): Promise<string> {
   const rows = findingsOf(run);
+  const edgeRule =
+    run.rules.sourceEdgeTolerancePt === undefined
+      ? '原文行の左右に余白を確保できない場合も検出します（旧ルール）。'
+      : `原文行は、左端または右端が塗りつぶし範囲から ${number(run.rules.sourceEdgeTolerancePt)} pt を超えて出たときに 1 行と数えます。`;
   const subjects = [...new Set(run.papers.map((paper) => paper.category))].sort();
   const counts = new Map<string, Map<string, Row[]>>();
   for (const row of rows) {
@@ -205,9 +209,10 @@ export async function renderReport(run: Run, serve?: ServeConfig): Promise<strin
 </style></head><body>
 <header><h1>arXiv PDF 回帰検査</h1><p>検査したコード · Sakutto ${escaped(revision(run.sakutto))}</p><p>日本語スタブ翻訳によるレイアウト検査</p></header>
 <div class="cards"><div class="card">読み込んだ論文 PDF<strong>${number(pdfCount)} 本</strong></div><div class="card">不具合らしい現象（延べ）<strong>${number(total)} 件</strong></div></div>
-<p>1 ペア・1 行・1 ブロック・段をまたぐ描画 1 回をそれぞれ 1 件と数えます。ページ全体のしきい値は、該当ページにつき指標ごとに 1 件です。同じ場所で複数の指標に該当すると、それぞれ加算します。</p>
+<p>1 ペア・1 行・1 ブロック・段をまたぐ描画 1 回をそれぞれ 1 件と数えます。ページ全体のしきい値は、該当ページにつき指標ごとに 1 件です。同じ場所で複数の指標に該当すると、それぞれ加算します。${escaped(edgeRule)}</p>
 <nav><a href="#details">該当ページを見る</a> · <a href="#summary">症状別の内訳</a> · <a href="#conditions">検査条件</a></nav>
-<section id="manual"><h2>開発中の拡張で再現を確認する</h2><ol><li>上記のコード（未コミット変更を含む場合は同じ作業ツリー）で <code>pnpm build</code> を実行します。</li><li>Chrome の <code>chrome://extensions</code> でデベロッパー モードを有効にし、「パッケージ化されていない拡張機能を読み込む」で <code>.output/chrome-mv3</code> を選びます。再ビルド後は拡張を再読み込みします。</li><li>同じ作業ツリーで <code>pnpm bench:pdf:arxiv</code> を実行し、拡張を読み込んだ Chrome でこの HTML を開きます。</li><li>一覧のページリンクを開き、Sakutto の「この PDF を翻訳」を選びます。翻訳リーダーで同じページまで移動し、検出された箇所の表示を確認します。</li></ol></section>
+<section id="manual"><h2>開発中の拡張で再現を確認する</h2><ol><li>上記のコード（未コミット変更を含む場合は同じ作業ツリー）で <code>pnpm build</code> を実行します。</li><li>Chrome の <code>chrome://extensions</code> でデベロッパー モードを有効にし、「パッケージ化されていない拡張機能を読み込む」で <code>.output/chrome-mv3</code> を選びます。再ビルド後は拡張を再読み込みします。</li><li>同じ作業ツリーで <code>pnpm bench:pdf:arxiv</code> を実行し、拡張を読み込んだ Chrome でこの HTML を開きます。</li><li>一覧のページリンクを開き、Sakutto の「この PDF を翻訳」を選びます。翻訳リーダーで同じページまで移動し、検出された箇所の表示を確認します。</li>
+<li>目視で問題の箇所が分かりにくい場合は、翻訳リーダーに表示された該当ページ全体のスクリーンショットを、ダッシュボードの該当行（論文 ID・ページ番号・検出内容）と一緒にコーディングエージェントのチャットに貼り付けてください。<p>依頼例「ダッシュボードの各指摘がこの画像のどこに対応するか、赤い印と番号で示してください。各番号について、何が問題なのか、画像でもその症状が確認できるかを説明してください。」</p></li></ol></section>
 <section id="summary"><h2>症状別の内訳</h2><p>検査失敗は延べ件数の集計から除きます。</p>${table(['検出した現象', '今回の検出量', '該当 PDF', '該当ページ'], summary)}</section>
 <section id="details"><h2>該当ページを見る</h2><div class="controls"><label>分野 <select id="subject"><option value="">全分野</option>${subjects.map((value) => `<option>${escaped(value)}</option>`).join('')}</select></label><label>カテゴリ <select id="kind"><option value="">すべて</option>${categories.map((value) => `<option value="${value}">${symptoms[value].label}</option>`).join('')}</select></label><label>検索 <input id="query" type="search" placeholder="論文 ID・タイトル・抜粋"></label></div>
 <div class="controls"><button id="previous" type="button">前へ</button><button id="next" type="button">次へ</button><span id="range" aria-live="polite"></span></div>

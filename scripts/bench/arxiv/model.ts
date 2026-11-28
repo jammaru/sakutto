@@ -36,7 +36,8 @@ export type Revision = {
 };
 
 export const RULES = {
-  version: 1,
+  version: 2,
+  sourceEdgeTolerancePt: 0.5,
   stub: 'stubExpand-1',
   expansion: 1.15,
   measure: 'pdf-pieces-1',

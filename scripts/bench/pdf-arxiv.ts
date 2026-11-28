@@ -289,7 +289,8 @@ Valid arXiv IDs are versioned IDs in bench/pdf/arxiv/corpus.json.`);
     }
     const comparison = baseline ? compareRuns(baseline, run) : null;
     const incompatible =
-      comparison?.status === 'incompatible' ||
+      (comparison?.status === 'incompatible' &&
+        Boolean(values.baseline || values['fail-on-regression'])) ||
       Boolean(values['fail-on-regression'] && comparison?.common === 0);
     const failed = runFailed(run) || incompatible;
     await atomicWrite(resultPath, json(run));

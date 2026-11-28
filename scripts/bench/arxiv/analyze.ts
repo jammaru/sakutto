@@ -2,9 +2,9 @@ import { createRequire } from 'node:module';
 import { dirname, join, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import type { PdfDocument } from '../../../src/pdf/extract';
-import type { PageLayout } from '../../../src/pdf/layout';
+import { verticalWriting, type PageLayout } from '../../../src/pdf/layout.ts';
 import type { PageMetrics } from '../../../src/pdf/metrics';
-import type { PlacedBlock } from '../../../src/pdf/place';
+import type { PlacedBlock, coverPaintLayout } from '../../../src/pdf/place';
 import { protectInlineMath } from '../../../src/pdf/protect.ts';
 import { stubExpand } from '../../../src/pdf/stub.ts';
 import { measure } from '../../../tests/support/pdf-pieces.ts';
@@ -16,6 +16,34 @@ type Pdfjs = {
   getDocument: (options: object) => { promise: Promise<PdfDocument>; destroy: () => Promise<void> };
 };
 
+// The dashboard counts exposed source text. A cover flush with a line has
+// zero exposed width, even when the renderer's preferred padding is missing.
+export function sourceLineExposed(
+  line: { x: number; width: number },
+  cover: { x: number; width: number },
+): boolean {
+  return (
+    cover.x - line.x > RULES.sourceEdgeTolerancePt ||
+    line.x + line.width - (cover.x + cover.width) > RULES.sourceEdgeTolerancePt
+  );
+}
+
+function exposedSourceLines(
+  placed: PlacedBlock[],
+  pageWidth: number,
+  coverOf: typeof coverPaintLayout,
+): number {
+  let count = 0;
+  for (const { block, paint, fit, drawn } of placed) {
+    if (!paint || !fit || !drawn || verticalWriting(block)) continue;
+    const cover = coverOf(block, fit.width, drawn, undefined, pageWidth);
+    for (const line of block.lines) {
+      if (sourceLineExposed(line.box, cover)) count++;
+    }
+  }
+  return count;
+}
+
 export async function createAnalyzer(root: string) {
   const require = createRequire(join(root, 'package.json'));
   const pdfjsPath = require.resolve('pdfjs-dist/legacy/build/pdf.mjs');
@@ -23,13 +51,18 @@ export async function createAnalyzer(root: string) {
   const pdfjs = (await import(pathToFileURL(pdfjsPath).href)) as Pdfjs;
   const source = (name: string): string =>
     pathToFileURL(join(root, 'src', 'pdf', `${name}.ts`)).href;
-  const [{ extractPage }, { layoutPage }, { placePage }, { pageMetrics }] = await Promise.all([
-    import(source('extract')) as Promise<typeof import('../../../src/pdf/extract')>,
-    import(source('layout')) as Promise<typeof import('../../../src/pdf/layout')>,
-    import(source('place')) as Promise<typeof import('../../../src/pdf/place')>,
-    import(source('metrics')) as Promise<typeof import('../../../src/pdf/metrics')>,
-  ]);
-  if ([extractPage, layoutPage, placePage, pageMetrics].some((api) => typeof api !== 'function')) {
+  const [{ extractPage }, { layoutPage }, { placePage, coverPaintLayout }, { pageMetrics }] =
+    await Promise.all([
+      import(source('extract')) as Promise<typeof import('../../../src/pdf/extract')>,
+      import(source('layout')) as Promise<typeof import('../../../src/pdf/layout')>,
+      import(source('place')) as Promise<typeof import('../../../src/pdf/place')>,
+      import(source('metrics')) as Promise<typeof import('../../../src/pdf/metrics')>,
+    ]);
+  if (
+    [extractPage, layoutPage, placePage, coverPaintLayout, pageMetrics].some(
+      (api) => typeof api !== 'function',
+    )
+  ) {
     throw new Error('The selected Sakutto version does not expose the required PDF APIs');
   }
 
@@ -66,6 +99,7 @@ export async function createAnalyzer(root: string) {
               pageHeight: height,
             });
             const metrics = pageMetrics(layout, placed, { x: 0, y: 0, width, height });
+            metrics.uncoveredSourceLines = exposedSourceLines(placed, width, coverPaintLayout);
             pages.push({ page, metrics, findings: inspectPage(layout, placed, metrics) });
           } catch (error) {
             pages.push({ page, error: errorText(error) });
