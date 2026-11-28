@@ -205,22 +205,28 @@ test.describe('unset shortcut notice', () => {
     }
   });
 
-  test('popup shows the notice when unset and hides it after assignment', async () => {
+  test('popup names an unset key in its row and shows the key after assignment', async () => {
     const extension = await loadExtension('en-US');
     try {
       await resetExtensionStorage(extension.worker);
       await simulateNeverAssignedShortcuts(extension.worker);
       const popup = await extension.context.newPage();
       await popup.goto(`chrome-extension://${extension.extensionId}/popup.html`);
-      const notice = popup.locator('[data-sakutto="shortcut-unset-notice"]');
-      await expect(notice).toBeVisible();
-      await expect(notice).toContainText('Shortcuts are not set');
+      const shortcutList = popup.getByRole('region', { name: 'Keyboard shortcuts' });
+      const translateRow = shortcutList
+        .getByRole('listitem')
+        .filter({ hasText: 'Translate this page or restore the original' });
+      await expect(shortcutList.getByRole('listitem')).toHaveCount(4);
+      await expect(translateRow).toContainText('Not set');
+      await expect(translateRow.locator('kbd')).toHaveCount(0);
+      await expect(popup.locator('[data-sakutto="shortcut-unset-notice"]')).toHaveCount(0);
       const changeShortcuts = popup.getByRole('button', { name: 'Change shortcuts' });
-      await expect(changeShortcuts).toHaveCount(0);
+      await expect(changeShortcuts).toBeVisible();
 
       await stubCommandBindings(extension.worker, ASSIGNED_DEFAULT_BINDINGS);
       await refreshShortcutUi(popup);
-      await expect(notice).toHaveCount(0);
+      await expect(translateRow.locator('kbd')).toHaveText('Alt+A');
+      await expect(translateRow).not.toContainText('Not set');
       await expect(changeShortcuts).toBeVisible();
       await popup.close();
     } finally {
