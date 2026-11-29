@@ -104,6 +104,8 @@ export function coverInkOverflowPx(node: Pick<HTMLElement, 'scrollWidth' | 'clie
   return Math.max(0, node.scrollWidth - node.clientWidth);
 }
 
+export const PDF_PAPER_COLOR = '#ffffff';
+
 /**
  * The stylesheet the reader injects for its pages and the boxes over them.
  *
@@ -115,7 +117,7 @@ export function coverInkOverflowPx(node: Pick<HTMLElement, 'scrollWidth' | 'clie
 export const READER_STYLE = `
 .sakutto-page {
   position: relative;
-  background: #ffffff;
+  background: ${PDF_PAPER_COLOR};
   box-shadow: 0 1px 2px rgb(15 23 32 / 12%), 0 8px 24px rgb(15 23 32 / 10%);
 }
 
@@ -251,7 +253,7 @@ export const READER_STYLE = `
 .sakutto-cover-background {
   position: absolute;
   z-index: 0;
-  background: #ffffff;
+  background: ${PDF_PAPER_COLOR};
   pointer-events: none;
 }
 
@@ -302,7 +304,7 @@ export const READER_STYLE = `
   position: absolute;
   inset: auto 0 0 0;
   height: 1.2em;
-  background: linear-gradient(to bottom, rgb(255 255 255 / 0%), #ffffff);
+  background: linear-gradient(to bottom, rgb(255 255 255 / 0%), ${PDF_PAPER_COLOR});
   pointer-events: none;
 }
 

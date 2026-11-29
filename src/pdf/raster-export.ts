@@ -10,6 +10,8 @@
  * the exported bitmap pixels, so a vertical cover keeps its rotation and its columns.
  */
 
+import { PDF_PAPER_COLOR } from './render';
+
 export interface RasterStageOptions {
   /** The translated pane stage, including its cover layer. */
   stage: HTMLElement;
@@ -78,7 +80,7 @@ function paintCover(
   context.clip();
 
   if (layer === 'background') {
-    context.fillStyle = '#ffffff';
+    context.fillStyle = PDF_PAPER_COLOR;
     context.fillRect(0, 0, width, height);
     context.restore();
     return;
@@ -135,7 +137,7 @@ function paintCover(
     const fade = Math.max(1, (px(computed?.fontSize) ?? 12) * factor * 1.2);
     const gradient = context.createLinearGradient(0, height - fade, 0, height);
     gradient.addColorStop(0, 'rgba(255, 255, 255, 0)');
-    gradient.addColorStop(1, '#ffffff');
+    gradient.addColorStop(1, PDF_PAPER_COLOR);
     context.fillStyle = gradient;
     context.fillRect(0, height - fade, width, fade);
   }
@@ -156,7 +158,7 @@ export function rasterizeStage(options: RasterStageOptions): HTMLCanvasElement {
   const context = output.getContext('2d');
   if (!context) return output;
 
-  context.fillStyle = '#ffffff';
+  context.fillStyle = PDF_PAPER_COLOR;
   context.fillRect(0, 0, output.width, output.height);
   context.drawImage(options.base, 0, 0, output.width, output.height);
 
