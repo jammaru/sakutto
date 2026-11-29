@@ -16,7 +16,7 @@ import { CJK_MAJORITY, cjkRatio } from './fonts';
 // Layout deliberately keeps the Latin word counter. A CJK run inside a drawing is an artwork
 // label ("図1", "温度計"), and promoting it to prose would translate the figure. The CJK sentence
 // test lives in `hasTranslatableProse`, which the echo guards in language.ts and session.ts use.
-import { hasSourceProse } from './prose-detect';
+import { hasSourceProse, hasTranslatableProse } from './prose-detect';
 import { SEGMENT_GAP, isRotated, lineFrom, type TextLine, type TextPiece } from './lines';
 
 /** What kind of thing a block is, which decides its priority and how tightly it is fitted. */
@@ -774,7 +774,14 @@ function chooseStaggeredGutter(lines: readonly TextLine[], unit: number): { at: 
 
 /** Repeated reference starts on both sides can mark a gutter despite staggered baselines. */
 function chooseReferenceGutter(lines: readonly TextLine[], unit: number): { at: number } | null {
-  const references = lines.filter((line) => isReferenceLine(line.text));
+  // PDF extraction can put a bare array index on its own line without a math font.
+  // A reference start needs prose before it can count as evidence for a gutter.
+  const references = lines.filter(
+    (line) =>
+      isReferenceLine(line.text) &&
+      line.mathRatio < EQUATION_LINE_SHARE &&
+      hasTranslatableProse(line.text),
+  );
   const minReferencesPerColumn = 2;
   if (references.length < minReferencesPerColumn * 2) return null;
   const gutter = chooseStaggeredGutter(lines, unit);

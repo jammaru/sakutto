@@ -716,13 +716,23 @@ describe('layoutPage', () => {
     expect(new Set(references.map((block) => block.column)).size).toBe(2);
   });
 
-  it('does not infer reference columns from a stray citation and one numbered entry', () => {
+  it.each([
+    {
+      example: 'a stray citation and one numbered entry',
+      left: ['[37] failed to outperform the baseline method in the experiment.'],
+      right: ['[1] Authors, A reference title followed by a journal name.'],
+    },
+    {
+      example: 'standalone indices and formula fragments',
+      left: ['[1]', '[2]'],
+      right: ['[1]', '[2] ⋉ z[1]'],
+    },
+  ])('does not infer reference columns from $example', ({ left, right }) => {
     const lines = groupLines([
       ...Array.from({ length: 28 }, (_, index) =>
         piece(
-          index === 0
-            ? '[37] failed to outperform the baseline method in the experiment.'
-            : 'The discussion continues on this line with the results of the experiment.',
+          left[index] ??
+            'The discussion continues on this line with the results of the experiment.',
           53,
           100 + index * 9,
           245,
@@ -731,9 +741,7 @@ describe('layoutPage', () => {
       ),
       ...Array.from({ length: 8 }, (_, index) =>
         piece(
-          index === 0
-            ? '[1] Authors, A reference title followed by a journal name.'
-            : 'The rest of the text continues without a numbered reference.',
+          right[index] ?? 'The rest of the text continues without a numbered reference.',
           312,
           101 + index * 9,
           245,
