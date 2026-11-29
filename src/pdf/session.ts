@@ -27,6 +27,7 @@ import {
   hasTranslatableProse,
   isSameLanguage,
   pdfPageLanguage,
+  splitQuotedReferenceTitle,
   translationEchoesSource,
   translationRepeatsSource,
 } from './language';
@@ -699,7 +700,8 @@ export class PdfSession {
       return;
     }
     const pageLanguage = this.pageLanguages.get(job.page) ?? null;
-    if (isSameLanguage(state.block.text, this.target, pageLanguage)) {
+    const sourceTitle = splitQuotedReferenceTitle(state.block.text)?.title;
+    if (isSameLanguage(sourceTitle ?? state.block.text, this.target, pageLanguage)) {
       this.keepOriginal(state);
       return;
     }
@@ -713,7 +715,8 @@ export class PdfSession {
     }
     // A block longer than a paragraph is chunked here rather than in the engine, so a long
     // paragraph shows its first sentences while the rest is still decoding.
-    const pieces = chunkForTranslation(protectedText.text, PDF_PIECE_CHARS);
+    const reference = splitQuotedReferenceTitle(protectedText.text);
+    const pieces = chunkForTranslation(reference?.title ?? protectedText.text, PDF_PIECE_CHARS);
     if (pieces.length === 0) {
       this.failBlock(state);
       return;
@@ -764,7 +767,11 @@ export class PdfSession {
           continue;
         }
         const joined = joinParts(parts, this.target);
-        const restored = restoreInlineMath(joined, protectedText.slots);
+        const withMetadata =
+          reference && joined.trim().length > 0
+            ? reference.before + joined + reference.after
+            : joined;
+        const restored = restoreInlineMath(withMetadata, protectedText.slots);
         if (restored === null) {
           // A partial delta may simply be missing the tag that arrives in a later chunk. Never
           // paint a translation with a hole in it, but only a failed final is a real failure.

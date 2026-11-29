@@ -91,6 +91,29 @@ function engineOf(
 }
 
 describe('PdfSession stream handling', () => {
+  it('translates a quoted reference title while keeping the bibliographic metadata', async () => {
+    const source =
+      '[2] A. Example, B. Writer, and C. Editor, “Software engineering for AI systems,” Journal of Examples, 2026.';
+    const requests: string[] = [];
+    const engine = engineOf(async function* (segments) {
+      for (const segment of segments) {
+        requests.push(segment.text);
+        yield { id: segment.id, final: 'AIシステムのためのソフトウェア工学' };
+      }
+    });
+    const session = sessionOf(engine);
+    session.addPage(0, layoutOf(source));
+    await waitFor(() => session.pageBlocks(0).some(isPdfBlockSettled));
+    expect(requests).toEqual(['Software engineering for AI systems']);
+    expect(session.pageBlocks(0)[0]).toMatchObject({
+      state: 'done',
+      translation: source.replace(
+        'Software engineering for AI systems',
+        'AIシステムのためのソフトウェア工学',
+      ),
+    });
+  });
+
   it('treats an error chunk as a failed block, not as a translation', async () => {
     const engine = engineOf(async function* (segments) {
       const id = segments[0]?.id ?? 'b1';

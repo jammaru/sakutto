@@ -85,16 +85,27 @@ function isLatinScriptTarget(language: string | null): boolean {
 }
 
 const QUOTED_REFERENCE_TITLE =
-  /^\[(\d+)\]\s+[^"“”「」]+?[,、]\s*(?:"([^"]+)"|“([^”]+)”|「([^」]+)」)/u;
+  /^(\[(\d+)\]\s+[^"“”「」]+?[,、]\s*)(?:"([^"]+)"|“([^”]+)”|「([^」]+)」)/u;
+
+/** Separate a numbered reference's quoted title from the metadata and original punctuation. */
+export function splitQuotedReferenceTitle(text: string) {
+  const match = QUOTED_REFERENCE_TITLE.exec(text);
+  const prefix = match?.[1];
+  const number = match?.[2];
+  const quoted = match?.[3] ?? match?.[4] ?? match?.[5];
+  if (prefix === undefined || number === undefined || quoted === undefined) return null;
+  const title = quoted.replace(/[,、]\s*$/u, '').trim();
+  if (!title) return null;
+  const start = prefix.length + 1 + quoted.indexOf(title);
+  return { number, title, before: text.slice(0, start), after: text.slice(start + title.length) };
+}
 
 /** A reference's authors and venue can stay in English when its quoted title is translated. */
 function echoTextPair(source: string, output: string): [string, string] {
-  const from = QUOTED_REFERENCE_TITLE.exec(source);
-  const to = QUOTED_REFERENCE_TITLE.exec(output);
-  if (!from || !to || from[1] !== to[1]) return [source, output];
-  const title = (match: RegExpExecArray): string =>
-    (match[2] ?? match[3] ?? match[4] ?? '').trim().replace(/[,、]$/u, '');
-  return [title(from), title(to)];
+  const from = splitQuotedReferenceTitle(source);
+  const to = splitQuotedReferenceTitle(output);
+  if (!from || !to || from.number !== to.number) return [source, output];
+  return [from.title, to.title];
 }
 
 function sameOrSharedOpening(source: string, output: string): boolean {
