@@ -689,6 +689,33 @@ describe('layoutPage', () => {
     expect(references[1]?.text).toContain('[4]');
   });
 
+  it('keeps references in their own columns when one column ends much earlier', () => {
+    const reference = (number: number, x: number, y: number, side: string) => [
+      piece(`[${number}] Authors, A ${side} column entry with a title,`, x, y, 245, { em: 8 }),
+      piece(`the ${side} column title continues into the journal name,`, x + 15, y + 9, 230, {
+        em: 8,
+      }),
+      piece(`the ${side} column volume and issue are listed here,`, x + 15, y + 18, 230, { em: 8 }),
+      piece(`the ${side} column ends with its page range.`, x + 15, y + 27, 180, { em: 8 }),
+    ];
+    const lines = groupLines([
+      ...Array.from({ length: 7 }, (_, index) =>
+        reference(index + 1, 53, 100 + index * 37, 'left'),
+      ).flat(),
+      ...reference(24, 312, 101, 'right'),
+      ...reference(25, 312, 138, 'right'),
+    ]);
+    const layout = layoutPage(lines, undefined, { width: 612, height: 792, index: 4 });
+    const references = layout.blocks.filter((block) => /^\[\d+\]/u.test(block.text));
+    expect(references).toHaveLength(9);
+    for (const block of references) {
+      const side = block.box.x < 306 ? 'left' : 'right';
+      expect(block.text).toContain(`the ${side} column ends with its page range.`);
+      expect(block.text).not.toContain(side === 'left' ? 'right column' : 'left column');
+    }
+    expect(new Set(references.map((block) => block.column)).size).toBe(2);
+  });
+
   it('treats a row of axis ticks or legend values as a cell, not prose', () => {
     const lines = groupLines([
       piece('ε=0.1', 40, 100, 28, { em: 8 }),

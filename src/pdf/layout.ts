@@ -658,7 +658,7 @@ function cut(lines: readonly TextLine[], unit: number, room: Box, column: number
   // cutting there would read each of them as an independent column of half-cells.
   if (looksLikeTable(lines)) return [{ lines: [...lines], room: roomOf(lines, room), column }];
 
-  const gutter = chooseGutter(lines, unit);
+  const gutter = chooseGutter(lines, unit) ?? chooseReferenceGutter(lines, unit);
   if (gutter !== null) {
     const left = lines.filter((line) => boxRight(line.box) <= gutter.at + 0.5);
     const right = lines.filter((line) => line.box.x >= gutter.at - 0.5);
@@ -770,6 +770,18 @@ function chooseStaggeredGutter(lines: readonly TextLine[], unit: number): { at: 
   const bestStaggered = staggered[0];
   if (!bestStaggered) return null;
   return { at: bestStaggered.at };
+}
+
+/** Numbered entries on both sides can mark a gutter even when few of their baselines align. */
+function chooseReferenceGutter(lines: readonly TextLine[], unit: number): { at: number } | null {
+  const references = lines.filter((line) => isReferenceLine(line.text));
+  if (references.length < 2) return null;
+  const gutter = chooseStaggeredGutter(lines, unit);
+  if (!gutter) return null;
+  return references.some((line) => boxRight(line.box) <= gutter.at + 0.5) &&
+    references.some((line) => line.box.x >= gutter.at - 0.5)
+    ? gutter
+    : null;
 }
 
 function boxTo(room: Box, at: number, lines: readonly TextLine[]): Box {

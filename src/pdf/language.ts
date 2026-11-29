@@ -84,16 +84,31 @@ function isLatinScriptTarget(language: string | null): boolean {
   return language !== null && LATIN_SCRIPT_LANGUAGES.has(language);
 }
 
-/** True when the output is the source text, or starts with the same long opening. */
-export function translationRepeatsSource(source: string, output: string): boolean {
-  const trimmedOut = normalizedText(output);
-  const trimmedSrc = normalizedText(source);
-  if (trimmedOut.length > 0 && trimmedOut === trimmedSrc) return true;
-  if (trimmedSrc.length >= 32 && trimmedOut.length >= 32) {
-    const prefix = trimmedSrc.slice(0, Math.min(48, trimmedSrc.length));
-    if (trimmedOut.startsWith(prefix)) return true;
+const QUOTED_REFERENCE_TITLE =
+  /^\[(\d+)\]\s+[^"“”「」]+?[,、]\s*(?:"([^"]+)"|“([^”]+)”|「([^」]+)」)/u;
+
+/** A reference's authors and venue can stay in English when its quoted title is translated. */
+function echoTextPair(source: string, output: string): [string, string] {
+  const from = QUOTED_REFERENCE_TITLE.exec(source);
+  const to = QUOTED_REFERENCE_TITLE.exec(output);
+  if (!from || !to || from[1] !== to[1]) return [source, output];
+  const title = (match: RegExpExecArray): string =>
+    (match[2] ?? match[3] ?? match[4] ?? '').trim().replace(/[,、]$/u, '');
+  return [title(from), title(to)];
+}
+
+function sameOrSharedOpening(source: string, output: string): boolean {
+  if (output.length > 0 && output === source) return true;
+  if (source.length >= 32 && output.length >= 32) {
+    const prefix = source.slice(0, 48);
+    if (output.startsWith(prefix)) return true;
   }
   return false;
+}
+
+/** True when the translated text is unchanged or starts with the same long opening. */
+export function translationRepeatsSource(source: string, output: string): boolean {
+  return sameOrSharedOpening(...echoTextPair(normalizedText(source), normalizedText(output)));
 }
 
 /**
@@ -108,11 +123,12 @@ export function translationStaysInSourceLanguage(
   const trimmedOut = normalizedText(output);
   const trimmedSrc = normalizedText(source);
   if (!hasTranslatableProse(trimmedSrc)) return false;
-  if (trimmedOut.length === 0 || translationRepeatsSource(trimmedSrc, trimmedOut)) return true;
+  const [from, to] = echoTextPair(trimmedSrc, trimmedOut);
+  if (trimmedOut.length === 0 || sameOrSharedOpening(from, to)) return true;
   const canonicalTarget = canonicalLanguage(target);
   if (isLatinScriptTarget(canonicalTarget)) return false;
-  const outLang = pdfBlockLanguage(trimmedOut);
-  const srcLang = pdfBlockLanguage(trimmedSrc);
+  const outLang = pdfBlockLanguage(to);
+  const srcLang = pdfBlockLanguage(from);
   return outLang !== null && srcLang !== null && outLang === srcLang;
 }
 
@@ -135,18 +151,19 @@ export function translationEchoesSource(source: string, output: string, target: 
   // under the CJK sentence threshold and stays exempt.
   if (!hasTranslatableProse(trimmedSrc)) return false;
   if (trimmedOut.length === 0) return true;
+  const [from, to] = echoTextPair(trimmedSrc, trimmedOut);
   // Latin targets cannot be compared by script: a correct German translation may still look
   // English to the heuristic. Only the text itself can prove that nothing was translated.
   if (isLatinScriptTarget(canonicalTarget)) {
-    return translationRepeatsSource(trimmedSrc, trimmedOut);
+    return sameOrSharedOpening(from, to);
   }
-  if (trimmedOut === trimmedSrc) return true;
-  const outLang = pdfBlockLanguage(trimmedOut);
-  const srcLang = pdfBlockLanguage(trimmedSrc);
+  if (sameOrSharedOpening(from, to)) return true;
+  const outLang = pdfBlockLanguage(to);
+  const srcLang = pdfBlockLanguage(from);
   if (outLang !== null && srcLang !== null && outLang === srcLang && outLang !== canonicalTarget) {
     return true;
   }
-  return translationRepeatsSource(trimmedSrc, trimmedOut);
+  return false;
 }
 
 /** True when this block is already in the language the reader asked for. */
