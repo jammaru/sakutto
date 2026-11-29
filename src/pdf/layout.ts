@@ -1284,7 +1284,13 @@ function appendRegionBlocks(
     // up to the last completed sentence, not just whether the previous line happened to end
     // one. Split at that sentence boundary so the remainder can still become its own block.
     const splitLongProse = () => {
-      if (isTable || current.length === 0 || isReferenceEntry(current) || hasListingLine(current)) {
+      if (
+        isTable ||
+        current.length === 0 ||
+        isReferenceEntry(current) ||
+        hasListingLine(current) ||
+        hasPseudocodeSignature(current)
+      ) {
         return;
       }
       for (;;) {
@@ -2764,6 +2770,30 @@ function roleOf(
   return 'prose';
 }
 
+function pseudocodeLineText(line: TextLine): string {
+  return line.text.trim().replace(/^\d+(?::\s*|\s+)/u, '');
+}
+
+/**
+ * A proportional-font listing can read like prose apart from its parameter headings and
+ * a control statement. Keep that evidence together when splitting overlong paragraphs.
+ */
+function hasPseudocodeSignature(lines: readonly TextLine[]): boolean {
+  const first = lines
+    .slice(0, 3)
+    .find((line) => !/^(?:⊲|\/\/|\/\*|$)/u.test(pseudocodeLineText(line)));
+  if (!first || !/^(?:input|require)\s*:/iu.test(pseudocodeLineText(first))) return false;
+  return (
+    lines.some((line) => /^(?:output|ensure)\s*:/iu.test(pseudocodeLineText(line))) &&
+    lines.some((line) =>
+      /^(?:(?:for(?:each)?|while)\s+.+\s+do|if\s+.+\s+then)\s*[:;]?(?:\s*(?:⊲|\/\/|\/\*).*)?$/iu.test(
+        pseudocodeLineText(line),
+      ),
+    ) &&
+    cjkRatio(lines.map((line) => line.text).join(' ')) < CJK_MAJORITY
+  );
+}
+
 /**
  * True when these lines are a listing rather than a paragraph.
  *
@@ -2778,19 +2808,7 @@ function isCodeBlock(lines: readonly TextLine[]): boolean {
   const text = lines.map((line) => line.text).join(' ');
   if (isCaptionLine(text)) return false;
   if (cjkRatio(text) >= CJK_MAJORITY) return false;
-  // A typeset algorithm can use a proportional font and mostly natural-language operations.
-  // Its parameter signature and a control statement together identify the listing.
-  if (
-    /^(?:input|require)\s*:/iu.test(lines[0]?.text.trim() ?? '') &&
-    lines.some((line) => /^(?:output|ensure)\s*:/iu.test(line.text.trim())) &&
-    lines.some((line) =>
-      /^(?:\d+\s+)?(?:(?:for(?:each)?|while)\s+.+\s+do|if\s+.+\s+then)\s*[:;]?$/iu.test(
-        line.text.trim(),
-      ),
-    )
-  ) {
-    return true;
-  }
+  if (hasPseudocodeSignature(lines)) return true;
   // A wrapped `helperRef;` only counts once a real listing line is already in this
   // block. Counting continuations on their own turned `pages;` / `forms;` and a
   // two-line bibliography wrap into `code`.

@@ -223,6 +223,53 @@ describe('code, furniture, and image-only pages', () => {
     expect(layout.blocks.some((block) => block.text.startsWith('The client returns'))).toBe(true);
   });
 
+  it('does not split a long pseudocode listing before its control statement', () => {
+    const source = [
+      'Input: the list of candidate partitions and the result size',
+      'Output: the nearest neighbors found in the candidate partitions',
+      ...Array<string>(10).fill(
+        'Read the stored entries and keep the candidates that match the query.',
+      ),
+      'for each candidate remaining in the partition do',
+      'Add the selected entry to the result list.',
+    ];
+    const lines = groupLines(source.map((text, i) => piece(text, 56, 100 + i * 12, 320)));
+    const layout = layoutPage(lines, undefined, { width: 612, height: 792, index: 7 });
+    expect(
+      layout.skipped.filter((block) => block.role === 'code').map((block) => block.text),
+    ).toEqual([source.join(' ')]);
+    expect(layout.blocks).toEqual([]);
+  });
+
+  it.each(['⊲', '//', '/*'])('recognises numbered pseudocode headers and a %s comment', (mark) => {
+    const source = [
+      '/* Initialization stage */',
+      '1: Require: the current candidate partitions',
+      '2 Ensure: the selected entries for each query',
+      `3: for each candidate in the partition do ${mark} outer loop`,
+      'Keep the candidate that matches the query',
+    ];
+    const lines = groupLines(source.map((text, i) => piece(text, 56, 100 + i * 12, 220)));
+    const layout = layoutPage(lines, undefined, { width: 612, height: 792, index: 7 });
+    expect(
+      layout.skipped.some((block) => block.role === 'code' && block.text === source.join(' ')),
+    ).toBe(true);
+    expect(layout.blocks).toEqual([]);
+  });
+
+  it('keeps input and output descriptions without a control statement as prose', () => {
+    const source = [
+      'Input: The list contains the candidate partitions and the result size.',
+      'Output: The report includes a count for each candidate partition.',
+      'The client reads the report after the search completes.',
+    ];
+    const lines = groupLines(source.map((text, i) => piece(text, 56, 100 + i * 12, 290)));
+    const layout = layoutPage(lines, undefined, { width: 612, height: 792, index: 7 });
+    expect(layout.skipped.some((block) => block.role === 'code')).toBe(false);
+    expect(layout.blocks).toHaveLength(1);
+    expect(layout.blocks[0]).toMatchObject({ role: 'prose', text: source.join(' ') });
+  });
+
   it('leaves a page number at the foot of the page untranslated', () => {
     const lines = groupLines([
       piece('A reader who wants an article in Japanese has three choices today.', 49, 100, 400),
