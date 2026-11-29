@@ -3362,12 +3362,11 @@ describe('page session', () => {
     expect(calls).toBe(1);
     expect(lead.textContent).toBe('訳:Hello world');
     // The paint has to reach the live block; the old span was detached by the replacement.
-    expect(
-      [...lead.childNodes].some(
-        (node) => node.nodeType === Node.TEXT_NODE && (node.nodeValue ?? '').includes('訳:'),
-      ),
-    ).toBe(true);
-    expect(fresh.textContent).toBe('Hello world');
+    // The span is all there is in the block, so the request went without its tag and the
+    // whole answer belongs inside the span that is on the page now.
+    expect(lead.firstElementChild).toBe(fresh);
+    expect(lead.childNodes).toHaveLength(1);
+    expect(fresh.textContent).toBe('訳:Hello world');
   });
 
   it('rebuilds from original source after a partial replace paint and a source change', async () => {
@@ -5067,6 +5066,152 @@ describe('page translation corrections', () => {
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(calls).toBe(0);
     expect(field.value).toBe('hello');
+  });
+});
+
+describe('requests without the tags that carry nothing', () => {
+  interface Seen {
+    text: string;
+    glossary: TranslateOptions['glossary'];
+  }
+
+  function answering(seen: Seen[], answer: (text: string) => string): PageEngine {
+    return engineOf(async function* (segments, options) {
+      for (const segment of segments) {
+        seen.push({ text: segment.text, glossary: options.glossary });
+        yield { id: segment.id, final: answer(segment.text), engine: 'plamo' as const };
+      }
+    });
+  }
+
+  it('asks for a block that is one link as plain text and paints the answer into the link', async () => {
+    document.documentElement.lang = 'en';
+    document.body.innerHTML = '<p id="more"><a href="/more">Read the full story</a></p>';
+    const seen: Seen[] = [];
+    const session = start(
+      document,
+      answering(seen, () => '全文を読む'),
+    );
+
+    await session.translate();
+    await session.whenIdle();
+
+    expect(seen).toEqual([{ text: 'Read the full story', glossary: undefined }]);
+    const link = document.querySelector('#more a');
+    expect(link?.textContent).toBe('全文を読む');
+    expect(link?.getAttribute('href')).toBe('/more');
+    expect(document.querySelector('#more')?.textContent).toBe('全文を読む');
+    expect(session.state()).toMatchObject({ pending: 0, done: 1, total: 1, skipped: 0 });
+  });
+
+  it('sends one tag for a link inside a span and writes each answer into its own link', async () => {
+    document.documentElement.lang = 'en';
+    document.body.innerHTML =
+      '<p id="meta"><span class="age"><a href="/item">1 hour ago</a></span> | <a href="/c">1 comment</a></p>';
+    const seen: Seen[] = [];
+    const session = start(
+      document,
+      // The model moves the second link to the front.
+      answering(seen, () => '<i3>コメント1件</i3> | <i1>1時間前</i1>'),
+    );
+
+    await session.translate();
+    await session.whenIdle();
+
+    expect(seen.map((request) => request.text)).toEqual([
+      '<i1>1 hour ago</i1> | <i3>1 comment</i3>',
+    ]);
+    // Only the tags that were sent are locked in the glossary.
+    expect(seen[0]?.glossary?.map((entry) => entry.source)).toEqual([
+      '<i1>',
+      '</i1>',
+      '<i3>',
+      '</i3>',
+    ]);
+    const meta = document.querySelector('#meta');
+    expect(meta?.textContent).toBe('コメント1件 | 1時間前');
+    expect(meta?.querySelector('span.age > a[href="/item"]')?.textContent).toBe('1時間前');
+    expect(meta?.querySelector('a[href="/c"]')?.textContent).toBe('コメント1件');
+  });
+
+  it('still falls back to one flattened request when the model drops a tag', async () => {
+    document.documentElement.lang = 'en';
+    document.body.innerHTML =
+      '<p id="meta"><span class="age"><a href="/item">1 hour ago</a></span> | <a href="/c">1 comment</a></p>';
+    const seen: Seen[] = [];
+    const session = start(
+      document,
+      answering(seen, (text) =>
+        text.includes('<i1>') ? '1時間前 | コメント1件' : '1時間前、コメント1件',
+      ),
+    );
+
+    await session.translate();
+    await session.whenIdle();
+
+    expect(seen.map((request) => request.text)).toEqual([
+      '<i1>1 hour ago</i1> | <i3>1 comment</i3>',
+      '1 hour ago | 1 comment',
+    ]);
+    expect(document.querySelector('#meta')?.textContent).toBe('1時間前、コメント1件');
+  });
+
+  it('closes the left-out tag of a line that ends when the next line of its request begins', async () => {
+    document.documentElement.lang = 'en';
+    document.body.innerHTML =
+      '<ul><li><a href="/0">Harbour</a></li><li><a href="/1">Departures</a></li>' +
+      '<li><a href="/2">Arrivals</a></li><li><a href="/3">Timetable</a></li></ul>';
+    const link = (href: string): Element | null => document.querySelector(`a[href="${href}"]`);
+    const texts: string[] = [];
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const session = start(
+      document,
+      engineOf(async function* (segments) {
+        for (const segment of segments) texts.push(segment.text);
+        const [first, second, third] = segments;
+        if (!first) return;
+        if (!second || !third) {
+          // The first block of a run is asked for on its own.
+          for (const segment of segments) {
+            yield { id: segment.id, final: '港', engine: 'plamo' as const };
+          }
+          return;
+        }
+        yield { id: first.id, textDelta: '出', engine: 'plamo' as const };
+        yield { id: first.id, textDelta: '発', engine: 'plamo' as const };
+        // The second line begins: the first is whole now, before the request answers for it.
+        yield { id: second.id, textDelta: '到', engine: 'plamo' as const };
+        await gate;
+        yield { id: second.id, textDelta: '着', engine: 'plamo' as const };
+        yield { id: third.id, textDelta: '時刻表', engine: 'plamo' as const };
+        yield { id: first.id, final: '出発', engine: 'plamo' as const };
+        yield { id: second.id, final: '到着', engine: 'plamo' as const };
+        yield { id: third.id, final: '時刻表', engine: 'plamo' as const };
+      }),
+      { reveal: 'smooth' },
+    );
+
+    await session.translate();
+    await vi.waitFor(() => {
+      expect(link('/1')?.textContent).toBe('出発');
+    });
+    // The request is still open, and the early line already sits in its link.
+    expect(link('/2')?.textContent).toBe('Arrivals');
+
+    release();
+    await session.whenIdle();
+
+    // Each block was asked for once, as plain text: no flattened retry for the early line.
+    expect(texts).toEqual(['Harbour', 'Departures', 'Arrivals', 'Timetable']);
+    expect(['/0', '/1', '/2', '/3'].map((href) => link(href)?.textContent)).toEqual([
+      '港',
+      '出発',
+      '到着',
+      '時刻表',
+    ]);
   });
 });
 
