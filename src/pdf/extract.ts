@@ -127,7 +127,8 @@ export async function extractPage(
 
   for (const item of content.items) {
     if (!('str' in item)) continue;
-    if (item.str.length === 0) continue;
+    const text = normalizeGlyphRun(item.str);
+    if (text.length === 0) continue;
     const placed = placeTextItem(item, viewport);
     const font = traits.get(item.fontName) ?? {
       family: 'serif',
@@ -137,7 +138,7 @@ export async function extractPage(
     };
 
     pieces.push({
-      text: normalizeGlyphRun(item.str),
+      text,
       box: placed.box,
       baseline: placed.baseline,
       fontName: item.fontName,
@@ -211,6 +212,7 @@ export function normalizeGlyphRun(text: string): string {
     '\ufb06': 'st',
   };
   return text
+    .replaceAll('\0', '')
     .normalize('NFC')
     .replace(/[\ufb00-\ufb06]/gu, (character) => LIGATURES[character] ?? character)
     .replace(/[\u00ad\u200b\u2060]/gu, '')

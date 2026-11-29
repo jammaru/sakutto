@@ -248,6 +248,7 @@ describe('glyph run normalization', () => {
     expect(normalizeGlyphRun('e\ufb03cient\u00a0model')).toBe('efficient model');
     expect(normalizeGlyphRun('instruc\u00adtion')).toBe('instruction');
     expect(normalizeGlyphRun('caf\u00e9')).toBe('café');
+    expect(normalizeGlyphRun('q ∈ P\0 }')).toBe('q ∈ P }');
   });
 });
 
