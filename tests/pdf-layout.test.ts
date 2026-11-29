@@ -716,6 +716,35 @@ describe('layoutPage', () => {
     expect(new Set(references.map((block) => block.column)).size).toBe(2);
   });
 
+  it('does not infer reference columns from a stray citation and one numbered entry', () => {
+    const lines = groupLines([
+      ...Array.from({ length: 28 }, (_, index) =>
+        piece(
+          index === 0
+            ? '[37] failed to outperform the baseline method in the experiment.'
+            : 'The discussion continues on this line with the results of the experiment.',
+          53,
+          100 + index * 9,
+          245,
+          { em: 8 },
+        ),
+      ),
+      ...Array.from({ length: 8 }, (_, index) =>
+        piece(
+          index === 0
+            ? '[1] Authors, A reference title followed by a journal name.'
+            : 'The rest of the text continues without a numbered reference.',
+          312,
+          101 + index * 9,
+          245,
+          { em: 8 },
+        ),
+      ),
+    ]);
+    const layout = layoutPage(lines, undefined, { width: 612, height: 792, index: 10 });
+    expect(new Set(layout.blocks.map((block) => block.column))).toEqual(new Set([0]));
+  });
+
   it('treats a row of axis ticks or legend values as a cell, not prose', () => {
     const lines = groupLines([
       piece('ε=0.1', 40, 100, 28, { em: 8 }),

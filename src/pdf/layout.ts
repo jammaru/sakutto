@@ -772,14 +772,17 @@ function chooseStaggeredGutter(lines: readonly TextLine[], unit: number): { at: 
   return { at: bestStaggered.at };
 }
 
-/** Numbered entries on both sides can mark a gutter even when few of their baselines align. */
+/** Repeated reference starts on both sides can mark a gutter despite staggered baselines. */
 function chooseReferenceGutter(lines: readonly TextLine[], unit: number): { at: number } | null {
   const references = lines.filter((line) => isReferenceLine(line.text));
-  if (references.length < 2) return null;
+  const minReferencesPerColumn = 2;
+  if (references.length < minReferencesPerColumn * 2) return null;
   const gutter = chooseStaggeredGutter(lines, unit);
   if (!gutter) return null;
-  return references.some((line) => boxRight(line.box) <= gutter.at + 0.5) &&
-    references.some((line) => line.box.x >= gutter.at - 0.5)
+  const left = references.filter((line) => boxRight(line.box) <= gutter.at + 0.5);
+  const right = references.filter((line) => line.box.x >= gutter.at - 0.5);
+  // An in-text citation can start a wrapped prose line and look like one reference.
+  return left.length >= minReferencesPerColumn && right.length >= minReferencesPerColumn
     ? gutter
     : null;
 }
