@@ -200,6 +200,29 @@ describe('code, furniture, and image-only pages', () => {
     );
   });
 
+  it('keeps an Input/Output pseudocode listing in its original body-face typesetting', () => {
+    const lines = groupLines([
+      piece('Input: a list of candidate partitions,', 64, 100, 177, { em: 8 }),
+      piece('the query vector and result size', 88, 110, 135, { em: 8 }),
+      piece('Output: nearest neighbors', 64, 120, 109, { em: 8 }),
+      piece('Initialize the candidate list and heap;', 56, 130, 160, { em: 8 }),
+      piece('6 for iter = 1 to T do', 56, 140, 78, { em: 8 }),
+      piece('Pop candidates from the heap until enough remain;', 77, 150, 181, { em: 8 }),
+      piece('Update the result list for this iteration;', 77, 160, 143, { em: 8 }),
+      piece(
+        'The client returns the entries once all candidates have been processed.',
+        56,
+        198,
+        250,
+      ),
+    ]);
+    const layout = layoutPage(lines, undefined, { width: 612, height: 792, index: 7 });
+    const listing = layout.skipped.find((block) => block.text.startsWith('Input:'));
+    expect(listing?.role).toBe('code');
+    expect(listing?.text).toContain('Update the result list for this iteration');
+    expect(layout.blocks.some((block) => block.text.startsWith('The client returns'))).toBe(true);
+  });
+
   it('leaves a page number at the foot of the page untranslated', () => {
     const lines = groupLines([
       piece('A reader who wants an article in Japanese has three choices today.', 49, 100, 400),

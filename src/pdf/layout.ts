@@ -2778,6 +2778,19 @@ function isCodeBlock(lines: readonly TextLine[]): boolean {
   const text = lines.map((line) => line.text).join(' ');
   if (isCaptionLine(text)) return false;
   if (cjkRatio(text) >= CJK_MAJORITY) return false;
+  // A typeset algorithm can use a proportional font and mostly natural-language operations.
+  // Its parameter signature and a control statement together identify the listing.
+  if (
+    /^(?:input|require)\s*:/iu.test(lines[0]?.text.trim() ?? '') &&
+    lines.some((line) => /^(?:output|ensure)\s*:/iu.test(line.text.trim())) &&
+    lines.some((line) =>
+      /^(?:\d+\s+)?(?:(?:for(?:each)?|while)\s+.+\s+do|if\s+.+\s+then)\s*[:;]?$/iu.test(
+        line.text.trim(),
+      ),
+    )
+  ) {
+    return true;
+  }
   // A wrapped `helperRef;` only counts once a real listing line is already in this
   // block. Counting continuations on their own turned `pages;` / `forms;` and a
   // two-line bibliography wrap into `code`.
