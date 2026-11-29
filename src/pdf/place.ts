@@ -307,6 +307,9 @@ function columnInteriorCap(
   if (edge === null) return null;
   const wall =
     side === 0 ? edge - GUTTER_CLEARANCE - block.box.x : pageWidth - GUTTER_CLEARANCE - block.box.x;
+  // Diagram objects near a label can look like column edges. Keep the label's source measure
+  // when that inferred wall would cut through it. The painted cover still obeys its own bounds.
+  if (block.role === 'label' && wall < measure) return measure;
   const capMeasure =
     block.role === 'heading'
       ? Math.max(measure, Math.min(measure * 2.4, (block.fontSize ?? 10) * 18))

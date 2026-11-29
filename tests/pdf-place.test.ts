@@ -89,6 +89,49 @@ describe('placePage', () => {
     expect(painted?.translation.length).toBeGreaterThan(0);
   });
 
+  it('fits a diagram label in its original width when nearby artwork looks like a column edge', () => {
+    const box = { x: 228, y: 385, width: 51, height: 19 };
+    const label: LayoutBlock = {
+      box,
+      room: box,
+      lines: groupLines([
+        piece('Unloaded', 235, 393, 36, { em: 8.5 }),
+        piece('Configuration', 228, 403, 51, { em: 8.5 }),
+      ]),
+      text: 'Unloaded Configuration',
+      role: 'label',
+      fontSize: 8.5,
+      lineHeight: 1.2,
+      align: 'left',
+      bold: false,
+      italic: false,
+      column: 0,
+      advance: box.width,
+      writing: 0,
+    };
+    const artwork = { x: 248, y: 362, width: 30, height: 14 };
+    const caption = { x: 72, y: 414, width: 468, height: 46 };
+    const [placed] = placePage({
+      layout: {
+        ...layoutPage([], undefined, { width: 612, height: 792, index: 2 }),
+        blocks: [label],
+        obstacles: [artwork, caption],
+      },
+      translationOf: () => 'アンロード構成',
+      target: 'ja',
+      measure: (_block, text, size) => measure(text, size),
+      pageWidth: 612,
+      pageHeight: 792,
+    });
+    expect(placed).toMatchObject({ paint: true, overflow: false, fit: { fits: true } });
+    if (!placed?.drawn || !placed.fit) throw new Error('expected the label to be drawn');
+    const cover = coverPaintLayout(label, placed.fit.width, placed.drawn, DEFAULT_PAINT_SCALE, 612);
+    expect(cover.x).toBeLessThanOrEqual(box.x);
+    expect(cover.x + cover.width).toBeGreaterThanOrEqual(box.x + box.width);
+    expect(placed.drawn.y).toBeGreaterThanOrEqual(artwork.y + artwork.height);
+    expect(placed.drawn.y + placed.drawn.height).toBeLessThan(caption.y);
+  });
+
   it('never shrinks below the readable floor', () => {
     const lines = groupLines([
       piece(
