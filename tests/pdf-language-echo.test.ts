@@ -81,6 +81,17 @@ describe('translationEchoesSource', () => {
     expect(translationStaysInSourceLanguage(source, unchanged, 'ja')).toBe(true);
   });
 
+  it('can compare a translated title that begins with a quote matching the reference delimiter', () => {
+    const prefix = '[2] A. Example, B. Writer, C. Editor, and D. Researcher, "';
+    const suffix = '," Journal of Research in Software and Systems, 2026.';
+    const source = `${prefix}Software engineering for AI systems${suffix}`;
+    const output = `${prefix}"AI"を使うソフトウェアシステムの設計${suffix}`;
+    expect(translationEchoesSource(source, output, 'ja')).toBe(false);
+    expect(translationRepeatsSource(source, output)).toBe(false);
+    expect(translationStaysInSourceLanguage(source, output, 'ja')).toBe(false);
+    expect(translationEchoesSource(source, `${prefix}${suffix}`, 'ja')).toBe(true);
+  });
+
   it('does not call a short label, row, header or notation an echo', () => {
     for (const source of ['Data quality', '48', '1.9 s', 'INTRODUCTION', 'α = β']) {
       expect(translationEchoesSource(source, source, 'ja'), source).toBe(false);

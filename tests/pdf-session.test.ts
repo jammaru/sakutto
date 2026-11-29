@@ -91,28 +91,38 @@ function engineOf(
 }
 
 describe('PdfSession stream handling', () => {
-  it('translates a quoted reference title while keeping the bibliographic metadata', async () => {
-    const source =
-      '[2] A. Example, B. Writer, and C. Editor, “Software engineering for AI systems,” Journal of Examples, 2026.';
-    const requests: string[] = [];
-    const engine = engineOf(async function* (segments) {
-      for (const segment of segments) {
-        requests.push(segment.text);
-        yield { id: segment.id, final: 'AIシステムのためのソフトウェア工学' };
-      }
-    });
-    const session = sessionOf(engine);
-    session.addPage(0, layoutOf(source));
-    await waitFor(() => session.pageBlocks(0).some(isPdfBlockSettled));
-    expect(requests).toEqual(['Software engineering for AI systems']);
-    expect(session.pageBlocks(0)[0]).toMatchObject({
-      state: 'done',
-      translation: source.replace(
-        'Software engineering for AI systems',
-        'AIシステムのためのソフトウェア工学',
-      ),
-    });
-  });
+  it.each([
+    ['AIシステムの設計手法', 'AIシステムの設計手法'],
+    ['「AIシステムの設計手法」', 'AIシステムの設計手法'],
+    ['"AIシステムの設計手法"', 'AIシステムの設計手法'],
+    ['“AIシステムの設計手法”', 'AIシステムの設計手法'],
+    ['「「AI」システムの設計手法」', '「AI」システムの設計手法'],
+    ['「"AI"システムの設計手法」', '"AI"システムの設計手法'],
+    ['"人工知能"と"設計手法"', '"人工知能"と"設計手法"'],
+  ])(
+    'reassembles a translated reference title without redundant enclosing quotes: %s',
+    async (modelOutput, expectedTitle) => {
+      const sourceTitle = 'Software engineering for AI systems';
+      const source = `[2] A. Example, B. Writer, C. Editor, and D. Researcher, "${sourceTitle}," Journal of Examples, 2026.`;
+      const requests: string[] = [];
+      const engine = engineOf(async function* (segments) {
+        for (const segment of segments) {
+          requests.push(segment.text);
+          yield { id: segment.id, final: modelOutput };
+        }
+      });
+      const session = sessionOf(engine);
+      session.addPage(0, layoutOf(source));
+      await waitFor(() => session.pageBlocks(0).some(isPdfBlockSettled));
+      expect(requests).toEqual([sourceTitle]);
+      expect(session.pageBlocks(0)[0]).toMatchObject({
+        state: 'done',
+        paint: true,
+        translation: source.replace(sourceTitle, expectedTitle),
+      });
+      expect(session.sweepIncompleteBlocks()).toBe(0);
+    },
+  );
 
   it('treats an error chunk as a failed block, not as a translation', async () => {
     const engine = engineOf(async function* (segments) {

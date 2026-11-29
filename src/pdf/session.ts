@@ -30,6 +30,7 @@ import {
   splitQuotedReferenceTitle,
   translationEchoesSource,
   translationRepeatsSource,
+  unwrapReferenceTitle,
 } from './language';
 import { protectInlineMath, restoreInlineMath, shouldSkipInlineMath } from './protect';
 import { isNoiseBlockText } from './prose-detect';
@@ -767,10 +768,11 @@ export class PdfSession {
           continue;
         }
         const joined = joinParts(parts, this.target);
+        const translatedText = reference ? unwrapReferenceTitle(joined) : joined;
         const withMetadata =
-          reference && joined.trim().length > 0
-            ? reference.before + joined + reference.after
-            : joined;
+          reference && translatedText.length > 0
+            ? reference.before + translatedText + reference.after
+            : translatedText;
         const restored = restoreInlineMath(withMetadata, protectedText.slots);
         if (restored === null) {
           // A partial delta may simply be missing the tag that arrives in a later chunk. Never

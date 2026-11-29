@@ -87,8 +87,15 @@ function isLatinScriptTarget(language: string | null): boolean {
 const QUOTED_REFERENCE_TITLE =
   /^(\[(\d+)\]\s+[^"“”「」]+?[,、]\s*)(?:"([^"]+)"|“([^”]+)”|「([^」]+)」)/u;
 
-/** Separate a numbered reference's quoted title from the metadata and original punctuation. */
-export function splitQuotedReferenceTitle(text: string) {
+interface QuotedReferenceTitle {
+  number: string;
+  title: string;
+  before: string;
+  after: string;
+}
+
+/** Splits comma-delimited references such as IEEE entries, retaining their typography. */
+export function splitQuotedReferenceTitle(text: string): QuotedReferenceTitle | null {
   const match = QUOTED_REFERENCE_TITLE.exec(text);
   const prefix = match?.[1];
   const number = match?.[2];
@@ -100,11 +107,42 @@ export function splitQuotedReferenceTitle(text: string) {
   return { number, title, before: text.slice(0, start), after: text.slice(start + title.length) };
 }
 
+const TITLE_QUOTE_PAIRS = new Map([
+  ['"', '"'],
+  ['“', '”'],
+  ['「', '」'],
+]);
+
+/** Removes a pair the model added around the entire title. The reference supplies its own pair. */
+export function unwrapReferenceTitle(translation: string): string {
+  const opening = translation[0];
+  const closing = opening === undefined ? undefined : TITLE_QUOTE_PAIRS.get(opening);
+  if (!closing || translation.length < 2 || !translation.endsWith(closing)) return translation;
+  const inside = translation.slice(1, -1);
+  // Straight quotes have no direction. Inner straight quotes make the outer pair ambiguous.
+  if (opening === closing) return inside.includes(opening) ? translation : inside.trim();
+
+  let depth = 1;
+  for (const character of inside) {
+    if (character === opening) depth += 1;
+    if (character === closing) depth -= 1;
+    if (depth === 0) return translation;
+  }
+  return depth === 1 ? inside.trim() : translation;
+}
+
 /** A reference's authors and venue can stay in English when its quoted title is translated. */
 function echoTextPair(source: string, output: string): [string, string] {
   const from = splitQuotedReferenceTitle(source);
+  if (!from) return [source, output];
+  const end = output.length - from.after.length;
+  // The session reuses the original metadata and quotes. Those boundaries also work when
+  // the translated title itself contains the same quote character.
+  if (end >= from.before.length && output.startsWith(from.before) && output.endsWith(from.after)) {
+    return [from.title, output.slice(from.before.length, end).trim()];
+  }
   const to = splitQuotedReferenceTitle(output);
-  if (!from || !to || from.number !== to.number) return [source, output];
+  if (!to || from.number !== to.number) return [source, output];
   return [from.title, to.title];
 }
 
@@ -135,7 +173,7 @@ export function translationStaysInSourceLanguage(
   const trimmedSrc = normalizedText(source);
   if (!hasTranslatableProse(trimmedSrc)) return false;
   const [from, to] = echoTextPair(trimmedSrc, trimmedOut);
-  if (trimmedOut.length === 0 || sameOrSharedOpening(from, to)) return true;
+  if (to.length === 0 || sameOrSharedOpening(from, to)) return true;
   const canonicalTarget = canonicalLanguage(target);
   if (isLatinScriptTarget(canonicalTarget)) return false;
   const outLang = pdfBlockLanguage(to);
@@ -161,8 +199,8 @@ export function translationEchoesSource(source: string, output: string, target: 
   // because the Latin word counter undercounts it; a two- or three-glyph label still falls
   // under the CJK sentence threshold and stays exempt.
   if (!hasTranslatableProse(trimmedSrc)) return false;
-  if (trimmedOut.length === 0) return true;
   const [from, to] = echoTextPair(trimmedSrc, trimmedOut);
+  if (to.length === 0) return true;
   // Latin targets cannot be compared by script: a correct German translation may still look
   // English to the heuristic. Only the text itself can prove that nothing was translated.
   if (isLatinScriptTarget(canonicalTarget)) {
