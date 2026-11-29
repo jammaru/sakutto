@@ -689,9 +689,15 @@ describe('layoutPage', () => {
     expect(references[1]?.text).toContain('[4]');
   });
 
-  it('keeps references in their own columns when one column ends much earlier', () => {
-    const reference = (number: number, x: number, y: number, side: string) => [
-      piece(`[${number}] Authors, A ${side} column entry with a title,`, x, y, 245, { em: 8 }),
+  it('keeps reference columns when the shorter column starts entries with only authors', () => {
+    const reference = (
+      number: number,
+      x: number,
+      y: number,
+      side: string,
+      start = `Authors, A ${side} column entry with a title,`,
+    ) => [
+      piece(`[${number}] ${start}`, x, y, 245, { em: 8 }),
       piece(`the ${side} column title continues into the journal name,`, x + 15, y + 9, 230, {
         em: 8,
       }),
@@ -702,8 +708,8 @@ describe('layoutPage', () => {
       ...Array.from({ length: 7 }, (_, index) =>
         reference(index + 1, 53, 100 + index * 37, 'left'),
       ).flat(),
-      ...reference(24, 312, 101, 'right'),
-      ...reference(25, 312, 138, 'right'),
+      ...reference(24, 312, 101, 'right', 'G. Author,'),
+      ...reference(25, 312, 138, 'right', 'A. B. Researcher,'),
     ]);
     const layout = layoutPage(lines, undefined, { width: 612, height: 792, index: 4 });
     const references = layout.blocks.filter((block) => /^\[\d+\]/u.test(block.text));

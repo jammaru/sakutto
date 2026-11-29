@@ -772,15 +772,18 @@ function chooseStaggeredGutter(lines: readonly TextLine[], unit: number): { at: 
   return { at: bestStaggered.at };
 }
 
+// A bibliography may wrap immediately after a short author name, e.g. "[27] G. Traving,".
+const REFERENCE_AUTHOR_LINE = /^\s*\[\d+\]\s+(?:\p{L}\.\s*)+\p{L}[\p{L}\p{M}'’–-]+[,、]\s*$/u;
+
 /** Repeated reference starts on both sides can mark a gutter despite staggered baselines. */
 function chooseReferenceGutter(lines: readonly TextLine[], unit: number): { at: number } | null {
   // PDF extraction can put a bare array index on its own line without a math font.
-  // A reference start needs prose before it can count as evidence for a gutter.
+  // Require prose or the start of a bibliographic author list before using that line as evidence.
   const references = lines.filter(
     (line) =>
       isReferenceLine(line.text) &&
       line.mathRatio < EQUATION_LINE_SHARE &&
-      hasTranslatableProse(line.text),
+      (hasTranslatableProse(line.text) || REFERENCE_AUTHOR_LINE.test(line.text)),
   );
   const minReferencesPerColumn = 2;
   if (references.length < minReferencesPerColumn * 2) return null;
