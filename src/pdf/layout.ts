@@ -1749,6 +1749,16 @@ function proseObstacleBetween(
     if (between.baseline <= top + 0.35) continue;
     if (between.baseline >= foot - 0.35) continue;
     if (boxRight(between.box) < left + 6 || between.box.x > right - 6) continue;
+    // A detached superscript may still be in the extracted lines after being attached to
+    // adjacent prose. Its pieces already have a destination and are not a display equation.
+    if (
+      between.pieces.length > 0 &&
+      between.pieces.every(
+        (piece) => previous.pieces.includes(piece) || line.pieces.includes(piece),
+      )
+    ) {
+      continue;
+    }
     if (between.mathRatio >= EQUATION_LINE_SHARE) return true;
     if (isEquation([between], columnLeft)) return true;
     if (/^\(\d+\)$/u.test(between.text.trim())) return true;
@@ -3064,9 +3074,6 @@ export function looksLikeCodeLine(text: string): boolean {
   if (/^[A-Za-z_][\w.]*\s*=.+;\s*$/u.test(trimmed)) return true;
   if (/^[A-Za-z_][\w]*\s*=\s*.+/u.test(trimmed) && /[;{}]\s*$/u.test(trimmed)) return true;
   if (/^[a-z]+[A-Z][A-Za-z0-9]*\s*[=:(]/u.test(trimmed)) return true;
-  if (trimmed.length < 96 && /[a-z][A-Z]/u.test(trimmed) && /(?:^|\s)=\s*\S/u.test(trimmed)) {
-    return true;
-  }
   if (/^(?:\}|;)\s*$/u.test(trimmed) || /^\}\s*(?:else|catch)/u.test(trimmed)) return true;
   if (
     /(?:^|[;{}]\s*)(?:continue|return|break|yield)\b/u.test(trimmed) &&

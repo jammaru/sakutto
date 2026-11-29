@@ -910,6 +910,7 @@ describe('pseudocode line shapes', () => {
     );
     expect(looksLikeCodeLine('5. Conclusions and next steps for the study')).toBe(false);
     expect(looksLikeCodeLine('For each module the reader records a score.')).toBe(false);
+    expect(looksLikeCodeLine('ΓuX and prescribed nominal tractions T = T¯ on ΓtX.')).toBe(false);
     expect(
       looksLikeCodeLine(
         '[3] A. Author. “wllama: WebAssembly bindings for llama.cpp.” Software, 2024–2026.',
