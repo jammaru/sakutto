@@ -99,6 +99,9 @@ describe('PdfSession stream handling', () => {
     ['「「AI」システムの設計手法」', '「AI」システムの設計手法'],
     ['「"AI"システムの設計手法」', '"AI"システムの設計手法'],
     ['"人工知能"と"設計手法"', '"人工知能"と"設計手法"'],
+    ['AIシステムの設計手法,', 'AIシステムの設計手法'],
+    ['「AIシステムの設計手法」、', 'AIシステムの設計手法'],
+    ['AIシステムの設計手法。', 'AIシステムの設計手法'],
   ])(
     'reassembles a translated reference title without redundant enclosing quotes: %s',
     async (modelOutput, expectedTitle) => {
@@ -121,6 +124,40 @@ describe('PdfSession stream handling', () => {
         translation: source.replace(sourceTitle, expectedTitle),
       });
       expect(session.sweepIncompleteBlocks()).toBe(0);
+    },
+  );
+
+  it.each([
+    {
+      source:
+        '[37] As noted by Smith, "the results are consistent with prior work," and the effect persists.',
+      request:
+        '[37] As noted by Smith, "the results are consistent with prior work," and the effect persists.',
+      modelOutput: '[37] スミスの指摘どおり、結果は先行研究と整合し、効果は持続する。',
+      expected: '[37] スミスの指摘どおり、結果は先行研究と整合し、効果は持続する。',
+    },
+    {
+      source: '[2] A. Example, B. Writer, "The "hello world" problem," Journal of Examples, 2026.',
+      request: 'The "hello world" problem',
+      modelOutput: '「hello world」の問題',
+      expected: '[2] A. Example, B. Writer, "「hello world」の問題," Journal of Examples, 2026.',
+    },
+  ])(
+    'sends the complete translatable text in $source',
+    async ({ source, request, modelOutput, expected }) => {
+      const requests: string[] = [];
+      const session = sessionOf(
+        engineOf(async function* (segments) {
+          for (const segment of segments) {
+            requests.push(segment.text);
+            yield { id: segment.id, final: modelOutput };
+          }
+        }),
+      );
+      session.addPage(0, layoutOf(source));
+      await waitFor(() => session.pageBlocks(0).some(isPdfBlockSettled));
+      expect(requests).toEqual([request]);
+      expect(session.pageBlocks(0)[0]?.translation).toBe(expected);
     },
   );
 

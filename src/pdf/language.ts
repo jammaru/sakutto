@@ -84,8 +84,45 @@ function isLatinScriptTarget(language: string | null): boolean {
   return language !== null && LATIN_SCRIPT_LANGUAGES.has(language);
 }
 
-const QUOTED_REFERENCE_TITLE =
-  /^(\[(\d+)\]\s+[^"“”「」]+?[,、]\s*)(?:"([^"]+)"|“([^”]+)”|「([^」]+)」)/u;
+const QUOTED_REFERENCE_START = /^\[(\d+)\]\s+([^"“”「」]+?)[,、]\s*(["“「])/u;
+const TITLE_QUOTE_PAIRS = new Map([
+  ['"', '"'],
+  ['“', '”'],
+  ['「', '」'],
+]);
+const SURNAME = String.raw`\p{Sk}*\p{Lu}[\p{L}\p{M}\p{Pd}\p{Sk}'’]*`;
+const AUTHOR_NAME = new RegExp(
+  String.raw`^(?:\p{Sk}*\p{L}\.(?:\p{Pd}\p{Lu}\.)*\s*){1,5}(?:\p{Ll}+\s+){0,3}${SURNAME}(?:\s+(?:\p{Ll}+\s+){0,3}${SURNAME}){0,4}$`,
+  'u',
+);
+const BIBLIOGRAPHIC_DETAIL = /\b(?:vol|no|pp?)\.|\b(?:doi|arxiv):/iu;
+const REFERENCE_YEAR = /(?:^|[,、;]\s*)(?:in\s+)?(?:[A-Z][a-z]{2,8}\.\s+)?(?:18|19|20|21)\d{2}\b/u;
+
+function hasReferenceAuthors(text: string): boolean {
+  const authors = text
+    .trim()
+    .replace(/(?<=\p{L})-\s+(?=\p{Ll})/gu, '-')
+    .replace(/\s+(?=\p{Sk}+\p{Ll})/gu, '')
+    .replace(/(?:,\s*|\s+)et al\.$/u, '');
+  if (/^\p{Pd}{2,}$/u.test(authors)) return true; // Repeated authors in a numbered bibliography.
+  return authors
+    .split(/\s*,\s*(?:and\s+)?|\s+and\s+/u)
+    .every((author) => AUTHOR_NAME.test(author.trim()));
+}
+
+function isReferenceTitleEnd(text: string, end: number): boolean {
+  const suffix = text.slice(end + 1);
+  const following = suffix.trimStart();
+  const hasSeparator = /[,、]/u.test(text[end - 1] ?? '') || /^[,、]/u.test(following);
+  // Without a comma, require whitespace and an unquoted venue. An inner straight quote
+  // still has the outer closer ahead of it, even if its following text looks like a venue.
+  if (!hasSeparator && (!/^\s/u.test(suffix) || /["“”「」]/u.test(following))) return false;
+  const metadata = following.replace(/^[,、]\s*/u, '');
+  return (
+    /^(?:[\p{Lu}\p{N}]|in\s+[\p{Lu}\p{N}]|arXiv\b|doi:)/u.test(metadata) &&
+    (BIBLIOGRAPHIC_DETAIL.test(metadata) || REFERENCE_YEAR.test(metadata))
+  );
+}
 
 interface QuotedReferenceTitle {
   number: string;
@@ -95,26 +132,46 @@ interface QuotedReferenceTitle {
 }
 
 /** Splits comma-delimited references such as IEEE entries, retaining their typography. */
-export function splitQuotedReferenceTitle(text: string): QuotedReferenceTitle | null {
-  const match = QUOTED_REFERENCE_TITLE.exec(text);
-  const prefix = match?.[1];
-  const number = match?.[2];
-  const quoted = match?.[3] ?? match?.[4] ?? match?.[5];
-  if (prefix === undefined || number === undefined || quoted === undefined) return null;
+export function splitQuotedReferenceTitle(
+  text: string,
+  verifiedNumber?: string,
+): QuotedReferenceTitle | null {
+  const match = QUOTED_REFERENCE_START.exec(text);
+  const number = match?.[1];
+  const authors = match?.[2];
+  const opening = match?.[3];
+  if (!match || !number || !authors || !opening) return null;
+  // Once the source is verified, math placeholders may replace characters in the authors.
+  if (verifiedNumber === undefined ? !hasReferenceAuthors(authors) : number !== verifiedNumber)
+    return null;
+  const closing = TITLE_QUOTE_PAIRS.get(opening);
+  if (!closing) return null;
+  const startQuote = match[0].length;
+  let depth = 1;
+  let straightQuotes = 0;
+  let end = startQuote;
+  for (; end < text.length; end++) {
+    const char = text[end];
+    if (opening === closing) {
+      if (char !== closing) continue;
+      straightQuotes++;
+      // An outer closer has an even number of inner quotes before it and precedes the venue.
+      if (straightQuotes % 2 === 1 && isReferenceTitleEnd(text, end)) break;
+    } else {
+      if (char === opening) depth++;
+      if (char === closing && --depth === 0) break;
+    }
+  }
+  if (end === text.length || !isReferenceTitleEnd(text, end)) return null;
+  const quoted = text.slice(startQuote, end);
   const title = quoted.replace(/[,、]\s*$/u, '').trim();
   if (!title) return null;
-  const start = prefix.length + 1 + quoted.indexOf(title);
+  const start = startQuote + quoted.indexOf(title);
   return { number, title, before: text.slice(0, start), after: text.slice(start + title.length) };
 }
 
-const TITLE_QUOTE_PAIRS = new Map([
-  ['"', '"'],
-  ['“', '”'],
-  ['「', '」'],
-]);
-
 /** Removes a pair the model added around the entire title. The reference supplies its own pair. */
-export function unwrapReferenceTitle(translation: string): string {
+function removeEnclosingTitleQuotes(translation: string): string {
   const opening = translation[0];
   const closing = opening === undefined ? undefined : TITLE_QUOTE_PAIRS.get(opening);
   if (!closing || translation.length < 2 || !translation.endsWith(closing)) return translation;
@@ -129,6 +186,16 @@ export function unwrapReferenceTitle(translation: string): string {
     if (depth === 0) return translation;
   }
   return depth === 1 ? inside.trim() : translation;
+}
+
+/** The source supplies the delimiter after its title; preserve meaningful title punctuation. */
+export function unwrapReferenceTitle(translation: string, sourceTitle: string): string {
+  let title = translation.trim().replace(/(["”」])[,、，.。]+$/u, '$1');
+  title = removeEnclosingTitleQuotes(title)
+    .replace(/[,、，]+$/u, '')
+    .trimEnd();
+  if (/[.。…]$/u.test(sourceTitle) || /\p{L}\.\p{L}\.$/u.test(title)) return title;
+  return title.replace(/(?<!\.)[.。]$/u, '').trimEnd();
 }
 
 /** A reference's authors and venue can stay in English when its quoted title is translated. */
@@ -193,13 +260,15 @@ export function translationEchoesSource(source: string, output: string, target: 
   const trimmedSrc = normalizedText(source);
   // The bench fake engine prefixes every translated segment so fixtures can see that work ran.
   // Outside that build the prefix is ordinary source text and must not buy an exemption.
-  if (__SAKUTTO_FAKE_ENGINE__ && trimmedOut.startsWith(`§${canonicalTarget}§`)) return false;
+  const fakePrefix = `§${canonicalTarget}§`;
+  if (__SAKUTTO_FAKE_ENGINE__ && trimmedOut.startsWith(fakePrefix)) return false;
   // A label, a number, a header or a formula cannot be an echo of prose. Treating it as one
   // failed a row of table numbers and retried it forever. A CJK sentence counts as prose here
   // because the Latin word counter undercounts it; a two- or three-glyph label still falls
   // under the CJK sentence threshold and stays exempt.
   if (!hasTranslatableProse(trimmedSrc)) return false;
   const [from, to] = echoTextPair(trimmedSrc, trimmedOut);
+  if (__SAKUTTO_FAKE_ENGINE__ && to.startsWith(fakePrefix)) return false;
   if (to.length === 0) return true;
   // Latin targets cannot be compared by script: a correct German translation may still look
   // English to the heuristic. Only the text itself can prove that nothing was translated.
