@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { groupLines, lineFrom } from '@/pdf/lines';
 import { layoutPage } from '@/pdf/layout';
-import { protectInlineMath, restoreInlineMath, shouldSkipInlineMath } from '@/pdf/protect';
+import {
+  protectInlineMath,
+  restoreInlineMath,
+  restoreInlineMathWithScripts,
+  shouldSkipInlineMath,
+} from '@/pdf/protect';
+import { groupScriptRuns, inlineScriptAtoms, wrapScriptRuns } from '@/pdf/inline-script';
+import { wrapText } from '@/pdf/fit';
 import { piece } from './support/pdf-pieces';
 
 /** A placeholder must stand for whole notation, never for half of an ordinary word. */
@@ -19,7 +26,7 @@ describe('protectInlineMath', () => {
   it('protects a whole mathematical call when its name and closing parenthesis share prose runs', () => {
     const lines = groupLines([
       piece('Proof. The space Λ', 317, 431.1, 83),
-      piece('F', 400.2, 432.6, 6, { math: true }),
+      piece('F', 400.2, 432.6, 6, { math: true, em: 7 }),
       piece('(', 406.8, 431.1, 4),
       piece('L', 410.7, 431.1, 7, { math: true }),
       piece(') is isotropic because', 417.4, 431.1, 88),
@@ -36,6 +43,60 @@ describe('protectInlineMath', () => {
     expect(
       restoreInlineMath('証明。空間 <i0> は <i1> と同様に等方的です。', protectedText.slots),
     ).toBe('証明。空間 ΛF(L) は F と同様に等方的です。');
+    const restored = restoreInlineMathWithScripts('F: <i1>\n  空間 <i0>。', protectedText.slots);
+    expect(restored).not.toBeNull();
+    expect(
+      restored?.scripts.map(({ start, end, position }) => [
+        restored.text.slice(start, end),
+        position,
+      ]),
+    ).toEqual([['F', 'sub']]);
+    expect(
+      wrapScriptRuns(restored!.text, ['F: F', '空間 ΛF(L)。'], restored!.scripts)?.[1]?.map(
+        (run) => [run.text, run.script?.position],
+      ),
+    ).toEqual([
+      ['空間 Λ', undefined],
+      ['F', 'sub'],
+      ['(L)。', undefined],
+    ]);
+  });
+
+  it('shares the same advance for overlapping upper and lower indices', () => {
+    const lines = [
+      lineFrom([
+        piece('The complement ', 30, 100, 70),
+        piece('F', 100, 100, 7, { math: true }),
+        piece('i', 107, 102, 3, { math: true, em: 7 }),
+        piece('∗', 108, 96.5, 5, { math: true, em: 7 }),
+        piece(' is shown below.', 113, 100, 60),
+      ]),
+    ];
+    const block = layoutPage(lines).blocks[0];
+    if (!block) throw new Error('expected a block');
+    const protectedText = protectInlineMath(block);
+    const restored = restoreInlineMathWithScripts('補空間 <i0> を示します。', protectedText.slots);
+    expect(restored).not.toBeNull();
+    const runs = wrapScriptRuns(restored!.text, [restored!.text], restored!.scripts)?.[0] ?? [];
+    expect(
+      groupScriptRuns(runs)
+        .find((group) => group.length === 2)
+        ?.map((run) => [run.text, run.script?.position]),
+    ).toEqual([
+      ['i', 'sub'],
+      ['∗', 'super'],
+    ]);
+  });
+
+  it('keeps a base and its indices together when wrapping Japanese proof text', () => {
+    const atoms = inlineScriptAtoms('相補直線 Ei∗を選ぶ', [
+      { start: 6, end: 7, position: 'sub' },
+      { start: 7, end: 8, position: 'super', stacked: true },
+    ]);
+    if (!atoms) throw new Error('expected an unbreakable formula');
+    expect(
+      wrapText(atoms.text, 6, (value) => atoms.expand(value).length, true).map(atoms.expand),
+    ).toEqual(['相補直線', 'Ei∗を選ぶ']);
   });
 
   it('protects both ends of a set-builder expression as one slot', () => {

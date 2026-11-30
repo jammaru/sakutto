@@ -30,7 +30,8 @@ import {
   translationEchoesSource,
   translationRepeatsSource,
 } from './language';
-import { protectInlineMath, restoreInlineMath, shouldSkipInlineMath } from './protect';
+import { protectInlineMath, restoreInlineMathWithScripts, shouldSkipInlineMath } from './protect';
+import { inlineScriptAtoms, RTL_SCRIPT_TARGETS, type InlineScriptRange } from './inline-script';
 import { isNoiseBlockText } from './prose-detect';
 
 /** What the reader shows about how fast the document is being translated. */
@@ -44,6 +45,7 @@ export interface BlockState {
   block: LayoutBlock;
   state: 'idle' | 'queued' | 'running' | 'done' | 'failed';
   translation: string;
+  scripts?: InlineScriptRange[];
   engine: EngineKind | null;
   /** The layout the renderer draws, once a translation exists. */
   fit: FitResult | null;
@@ -669,6 +671,7 @@ export class PdfSession {
 
   private failBlock(state: BlockState): void {
     state.translation = '';
+    delete state.scripts;
     state.fit = null;
     state.paint = false;
     state.overflow = false;
@@ -679,6 +682,7 @@ export class PdfSession {
   /** Leave the source typesetting: same-language text, or a sentence that is mostly formula. */
   private keepOriginal(state: BlockState): void {
     state.translation = '';
+    delete state.scripts;
     state.fit = null;
     state.paint = false;
     state.overflow = false;
@@ -764,12 +768,13 @@ export class PdfSession {
           continue;
         }
         const joined = joinParts(parts, this.target);
-        const restored = restoreInlineMath(joined, protectedText.slots);
+        const restored = restoreInlineMathWithScripts(joined, protectedText.slots);
         if (restored === null) {
           // A partial delta may simply be missing the tag that arrives in a later chunk. Never
           // paint a translation with a hole in it, but only a failed final is a real failure.
           if (isFinal) restoreFailed = true;
           state.translation = '';
+          delete state.scripts;
           state.fit = null;
           state.paint = false;
           state.overflow = false;
@@ -778,7 +783,16 @@ export class PdfSession {
         // The model kept every placeholder in the finished text: any earlier partial miss
         // was a streaming artefact, not a reason to retranslate this block.
         if (isFinal) restoreFailed = false;
-        state.translation = restored;
+        state.translation = restored.text;
+        if (
+          restored.scripts.length &&
+          !verticalWriting(state.block) &&
+          !RTL_SCRIPT_TARGETS.has(this.target)
+        ) {
+          state.scripts = restored.scripts;
+        } else {
+          delete state.scripts;
+        }
         this.layout(state, job.page);
         this.noteOutput(chunk.final ?? chunk.textDelta ?? '', 1);
         this.scheduleNotify();
@@ -850,8 +864,9 @@ export class PdfSession {
     const obstacles = this.neighbourBoxes(state, page);
     const pageWidth = this.pageWidths.get(page) ?? 0;
     const measureAt = (text: string, size: number) => this.measure(text, size, traitsOf(block));
-    const fitAt = (wrap: number): FitResult =>
-      fitText(
+    const atoms = state.scripts ? inlineScriptAtoms(state.translation, state.scripts) : null;
+    const fitAt = (wrap: number): FitResult => {
+      const fit = fitText(
         {
           box: fitBox(block, wrap),
           growBudget:
@@ -859,14 +874,20 @@ export class PdfSession {
           fontSize: block.fontSize,
           lineHeight: block.lineHeight,
           width: wrap,
-          measure: measureAt,
+          measure: atoms ? (text, size) => measureAt(atoms.expand(text), size) : measureAt,
           role: block.role,
           singleLine: block.singleLine,
           ...(block.floatInset ? { floatInset: block.floatInset } : {}),
         },
-        state.translation,
+        atoms?.text ?? state.translation,
         targetScript(this.target),
       );
+      if (!atoms) return fit;
+      const lines = fit.lines.map(atoms.expand);
+      return fit.fits
+        ? { ...fit, lines }
+        : { ...fit, lines, visibleLines: fit.visibleLines.map(atoms.expand) };
+    };
     let width = wrapWidth(block, obstacles, pageWidth);
     let fit = fitAt(width);
     // A wrap wider than the painted cover's column wall cannot be drawn honestly. Refit to
