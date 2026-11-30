@@ -5119,6 +5119,38 @@ describe('requests without the tags that carry nothing', () => {
     expect(document.querySelector('#more a')?.textContent).toBe('Read the full story');
   });
 
+  it('keeps the translated part of a long link when a later part fails', async () => {
+    document.documentElement.lang = 'en';
+    const first = 'The harbour office logs every crossing. '.repeat(15).trim();
+    const second = 'The ferry leaves the island at noon. '.repeat(15).trim();
+    document.body.innerHTML = `<p id="long"><a href="/log">${first} ${second}</a></p>`;
+    const seen: string[] = [];
+    const session = start(
+      document,
+      engineOf(async function* (segments) {
+        for (const segment of segments) {
+          seen.push(segment.text);
+          if (segment.text.includes('ferry')) {
+            yield { id: segment.id, final: segment.text, engine: 'plamo' as const, error: true };
+          } else {
+            yield { id: segment.id, final: '港の事務所は記録します。', engine: 'plamo' as const };
+          }
+        }
+      }),
+    );
+
+    await session.translate();
+    await session.whenIdle();
+
+    expect(seen.length).toBeGreaterThan(1);
+    expect(seen.every((text) => !/<\/?i\d+>/u.test(text))).toBe(true);
+    const link = document.querySelector('#long a');
+    expect(link?.textContent).toContain('港の事務所は記録します。');
+    expect(link?.textContent).toContain('The ferry leaves the island at noon.');
+    expect(link?.textContent).not.toContain('harbour');
+    expect(document.querySelector('#long')?.textContent).toBe(link?.textContent);
+  });
+
   it('keeps the space between a translated link and the untranslated text after it', async () => {
     document.documentElement.lang = 'en';
     document.body.innerHTML =

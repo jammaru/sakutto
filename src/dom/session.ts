@@ -3779,8 +3779,8 @@ function expandSource(item: Live): { id: string; text: string }[] {
     ? stripPlaceholderTokens(item.source)
     : (wireOf(item)?.text ?? item.source);
   // How the text is cut into requests is decided on the source with all of its tags, so that
-  // leaving tags out does not change it: a text inside one tag is one request however long it
-  // is, and a pre-wrap body goes line by line even when its only breaks were just inside a tag.
+  // leaving tags out does not move the cuts, and a pre-wrap body goes line by line even when
+  // its only breaks were just inside a tag.
   const whole = item.flatten ? source : item.source;
   if (item.model && shouldPreserveNewlines(item.model.block) && whole.includes('\n')) {
     // X paints paragraph breaks as raw newlines under pre-wrap. Ask for one answer per
@@ -3804,10 +3804,16 @@ function expandSource(item: Live): { id: string; text: string }[] {
     return pieces;
   }
   delete item.linePieces;
-  const cut = chunkForTranslation(whole);
-  if (cut.length <= 1) return [{ id: item.id, text: source }];
   const wire = item.flatten ? null : wireOf(item);
-  const pieces = wire ? cut.map((piece) => wire.strip(piece)) : cut;
+  let pieces = chunkForTranslation(whole);
+  if (pieces.length > 1) {
+    if (wire) pieces = pieces.map((piece) => wire.strip(piece));
+  } else if (wire && wire.head.length > 0) {
+    // The tag around the whole text kept it in one request. Without that tag it is cut like
+    // any other long text, so a piece that fails takes only itself back to the source.
+    pieces = chunkForTranslation(source);
+  }
+  if (pieces.length <= 1) return [{ id: item.id, text: source }];
   return pieces.map((text, index) => ({ id: `${item.id}#${String(index)}`, text }));
 }
 

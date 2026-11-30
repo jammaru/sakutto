@@ -1,3 +1,4 @@
+import { chunkForTranslation } from '@/engine/text/sentences';
 import { placeholderIds, type InlineFrame, type SegmentModel } from './segment';
 
 /**
@@ -107,6 +108,17 @@ function merge(nodes: readonly WireNode[], outer: Map<string, string[]>): WireNo
   });
 }
 
+/**
+ * A tag around the whole text keeps it in one request however long it is, because a long text
+ * is cut only outside its tags. Without that tag the text is cut wherever it leaves its other
+ * tags, which can be between two letters. So the tag goes only when what is left is cut like
+ * any other text: it is plain, or short enough to stay whole.
+ */
+function cutsLikePlainText(children: readonly WireNode[]): boolean {
+  if (children.every((child) => typeof child === 'string')) return true;
+  return chunkForTranslation(serialize(children)).length <= 1;
+}
+
 /** Placeholders that hold their own text in place: inline code, subscripts and superscripts. */
 function atomicIds(children: readonly InlineFrame[], ids = new Set<string>()): Set<string> {
   for (const child of children) {
@@ -129,7 +141,12 @@ export function compactPlaceholders(
   let wrapper: string[] = [];
   const only = nodes.length === 1 ? nodes[0] : undefined;
   // The text of an atomic placeholder is not sent to be translated, so its tag stays.
-  if (only !== undefined && typeof only !== 'string' && !atomicIds(model.children).has(only.id)) {
+  if (
+    only !== undefined &&
+    typeof only !== 'string' &&
+    !atomicIds(model.children).has(only.id) &&
+    cutsLikePlainText(only.children)
+  ) {
     wrapper = [...(outer.get(only.id) ?? []), only.id];
     outer.delete(only.id);
     nodes = only.children;

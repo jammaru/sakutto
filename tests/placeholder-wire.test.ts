@@ -170,6 +170,22 @@ describe('placeholder tags a request leaves out', () => {
     expect(wire?.expand('', { first: false, last: true, final: true })).toBe('');
   });
 
+  it('keeps the tag around a long text that has other tags inside', () => {
+    // Without the outer tag this text would be cut where it leaves the inner one: `mont`, `h`.
+    const long = 'The harbour office logs every crossing. '.repeat(20).trim();
+    const model = segment(`<p><b>hours month<a href="/log">${long}</a></b></p>`);
+    expect(model.source).toBe(`<i2>hours month<i1>${long}</i1></i2>`);
+    expect(compactPlaceholders(model.source, model)).toBeNull();
+
+    // A long text that is plain inside the tag is cut at its sentences like any paragraph.
+    const plain = segment(`<p><a href="/log">${long}</a></p>`);
+    expect(compactPlaceholders(plain.source, plain)?.text).toBe(long);
+
+    // A short one stays whole either way.
+    const short = segment('<p><b>hours month<a href="/log">The log</a></b></p>');
+    expect(compactPlaceholders(short.source, short)?.text).toBe('hours month<i1>The log</i1>');
+  });
+
   it('strips the tags it leaves out from a piece cut from the full source', () => {
     const model = segment(
       '<p><span><a href="/a">First link</a></span> and <span><a href="/b">second</a></span>.</p>',
