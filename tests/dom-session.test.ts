@@ -5104,6 +5104,21 @@ describe('requests without the tags that carry nothing', () => {
     expect(session.state()).toMatchObject({ pending: 0, done: 1, total: 1, skipped: 0 });
   });
 
+  it('leaves a link as it was when the answer comes back empty', async () => {
+    document.documentElement.lang = 'en';
+    document.body.innerHTML = '<p id="more"><a href="/more">Read the full story</a></p>';
+    const seen: Seen[] = [];
+    const session = start(
+      document,
+      answering(seen, () => ''),
+    );
+
+    await session.translate();
+    await session.whenIdle();
+
+    expect(document.querySelector('#more a')?.textContent).toBe('Read the full story');
+  });
+
   it('keeps the space between a translated link and the untranslated text after it', async () => {
     document.documentElement.lang = 'en';
     document.body.innerHTML =
@@ -7088,6 +7103,37 @@ describe('X detail conversation', () => {
 });
 
 describe('X logged-in pre-wrap bodies', () => {
+  it('keeps the blank lines just inside a link that wraps the whole body', async () => {
+    document.documentElement.lang = 'en';
+    document.body.innerHTML =
+      '<article><div id="logged" data-testid="tweetText" lang="en" class="r-whitespace-pre-wrap">' +
+      '<a href="/guide">\n\nRead the guide\nVisit the library\n\n</a>' +
+      '</div></article>';
+    const answers = new Map([
+      ['Read the guide', 'ガイドを読む'],
+      ['Visit the library', '図書館へ行く'],
+    ]);
+    const seen: string[] = [];
+    const engine = engineOf(async function* (segments) {
+      for (const segment of segments) {
+        seen.push(segment.text);
+        yield {
+          id: segment.id,
+          final: answers.get(segment.text) ?? segment.text,
+          engine: 'plamo' as const,
+        };
+      }
+    });
+    const session = start(document, engine);
+    await session.translate();
+    await session.whenIdle();
+
+    expect(seen).toEqual(['Read the guide', 'Visit the library']);
+    expect(document.querySelector('#logged a')?.textContent).toBe(
+      '\n\nガイドを読む\n図書館へ行く\n\n',
+    );
+  });
+
   it('requests each raw line once and puts its answer back on that line', async () => {
     document.documentElement.lang = 'ja';
     const lines = [

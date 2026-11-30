@@ -24,6 +24,14 @@ export interface PlaceholderWire {
    * is until the rest arrives.
    */
   expand(translation: string, piece: WirePiece): string;
+  /**
+   * What `expand` puts before the first piece and after the last one: the tags around the
+   * whole text and the space that was just inside them. Empty when no such tag was left out.
+   */
+  readonly head: string;
+  readonly tail: string;
+  /** A piece cut from the source with all of its tags, as it is sent. */
+  strip(piece: string): string;
 }
 
 export interface WirePiece {
@@ -139,8 +147,20 @@ export function compactPlaceholders(
   const lead = wrapper.length > 0 ? inner.slice(0, inner.length - inner.trimStart().length) : '';
   const trail = wrapper.length > 0 ? inner.slice(inner.trimEnd().length) : '';
 
+  const left = new Set([...wrapper, ...[...outer.values()].flat()]);
+  const head = prefix + lead;
+  const tail = trail + suffix;
+
   return {
     text,
+    head,
+    tail,
+    strip(piece) {
+      const sent = piece.replace(TAG, (tag, _slash: string, id: string) =>
+        left.has(id) ? '' : tag,
+      );
+      return wrapper.length > 0 ? sent.trim() : sent;
+    },
     expand(translation, piece) {
       let output =
         outer.size === 0
@@ -153,12 +173,15 @@ export function compactPlaceholders(
                 : tag + [...around].reverse().map(close).join('');
             });
       if (wrapper.length === 0) return output;
+      // An empty answer gets no tags: with them it would pass for a translation and empty the
+      // link. Without them it fails the tag check like any answer that lost its tags.
+      if (piece.final && output.trim().length === 0) return '';
       // The answer is trimmed where it meets the wrapper, as a whole answer is trimmed.
       if (piece.first) {
         output = output.trimStart();
-        if (piece.final || output.length > 0) output = prefix + lead + output;
+        if (piece.final || output.length > 0) output = head + output;
       }
-      if (piece.last && piece.final) output = output.trimEnd() + trail + suffix;
+      if (piece.last && piece.final) output = output.trimEnd() + tail;
       return output;
     },
   };

@@ -3778,7 +3778,11 @@ function expandSource(item: Live): { id: string; text: string }[] {
   const source = item.flatten
     ? stripPlaceholderTokens(item.source)
     : (wireOf(item)?.text ?? item.source);
-  if (item.model && shouldPreserveNewlines(item.model.block) && source.includes('\n')) {
+  // How the text is cut into requests is decided on the source with all of its tags, so that
+  // leaving tags out does not change it: a text inside one tag is one request however long it
+  // is, and a pre-wrap body goes line by line even when its only breaks were just inside a tag.
+  const whole = item.flatten ? source : item.source;
+  if (item.model && shouldPreserveNewlines(item.model.block) && whole.includes('\n')) {
     // X paints paragraph breaks as raw newlines under pre-wrap. Ask for one answer per
     // line so the model cannot glue the lines into a single paragraph.
     const lines = segmentSourceText(source);
@@ -3800,17 +3804,38 @@ function expandSource(item: Live): { id: string; text: string }[] {
     return pieces;
   }
   delete item.linePieces;
-  const pieces = chunkForTranslation(source);
-  if (pieces.length <= 1) return [{ id: item.id, text: source }];
+  const cut = chunkForTranslation(whole);
+  if (cut.length <= 1) return [{ id: item.id, text: source }];
+  const wire = item.flatten ? null : wireOf(item);
+  const pieces = wire ? cut.map((piece) => wire.strip(piece)) : cut;
   return pieces.map((text, index) => ({ id: `${item.id}#${String(index)}`, text }));
 }
 
 /** Rebuilds one translated line per request, with the source's own break bytes. */
 function joinLinePieces(item: Live, parts: readonly string[]): string {
+  // The tags a request left out are back on the first and the last part, with the breaks that
+  // were just inside them. Those breaks are the source's own, like the ones between the lines,
+  // so they stay as they are; only the breaks the model wrote become spaces.
+  const wire = item.flatten ? null : wireOf(item);
   let output = '';
   for (let index = 0; index < parts.length; index += 1) {
-    const part = parts[index] ?? '';
-    output += part.trim().replace(/\r\n?|\n/gu, ' ');
+    let part = parts[index] ?? '';
+    let head = '';
+    let tail = '';
+    if (wire && wire.head.length > 0 && index === 0 && part.startsWith(wire.head)) {
+      head = wire.head;
+      part = part.slice(head.length);
+    }
+    if (
+      wire &&
+      wire.tail.length > 0 &&
+      index === item.partText.length - 1 &&
+      part.endsWith(wire.tail)
+    ) {
+      tail = wire.tail;
+      part = part.slice(0, part.length - tail.length);
+    }
+    output += head + part.trim().replace(/\r\n?|\n/gu, ' ') + tail;
     if (index < parts.length - 1) output += item.linePieces?.[index]?.lineBreak ?? '';
   }
   return output;

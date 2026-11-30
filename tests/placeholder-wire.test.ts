@@ -163,8 +163,23 @@ describe('placeholder tags a request leaves out', () => {
     expect(wire?.expand('次の文。', { first: false, last: true, final: true })).toBe(
       '次の文。</i1>',
     );
-    // An empty answer still closes what the first piece opened.
-    expect(wire?.expand('', WHOLE)).toBe('<i1></i1>');
+    // An empty answer gets no tags back, so it fails the tag check as it did with them.
+    expect(wire?.expand('', WHOLE)).toBe('');
+    expect(wire?.expand('  ', WHOLE)).toBe('');
+    expect(wire?.expand('', { first: true, last: false, final: true })).toBe('');
+    expect(wire?.expand('', { first: false, last: true, final: true })).toBe('');
+  });
+
+  it('strips the tags it leaves out from a piece cut from the full source', () => {
+    const model = segment(
+      '<p><span><a href="/a">First link</a></span> and <span><a href="/b">second</a></span>.</p>',
+    );
+    expect(model.source).toBe('<i2><i1>First link</i1></i2> and <i4><i3>second</i3></i4>.');
+
+    const wire = compactPlaceholders(model.source, model);
+    expect(wire?.text).toBe('<i1>First link</i1> and <i3>second</i3>.');
+    expect(wire?.strip('<i2><i1>First link</i1></i2> and')).toBe('<i1>First link</i1> and');
+    expect(wire?.strip('<i4><i3>second</i3></i4>.')).toBe('<i3>second</i3>.');
   });
 
   it('reads page text that looks like a tag as text', () => {
