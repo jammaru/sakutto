@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { groupLines } from '@/pdf/lines';
+import { groupLines, lineFrom } from '@/pdf/lines';
 import { layoutPage } from '@/pdf/layout';
 import { protectInlineMath, restoreInlineMath, shouldSkipInlineMath } from '@/pdf/protect';
 import { piece } from './support/pdf-pieces';
@@ -16,6 +16,68 @@ function expectSourcePreserved(
 }
 
 describe('protectInlineMath', () => {
+  it('protects a whole mathematical call when its name and closing parenthesis share prose runs', () => {
+    const lines = groupLines([
+      piece('Proof. The space Λ', 317, 431.1, 83),
+      piece('F', 400.2, 432.6, 6, { math: true }),
+      piece('(', 406.8, 431.1, 4),
+      piece('L', 410.7, 431.1, 7, { math: true }),
+      piece(') is isotropic because', 417.4, 431.1, 88),
+      piece('F', 509.8, 431.1, 7, { math: true }),
+      piece('and its complement are isotropic.', 520.4, 431.1, 135),
+    ]);
+    const block = layoutPage(lines).blocks[0];
+    if (!block) throw new Error('expected a block');
+    const protectedText = protectInlineMath(block);
+    expect(protectedText.text).toBe(
+      'Proof. The space <i0> is isotropic because <i1> and its complement are isotropic.',
+    );
+    expect(protectedText.slots.map((slot) => slot.text)).toEqual(['ΛF(L)', 'F']);
+    expect(
+      restoreInlineMath('証明。空間 <i0> は <i1> と同様に等方的です。', protectedText.slots),
+    ).toBe('証明。空間 ΛF(L) は F と同様に等方的です。');
+  });
+
+  it('protects both ends of a set-builder expression as one slot', () => {
+    const lines = groupLines([
+      piece('The annihilator is', 30, 100, 74),
+      piece('{f ∈ F : ⟨f, q⟩', 108, 100, 65, { math: true }),
+      piece('= 0 for all', 176, 100, 41),
+      piece('q ∈ P}', 220, 100, 32, { math: true }),
+      piece(', and it includes', 252, 100, 70),
+      piece('g', 325, 100, 6, { math: true }),
+      piece(' in particular.', 331, 100, 55),
+    ]);
+    const block = layoutPage(lines).blocks[0];
+    if (!block) throw new Error('expected a block');
+    const protectedText = protectInlineMath(block);
+    expect(protectedText.text).toBe('The annihilator is <i0>, and it includes <i1> in particular.');
+    expect(protectedText.slots.map((slot) => slot.text)).toEqual([
+      '{f ∈ F : ⟨f, q⟩ = 0 for all q ∈ P}',
+      'g',
+    ]);
+    expectSourcePreserved(protectedText, block.text);
+  });
+
+  it('keeps a raised math star with its variable without pulling in the next prose row', () => {
+    const lines = [
+      lineFrom([
+        piece('The complement is ', 30, 100, 85),
+        piece('F', 115, 100, 7, { math: true }),
+        piece(' and it is shown below.', 128, 100, 92),
+      ]),
+      lineFrom([piece('∗', 122, 96.4, 4, { math: true, em: 7 })]),
+      lineFrom([piece('For each choice the same identity holds.', 30, 112, 190)]),
+    ];
+    const block = layoutPage([lines[0]!]).blocks[0];
+    if (!block) throw new Error('expected a block');
+    const protectedText = protectInlineMath({ ...block, lines });
+    expect(protectedText.text).toBe(
+      'The complement is <i0> and it is shown below. For each choice the same identity holds.',
+    );
+    expect(protectedText.slots.map((slot) => slot.text)).toEqual(['F∗']);
+  });
+
   it('replaces a mixed sentence’s variables with placeholders and restores them', () => {
     const lines = groupLines([
       piece('with query and key vectors ', 49, 100, 120),

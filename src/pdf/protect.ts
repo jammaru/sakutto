@@ -295,6 +295,61 @@ function normalizeSlots(slots: readonly string[] | readonly ProtectedSlot[]): Pr
   return slots as ProtectedSlot[];
 }
 
+const MATH_FUNCTION = String.raw`\b(?:Ann|det|dim|gcd|ker|rank)\b`;
+const FUNCTION_FRAGMENTS = new RegExp(
+  String.raw`((?:${MATH_FUNCTION} +)?\p{Script=Greek}|${MATH_FUNCTION} *\(?)?(<i(\d+)>)( *\))?`,
+  'gu',
+);
+const SET_FRAGMENTS =
+  /<i(\d+)>\s*(?:[=<>≤≥≠]\s*[+−-]?\d+(?:\.\d+)?\s+)?(?:for all|such that)\s+<i(\d+)>/gu;
+
+/** Rejoins fences, function names, and set conditions split by ordinary PDF font runs. */
+function completeMathSlots(text: string, slots: ProtectedSlot[]): ProtectedText {
+  if (slots.length === 0) return { text, slots };
+  const completed = text
+    .replace(FUNCTION_FRAGMENTS, (match, prefix = '', tag: string, index: string, closer = '') => {
+      const slot = slots[Number(index)];
+      if (!slot || slot.script !== 'none') return match;
+      const formula = prefix + slot.text;
+      const balance = (formula.match(/\(/gu)?.length ?? 0) - (formula.match(/\)/gu)?.length ?? 0);
+      // Keep a sentence's own closing parenthesis outside the slot.
+      const keepCloser = balance === 1 && closer.length > 0;
+      const keepPrefix =
+        prefix.length > 0 && (keepCloser || (balance === 0 && formula.includes('(')));
+      if (!keepCloser && !keepPrefix) return match;
+      slot.text = (keepPrefix ? formula : slot.text) + (keepCloser ? ')' : '');
+      return (keepPrefix ? '' : prefix) + tag + (keepCloser ? '' : closer);
+    })
+    .replace(SET_FRAGMENTS, (match, start: string, end: string) => {
+      const first = slots[Number(start)];
+      const last = slots[Number(end)];
+      if (
+        first?.script !== 'none' ||
+        last?.script !== 'none' ||
+        !first.text.startsWith('{') ||
+        !last.text.endsWith('}') ||
+        !/[:|]/u.test(first.text) ||
+        first.text.includes('}') ||
+        last.text.includes('{')
+      ) {
+        return match;
+      }
+      first.text = match.replace(
+        PLACEHOLDER_PATTERN,
+        (_, index: string) => slots[Number(index)]?.text ?? '',
+      );
+      return PLACEHOLDER(Number(start));
+    });
+  const used: ProtectedSlot[] = [];
+  const renumbered = completed.replace(PLACEHOLDER_PATTERN, (tag, index: string) => {
+    const slot = slots[Number(index)];
+    if (!slot) return tag;
+    used.push(slot);
+    return PLACEHOLDER(used.length - 1);
+  });
+  return { text: renumbered, slots: used };
+}
+
 export function protectInlineMath(block: LayoutBlock): ProtectedText {
   const slots: ProtectedSlot[] = [];
   const parts: string[] = [];
@@ -317,9 +372,10 @@ export function protectInlineMath(block: LayoutBlock): ProtectedText {
   }
 
   const joined = parts.join(' ').replace(/\s+/gu, ' ').trim();
-  const protectedText = protectTextNotation(joined, slots);
-  if (slots.length === 0) return { text: block.text, slots: [] };
-  return { text: protectedText, slots };
+  const complete = completeMathSlots(joined, slots);
+  const protectedText = protectTextNotation(complete.text, complete.slots);
+  if (complete.slots.length === 0) return { text: block.text, slots: [] };
+  return { text: protectedText, slots: complete.slots };
 }
 
 function protectLine(line: TextLine, slots: ProtectedSlot[]): string {
@@ -512,6 +568,7 @@ function coalesceScriptFragments(lines: readonly TextLine[]): TextLine[] {
     if (!row || row.merged) continue;
     row.line = mergeTextLines(row.line, entry.line);
     entry.merged = true;
+    if (isOrphanMathMark(entry.line)) continue;
     const following = working[index + 1];
     if (
       following &&
@@ -528,12 +585,19 @@ function coalesceScriptFragments(lines: readonly TextLine[]): TextLine[] {
 }
 
 function isOrphanScriptLine(line: TextLine): boolean {
+  if (isOrphanMathMark(line)) return true;
   const trimmed = line.text.trim();
   const core = scriptCoreText(trimmed);
   if (core.length === 0 || core.length > 3) return false;
   if (line.pieces.length > 2) return false;
   // A one-glyph row has only its own baseline, so shift is judged against the prose it joins.
   return true;
+}
+
+function isOrphanMathMark(line: TextLine): boolean {
+  return (
+    line.pieces.length === 1 && line.pieces[0]?.math === true && /^[∗⋆]$/u.test(line.text.trim())
+  );
 }
 
 function findScriptAttachTarget(
@@ -561,6 +625,19 @@ function findScriptAttachTarget(
 function shouldMergeScriptFragment(previous: TextLine, fragment: TextLine): boolean {
   if (!isOrphanScriptLine(fragment)) return false;
   const baseline = dominantBaseline(previous.pieces);
+  if (isOrphanMathMark(fragment)) {
+    const rise = baseline - fragment.baseline;
+    return (
+      rise > previous.height * 0.06 &&
+      rise < previous.height * 0.65 &&
+      previous.pieces.some(
+        (piece) =>
+          piece.math &&
+          /^\p{L}$/u.test(piece.text) &&
+          Math.abs(boxRight(piece.box) - fragment.box.x) < previous.height * 0.3,
+      )
+    );
+  }
   if (!fragment.pieces.every((piece) => isShiftedScript(piece, previous.height, baseline))) {
     return false;
   }
