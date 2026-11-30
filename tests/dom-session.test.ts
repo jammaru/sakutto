@@ -5104,6 +5104,24 @@ describe('requests without the tags that carry nothing', () => {
     expect(session.state()).toMatchObject({ pending: 0, done: 1, total: 1, skipped: 0 });
   });
 
+  it('keeps the space between a translated link and the untranslated text after it', async () => {
+    document.documentElement.lang = 'en';
+    document.body.innerHTML =
+      '<p id="guide"><a href="/manual">Read the guide </a><span translate="no">PDF</span></p>';
+    const seen: Seen[] = [];
+    const session = start(
+      document,
+      answering(seen, () => 'ガイドを読む'),
+    );
+
+    await session.translate();
+    await session.whenIdle();
+
+    expect(seen).toEqual([{ text: 'Read the guide', glossary: undefined }]);
+    expect(document.querySelector('#guide a')?.textContent).toBe('ガイドを読む ');
+    expect(document.querySelector('#guide')?.textContent).toBe('ガイドを読む PDF');
+  });
+
   it('sends one tag for a link inside a span and writes each answer into its own link', async () => {
     document.documentElement.lang = 'en';
     document.body.innerHTML =

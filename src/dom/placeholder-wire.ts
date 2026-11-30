@@ -131,9 +131,16 @@ export function compactPlaceholders(
   const prefix = wrapper.map(open).join('');
   const suffix = [...wrapper].reverse().map(close).join('');
 
+  // Space and line breaks just inside the wrapper are not sent: they would sit at the ends of
+  // the request, where the answer is trimmed. They go back with the wrapper, since they can
+  // show: `<a>Read the guide </a>` before an untranslated sibling, or a line break in `pre-wrap`.
+  const inner = serialize(nodes);
+  const text = wrapper.length > 0 ? inner.trim() : inner;
+  const lead = wrapper.length > 0 ? inner.slice(0, inner.length - inner.trimStart().length) : '';
+  const trail = wrapper.length > 0 ? inner.slice(inner.trimEnd().length) : '';
+
   return {
-    // Space that was inside the wrapper is at the ends now, and the answer is trimmed there too.
-    text: wrapper.length > 0 ? serialize(nodes).trim() : serialize(nodes),
+    text,
     expand(translation, piece) {
       let output =
         outer.size === 0
@@ -149,9 +156,9 @@ export function compactPlaceholders(
       // The answer is trimmed where it meets the wrapper, as a whole answer is trimmed.
       if (piece.first) {
         output = output.trimStart();
-        if (piece.final || output.length > 0) output = prefix + output;
+        if (piece.final || output.length > 0) output = prefix + lead + output;
       }
-      if (piece.last && piece.final) output = output.trimEnd() + suffix;
+      if (piece.last && piece.final) output = output.trimEnd() + trail + suffix;
       return output;
     },
   };

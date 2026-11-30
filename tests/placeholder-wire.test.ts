@@ -117,6 +117,36 @@ describe('placeholder tags a request leaves out', () => {
     );
   });
 
+  it('puts the space just inside a wrapper back with it', () => {
+    // The untranslated sibling is not in the source, so the link wraps all of it. The space
+    // before `PDF` is inside the link.
+    const model = segment(
+      '<p><a href="/manual">Read the guide </a><span translate="no">PDF</span></p>',
+    );
+    expect(model.source).toBe('<i1>Read the guide </i1>');
+
+    const wire = compactPlaceholders(model.source, model);
+    expect(wire?.text).toBe('Read the guide');
+    expect(wire?.expand('ガイドを読む', WHOLE)).toBe('<i1>ガイドを読む </i1>');
+    expect(wire?.expand(' ガイドを読む ', WHOLE)).toBe('<i1>ガイドを読む </i1>');
+    expect(wire?.expand('ガイド', ARRIVING)).toBe('<i1>ガイド');
+  });
+
+  it('puts the line breaks just inside a wrapper back with it', () => {
+    // The source of a `pre-wrap` block keeps its line breaks.
+    const model = segment('<p><a href="/a">First line. Second line.</a></p>');
+    const wire = compactPlaceholders('<i1>\nFirst line.\nSecond line.\n</i1>', model);
+    expect(wire?.text).toBe('First line.\nSecond line.');
+    expect(wire?.expand('1 行目。\n2 行目。', WHOLE)).toBe('<i1>\n1 行目。\n2 行目。\n</i1>');
+    // Cut into two pieces: the leading break goes with the first, the trailing one with the last.
+    expect(wire?.expand('1 行目。', { first: true, last: false, final: true })).toBe(
+      '<i1>\n1 行目。',
+    );
+    expect(wire?.expand('2 行目。', { first: false, last: true, final: true })).toBe(
+      '2 行目。\n</i1>',
+    );
+  });
+
   it('opens the wrapper with the first text and closes it on the last whole piece', () => {
     const model = segment('<p><a href="/long">First sentence. Second sentence.</a></p>');
     const wire = compactPlaceholders(model.source, model);
