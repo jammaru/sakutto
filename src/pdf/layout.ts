@@ -411,6 +411,9 @@ export function layoutPage(
   // A block is translated only when it is prose. Everything else — an equation, an axis tick,
   // a code listing, a running header — is left exactly as the page drew it, and is reported
   // separately so the reader can say how much of a page it kept in its own setting.
+  preserveSeparatedPseudocodeHeaders(blocks);
+  preserveSeparatedPseudocodeComments(blocks);
+  preserveNumberedPseudocodeRows(clean, blocks);
   const translatable = (block: LayoutBlock): boolean => {
     if (SKIP_ROLES.has(block.role)) return false;
     if (block.fontSize < MIN_TRANSLATE_PT) return false;
@@ -432,18 +435,19 @@ export function layoutPage(
     return isProse(block);
   };
 
+  const merged = mergeAdjacentProseBlocks(
+    blocks.filter(translatable),
+    bodySize,
+    figures,
+    pageHeight,
+    pageIndex,
+    clean,
+    pageGutter,
+  );
   const kept = splitMergedOverlongProse(
     splitProseAcrossObstacles(
       splitProseAroundInteriorBlocks(
-        mergeAdjacentProseBlocks(
-          blocks.filter(translatable),
-          bodySize,
-          figures,
-          pageHeight,
-          pageIndex,
-          clean,
-          pageGutter,
-        ),
+        merged.filter((block) => block.role !== 'code'),
         bodySize,
         figures,
         pageHeight,
@@ -466,7 +470,10 @@ export function layoutPage(
     ),
     bodySize,
     lineHeight: unit,
-    skipped: blocks.filter((block) => !translatable(block)),
+    skipped: [
+      ...blocks.filter((block) => !translatable(block)),
+      ...merged.filter((block) => block.role === 'code'),
+    ],
     pageHeight,
     pageWidth,
     pageIndex,
@@ -701,12 +708,13 @@ function cut(lines: readonly TextLine[], unit: number, room: Box, column: number
     }
   }
 
-  const rowGap = horizontalGaps(lines)[0];
-  if (rowGap && rowGap.gap / unit >= MIN_ROW_GAP) {
+  for (const rowGap of horizontalGaps(lines)) {
+    if (rowGap.gap / unit < MIN_ROW_GAP) break;
     const above = lines.filter((line) => boxBottom(line.box) <= rowGap.at + 0.5);
     const below = lines.filter((line) => line.box.y >= rowGap.at - 0.5);
     const crossing = lines.filter((line) => !above.includes(line) && !below.includes(line));
     if (above.length > 0 && below.length > 0) {
+      if (pseudocodeSpansRowGap(above, below)) continue;
       return orderRegions([
         ...cut(above, unit, room, column),
         ...cut(below, unit, room, column),
@@ -716,6 +724,20 @@ function cut(lines: readonly TextLine[], unit: number, room: Box, column: number
   }
 
   return [{ lines: [...lines], room: roomOf(lines, room), column }];
+}
+
+function pseudocodeSpansRowGap(above: TextLine[], below: TextLine[]): boolean {
+  const ordered = (a: TextLine, b: TextLine) => a.baseline - b.baseline || a.box.x - b.box.x;
+  above.sort(ordered);
+  below.sort(ordered);
+  const next = below[0];
+  const input = above.findLastIndex(isPseudocodeInputLine);
+  if (!next || input < 0) return false;
+  const prefix = above.slice(input);
+  if (prefix.some((line) => isCaptionLine(line.text) || isStandaloneSectionHeading(line.text))) {
+    return false;
+  }
+  return continuesPseudocodeAcrossGap(prefix, next, below[1]);
 }
 
 /**
@@ -1301,7 +1323,7 @@ function appendRegionBlocks(
       }
     };
 
-    for (const cell of column.cells) {
+    for (const [index, cell] of column.cells.entries()) {
       const next = cell.lines[0];
       const previous = current[current.length - 1];
       // A superscript can be the last fragment on a row. Measure the gap from the line that
@@ -1328,7 +1350,12 @@ function appendRegionBlocks(
                 (gapStartsBlock(gapPrevious ?? previous, next, leading, columnLeft) ||
                   isListBoundary(gapPrevious ?? previous, next)))),
           );
-      if (previous && next && starts) {
+      if (
+        previous &&
+        next &&
+        starts &&
+        (isTable || !continuesPseudocodeAcrossGap(current, next, column.cells[index + 1]?.lines[0]))
+      ) {
         splitLongProse();
         emit(current, room, blockColumn, columnLeft, currentFragments);
         current = [];
@@ -1380,6 +1407,13 @@ function peelLeadingCaptions(rows: readonly TextLine[][]): {
       continue;
     }
     const captionLines = captions[captions.length - 1];
+    if (
+      captionLines &&
+      /^Algorithm\s+\d+/iu.test(captionLines[0]?.text.trim() ?? '') &&
+      row.some(isPseudocodeInputLine)
+    ) {
+      break;
+    }
     if (
       captionLines &&
       cells.length < 2 &&
@@ -2212,8 +2246,12 @@ function mergeAdjacentProseBlocks(
         pageHeight,
         pageIndex,
       );
-      if (rebuilt) merged[merged.length - 1] = { ...rebuilt, role: 'prose' };
-      else merged.push(block);
+      if (rebuilt) {
+        merged[merged.length - 1] = {
+          ...rebuilt,
+          role: hasPseudocodeSignature(lines) ? 'code' : 'prose',
+        };
+      } else merged.push(block);
       continue;
     }
     merged.push(block);
@@ -2770,8 +2808,197 @@ function roleOf(
   return 'prose';
 }
 
+const PSEUDOCODE_LINE_NUMBER = /^\d+(?::\s*|\s+)/u;
+const PSEUDOCODE_CONTROL =
+  /^(?:(?:for(?:each)?|while)\s+.+\s+do|if\s+.+\s+then)\s*[:;]?(?:\s*(?:[⊲▷⊳]|\/\/|\/\*).*)?$/iu;
+const PSEUDOCODE_COMMENT = /^(?:[⊲▷⊳]|\/\/|\/\*|$)/u;
+
 function pseudocodeLineText(line: TextLine): string {
-  return line.text.trim().replace(/^\d+(?::\s*|\s+)/u, '');
+  return line.text.trim().replace(PSEUDOCODE_LINE_NUMBER, '');
+}
+
+function hasPseudocodeControl(line: TextLine, next: TextLine | undefined): boolean {
+  const control = pseudocodeLineText(line);
+  if (!PSEUDOCODE_CONTROL.test(control)) return false;
+  // An English sentence can wrap after "then" or "do". Require a numbered line,
+  // an operator or comment, or an indented body beneath the control line.
+  return (
+    PSEUDOCODE_LINE_NUMBER.test(line.text.trim()) ||
+    /[=<>≤≥≠∈←⊲▷⊳]|\/\/|\/\*/u.test(control) ||
+    (next !== undefined && next.box.x - line.box.x >= Math.max(line.height, next.height) * 0.8)
+  );
+}
+
+function isPseudocodeInputLine(line: TextLine): boolean {
+  return /^(?:input|require)\s*:/iu.test(pseudocodeLineText(line));
+}
+
+function isPseudocodeOutputLine(line: TextLine): boolean {
+  return /^(?:output|ensure)\s*:/iu.test(pseudocodeLineText(line));
+}
+
+function pseudocodeHeader(lines: readonly TextLine[]): TextLine | undefined {
+  return lines.slice(0, 3).find((line) => !PSEUDOCODE_COMMENT.test(pseudocodeLineText(line)));
+}
+
+function continuesPseudocodeAcrossGap(
+  current: readonly TextLine[],
+  next: TextLine,
+  following: TextLine | undefined,
+): boolean {
+  const previous = current.at(-1);
+  const first = pseudocodeHeader(current);
+  if (!previous || !first || !isPseudocodeInputLine(first) || !current.some(isPseudocodeOutputLine))
+    return false;
+  const em = Math.max(previous.height, next.height);
+  const gap = next.baseline - previous.baseline;
+  if (
+    gap <= 0 ||
+    gap > em * 3.8 ||
+    next.box.x < first.box.x - em ||
+    Math.abs(next.box.x - previous.box.x) > em * 2.2
+  )
+    return false;
+  if (hasPseudocodeControl(next, following)) return true;
+  return (
+    hasPseudocodeSignature(current) &&
+    (PSEUDOCODE_LINE_NUMBER.test(next.text.trim()) ||
+      /^end\s+(?:for|if|while)\b/iu.test(pseudocodeLineText(next)))
+  );
+}
+
+/** A wrapped output formula can put the listing's headers in a preceding region. */
+function preserveSeparatedPseudocodeHeaders(blocks: LayoutBlock[]): void {
+  const listings = blocks.filter((block) => block.role === 'code');
+  if (listings.length === 0) return;
+  for (const header of blocks) {
+    const first = pseudocodeHeader(header.lines);
+    const last = header.lines.at(-1);
+    if (
+      header.role !== 'prose' ||
+      !first ||
+      !last ||
+      !isPseudocodeInputLine(first) ||
+      !header.lines.some(isPseudocodeOutputLine)
+    )
+      continue;
+    const hasListingBelow = listings.some((listing) => {
+      const start = listing.lines[0];
+      if (!start || listing.column !== header.column) return false;
+      const em = Math.max(last.height, start.height);
+      const gap = start.baseline - last.baseline;
+      return (
+        gap > 0 &&
+        gap <= em * 3 &&
+        Math.abs(start.box.x - first.box.x) <= em * 1.5 &&
+        listing.lines.some((line, index) => hasPseudocodeControl(line, listing.lines[index + 1]))
+      );
+    });
+    if (hasListingBelow) header.role = 'code';
+  }
+}
+
+/** A wide space before a listing comment can make PDF extraction treat it as a label. */
+function preserveSeparatedPseudocodeComments(blocks: LayoutBlock[]): void {
+  const listings = blocks.filter((block) => block.role === 'code' && block.lines.length > 1);
+  if (listings.length === 0) return;
+  for (const block of blocks) {
+    const line = block.lines[0];
+    if (
+      block.role !== 'label' ||
+      block.lines.length !== 1 ||
+      !line ||
+      !PSEUDOCODE_COMMENT.test(line.text.trim())
+    ) {
+      continue;
+    }
+    const belongsToListing = listings.some(
+      (listing) =>
+        listing.column === block.column &&
+        boxRight(line.box) <= boxRight(listing.box) + line.height * 2 &&
+        listing.lines.some((row) => {
+          const em = Math.max(row.height, line.height);
+          return (
+            Math.abs(line.baseline - row.baseline) <= em * 0.35 &&
+            line.box.x >= boxRight(row.box) - em * 0.35
+          );
+        }),
+    );
+    if (belongsToListing) block.role = 'code';
+  }
+}
+
+/** Recover listing rows whose numbers, headers or instructions were split across blocks. */
+function preserveNumberedPseudocodeRows(lines: readonly TextLine[], blocks: LayoutBlock[]): void {
+  const numbered = lines
+    .flatMap((line) => {
+      const number = /^(\d+):/u.exec(line.text.trim())?.[1];
+      return number === undefined ? [] : [{ line, number: Number(number) }];
+    })
+    .sort((a, b) => a.line.baseline - b.line.baseline);
+  const protectedPieces = new Set<TextPiece>();
+  for (const { line: first, number } of numbered) {
+    if (number !== 1 || !hasPseudocodeControl(first, undefined)) continue;
+    const em = first.height;
+    const output = lines.find(
+      (line) =>
+        isPseudocodeOutputLine(line) &&
+        Math.abs(line.box.x - first.box.x) <= em &&
+        first.baseline > line.baseline &&
+        first.baseline - line.baseline <= em * 1.8,
+    );
+    if (!output) continue;
+    const input = lines.find(
+      (line) =>
+        isPseudocodeInputLine(line) &&
+        Math.abs(line.box.x - output.box.x) <= em * 0.5 &&
+        output.baseline > line.baseline &&
+        output.baseline - line.baseline <= em * 1.8,
+    );
+    if (!input) continue;
+    const rows = [first];
+    let previous = first;
+    for (const { line, number: index } of numbered) {
+      const gap = line.baseline - previous.baseline;
+      if (
+        index === rows.length + 1 &&
+        gap > em * 0.5 &&
+        gap <= em * 1.8 &&
+        Math.abs(line.box.x - first.box.x) <= em
+      ) {
+        rows.push(line);
+        previous = line;
+      }
+    }
+    if (rows.length < 3) continue;
+    for (const line of [input, output, ...rows]) {
+      for (const piece of line.pieces) protectedPieces.add(piece);
+    }
+    // At larger indents the number and instruction can be extracted as separate lines.
+    for (const line of lines) {
+      if (!PSEUDOCODE_CONTROL.test(line.text.trim()) && !line.text.includes('←')) continue;
+      if (
+        rows.some(
+          (row) =>
+            /^\d+:$/u.test(row.text.trim()) &&
+            Math.abs(line.baseline - row.baseline) <= em * 0.35 &&
+            line.box.x >= boxRight(row.box) &&
+            line.box.x - boxRight(row.box) <= em * 6,
+        )
+      ) {
+        for (const piece of line.pieces) protectedPieces.add(piece);
+      }
+    }
+  }
+  if (protectedPieces.size === 0) return;
+  for (const block of blocks) {
+    if (
+      (block.role === 'label' || block.role === 'prose') &&
+      block.lines.every((line) => line.pieces.every((piece) => protectedPieces.has(piece)))
+    ) {
+      block.role = 'code';
+    }
+  }
 }
 
 /**
@@ -2779,17 +3006,11 @@ function pseudocodeLineText(line: TextLine): string {
  * a control statement. Keep that evidence together when splitting overlong paragraphs.
  */
 function hasPseudocodeSignature(lines: readonly TextLine[]): boolean {
-  const first = lines
-    .slice(0, 3)
-    .find((line) => !/^(?:⊲|\/\/|\/\*|$)/u.test(pseudocodeLineText(line)));
-  if (!first || !/^(?:input|require)\s*:/iu.test(pseudocodeLineText(first))) return false;
+  const first = pseudocodeHeader(lines);
+  if (!first || !isPseudocodeInputLine(first)) return false;
   return (
-    lines.some((line) => /^(?:output|ensure)\s*:/iu.test(pseudocodeLineText(line))) &&
-    lines.some((line) =>
-      /^(?:(?:for(?:each)?|while)\s+.+\s+do|if\s+.+\s+then)\s*[:;]?(?:\s*(?:⊲|\/\/|\/\*).*)?$/iu.test(
-        pseudocodeLineText(line),
-      ),
-    ) &&
+    lines.some(isPseudocodeOutputLine) &&
+    lines.some((line, index) => hasPseudocodeControl(line, lines[index + 1])) &&
     cjkRatio(lines.map((line) => line.text).join(' ')) < CJK_MAJORITY
   );
 }

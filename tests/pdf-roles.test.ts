@@ -233,7 +233,9 @@ describe('code, furniture, and image-only pages', () => {
       'for each candidate remaining in the partition do',
       'Add the selected entry to the result list.',
     ];
-    const lines = groupLines(source.map((text, i) => piece(text, 56, 100 + i * 12, 320)));
+    const lines = groupLines(
+      source.map((text, i) => piece(text, i === source.length - 1 ? 76 : 56, 100 + i * 12, 320)),
+    );
     const layout = layoutPage(lines, undefined, { width: 612, height: 792, index: 7 });
     expect(
       layout.skipped.filter((block) => block.role === 'code').map((block) => block.text),
@@ -241,21 +243,110 @@ describe('code, furniture, and image-only pages', () => {
     expect(layout.blocks).toEqual([]);
   });
 
-  it.each(['⊲', '//', '/*'])('recognises numbered pseudocode headers and a %s comment', (mark) => {
-    const source = [
-      '/* Initialization stage */',
-      '1: Require: the current candidate partitions',
-      '2 Ensure: the selected entries for each query',
-      `3: for each candidate in the partition do ${mark} outer loop`,
-      'Keep the candidate that matches the query',
+  it('preserves a numbered listing whose output and control rows split into labels', () => {
+    const pieces = [
+      piece('Algorithm 1 Check whether the query matches', 51, 66, 245, { bold: true }),
+      piece('Input:', 51, 79, 24, { bold: true }),
+      piece('Q = Qbody ∪ Qstar', 78, 79, 115, { math: true }),
+      piece('Output:', 51, 88, 29, { bold: true }),
+      piece('true or false whether the root of a query matches the shape.', 83, 88, 218),
+      piece('1: if Q ∈ Eval then', 57, 97, 88, { math: true }),
+      piece('2:', 57, 106, 7),
+      piece('if Q is stored then', 81, 106, 89),
+      piece('3: end if', 57, 115, 32),
+      piece('4: end for', 57, 124, 40),
+      piece('5: return true', 57, 133, 52),
+      piece('The reader continues with a description of the experimental method.', 51, 171, 300),
     ];
-    const lines = groupLines(source.map((text, i) => piece(text, 56, 100 + i * 12, 220)));
+    const layout = layoutPage(groupLines(pieces), undefined, { width: 612, height: 792, index: 9 });
+    for (const text of ['Output:', 'whether the root', '4: end for', '5: return true']) {
+      expect(
+        layout.blocks.some((block) => block.text.includes(text)),
+        text,
+      ).toBe(false);
+      expect(
+        layout.skipped.some((block) => block.text.includes(text)),
+        text,
+      ).toBe(true);
+    }
+    expect(layout.blocks.some((block) => block.text.includes('experimental method'))).toBe(true);
+  });
+
+  it('keeps a separated end-of-line comment beside a pseudocode row as original text', () => {
+    const lines = groupLines([
+      piece('Input: the candidate partitions and the requested result size', 56, 100, 220),
+      piece('Output: the selected candidate entries', 56, 112, 156),
+      piece('1 for iter = 1 to T do', 56, 124, 106),
+      piece('Pad with random uncached subgroups;', 76, 136, 148),
+      piece('⊲ dummy', 253, 136, 27),
+      piece('2 return the selected entries.', 56, 148, 133),
+      piece('The client uses the entries in the next stage of the search.', 56, 193, 257),
+      piece('⊲ note', 253, 225, 27),
+    ]);
     const layout = layoutPage(lines, undefined, { width: 612, height: 792, index: 7 });
     expect(
-      layout.skipped.some((block) => block.role === 'code' && block.text === source.join(' ')),
+      layout.skipped.some((block) => block.role === 'code' && block.text.includes('⊲ dummy')),
     ).toBe(true);
-    expect(layout.blocks).toEqual([]);
+    expect(layout.blocks.some((block) => block.text.includes('⊲ dummy'))).toBe(false);
+    expect(layout.blocks.some((block) => block.text.includes('⊲ note'))).toBe(true);
+    expect(
+      layout.blocks.some((block) => block.role === 'prose' && block.text.startsWith('The client')),
+    ).toBe(true);
   });
+
+  it.each(['gap', 'caption'] as const)(
+    'preserves the whole listing across a %s boundary',
+    (kind) => {
+      const source = [
+        'Input: the candidate partitions and the requested result size',
+        'Output: the selected candidate entries',
+        ...Array<string>(9).fill(
+          'Read the stored entries and keep candidates relevant to the query.',
+        ),
+        'for iter = 1 to T do',
+        'Add the selected entry to the result list.',
+        'end for',
+      ];
+      const body = source.map((text, index) =>
+        piece(text, 56, 112 + index * 12 + (kind === 'gap' && index >= 11 ? 14 : 0), 300),
+      );
+      const title = 'Algorithm 2: Search for candidates';
+      const following = 'The client then uses these entries in the next stage of the search.';
+      const lines = groupLines([
+        ...(kind === 'caption' ? [piece(title, 56, 100, 300)] : []),
+        ...body,
+        piece(following, 56, 342, 300),
+      ]);
+      const layout = layoutPage(lines, undefined, { width: 612, height: 792, index: 7 });
+      expect(
+        layout.skipped.filter((block) => block.role === 'code').map((block) => block.text),
+      ).toEqual([source.join(' ')]);
+      expect(
+        layout.blocks.filter((block) => block.role === 'prose').map((block) => block.text),
+      ).toEqual([following]);
+      if (kind === 'caption')
+        expect(layout.blocks.some((block) => block.text === title)).toBe(true);
+    },
+  );
+
+  it.each(['⊲', '▷', '⊳', '//', '/*'])(
+    'recognises numbered pseudocode headers and a %s comment',
+    (mark) => {
+      const source = [
+        '/* Initialization stage */',
+        '1: Require: the current candidate partitions',
+        '2 Ensure: the selected entries for each query',
+        `3: for each candidate in the partition do ${mark} outer loop`,
+        'Keep the candidate that matches the query',
+      ];
+      const lines = groupLines(source.map((text, i) => piece(text, 56, 100 + i * 12, 220)));
+      const layout = layoutPage(lines, undefined, { width: 612, height: 792, index: 7 });
+      expect(
+        layout.skipped.some((block) => block.role === 'code' && block.text === source.join(' ')),
+      ).toBe(true);
+      expect(layout.blocks).toEqual([]);
+    },
+  );
 
   it('keeps input and output descriptions without a control statement as prose', () => {
     const source = [
@@ -264,6 +355,22 @@ describe('code, furniture, and image-only pages', () => {
       'The client reads the report after the search completes.',
     ];
     const lines = groupLines(source.map((text, i) => piece(text, 56, 100 + i * 12, 290)));
+    const layout = layoutPage(lines, undefined, { width: 612, height: 792, index: 7 });
+    expect(layout.skipped.some((block) => block.role === 'code')).toBe(false);
+    expect(layout.blocks).toHaveLength(1);
+    expect(layout.blocks[0]).toMatchObject({ role: 'prose', text: source.join(' ') });
+  });
+
+  it('keeps a wrapped English condition in an input/output description as prose', () => {
+    const source = [
+      'Input: the text to translate',
+      'Output: the translated text',
+      'If the selected target language is not installed, then',
+      'the extension shows the original text.',
+    ];
+    const lines = groupLines(
+      source.map((text, i) => piece(text, 56, 100 + i * 12, text.length * 4.5)),
+    );
     const layout = layoutPage(lines, undefined, { width: 612, height: 792, index: 7 });
     expect(layout.skipped.some((block) => block.role === 'code')).toBe(false);
     expect(layout.blocks).toHaveLength(1);
