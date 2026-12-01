@@ -2777,8 +2777,10 @@ function roleOf(
 }
 
 const LISTING_NUMBER = /^(\d+)(?:\s+|:\s*|\.\s+|$)/u;
+// Pseudocode evidence stays lowercase: sentence-case `If … then` / `Return` are ordinary
+// instructions, while lowercase keywords are the typesetting convention this pass preserves.
 const LISTING_CONTROL =
-  /^(?:foreach\b|for\s+each\b|else\b|(?:for|while)\s+.+\bdo\b|if\s+.+\bthen\b)/iu;
+  /^(?:foreach\b|for\s+each\b|else\b|(?:for|while)\s+.+\bdo\b|if\s+.+\bthen\b)/u;
 const LISTING_COMMENT = /(?:^|\s)(?:\/\*|\/\/|[⊲▷⊳])|^#(?:\s|$)/u;
 const LISTING_INPUT = /^(?:input|require)\s*:/iu;
 const LISTING_OUTPUT = /^(?:output|ensure)\s*:/iu;
@@ -2858,7 +2860,7 @@ function numberedPseudocodeListings(
           line.text.trimStart().startsWith('*/')),
     );
     if (
-      !instructions.some((text) => /^return\b/iu.test(text) || LISTING_COMMENT.test(text)) &&
+      !instructions.some((text) => /^return\b/u.test(text) || LISTING_COMMENT.test(text)) &&
       !body.some((line) => LISTING_COMMENT.test(line.text.trim()))
     )
       continue;

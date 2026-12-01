@@ -316,6 +316,29 @@ describe('code, furniture, and image-only pages', () => {
     },
   );
 
+  it('keeps sentence-case numbered instructions with If and Return as prose', () => {
+    const source = [
+      'Input: the document to translate',
+      'Output: the translated document',
+      '1. If your preferred language is not installed, then download the language pack.',
+      '2. Open the translation settings page.',
+      '3. Choose the document language.',
+      '4. Choose the target language.',
+      '5. Check the glossary entries.',
+      '6. Start the translation.',
+      '7. Wait for the progress indicator to finish.',
+      '8. Review the translated page.',
+      '9. Save the document settings.',
+      '10. Return to the main window to open another document.',
+    ];
+    const lines = groupLines(source.map((text, i) => piece(text, 56, 100 + i * 12, 330)));
+    const layout = layoutPage(lines, undefined, { width: 612, height: 792, index: 7 });
+    expect(layout.skipped.some((block) => block.role === 'code')).toBe(false);
+    const translated = layout.blocks.map((block) => block.text).join(' ');
+    expect(translated).toContain('If your preferred language');
+    expect(translated).toContain('Return to the main window');
+  });
+
   it('keeps input and output descriptions without a control statement as prose', () => {
     const source = [
       'Input: The list contains the candidate partitions and the result size.',
