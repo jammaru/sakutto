@@ -463,6 +463,7 @@ export class PageSession {
   private prefs: SessionPreferences;
   private labels: OverlayLabels;
   private detectedLanguage: string | null = null;
+  private disposed = false;
   private active = false;
   private paused = false;
   private pendingScans = 0;
@@ -874,7 +875,7 @@ export class PageSession {
   }
 
   async translate(): Promise<void> {
-    if (this.active) return;
+    if (this.disposed || this.active) return;
     this.active = true;
     if (this.prefs.reveal === 'smooth') this.revealer.prime();
     this.serverFault = false;
@@ -940,6 +941,15 @@ export class PageSession {
     this.selectionShown = false;
     this.pointerDown = false;
     this.clearSelectionOffer();
+    if (this.selectionGrantTimer !== null) {
+      clearTimeout(this.selectionGrantTimer);
+      this.selectionGrantTimer = null;
+    }
+    if (this.scanTimer !== null) {
+      clearTimeout(this.scanTimer);
+      this.scanTimer = null;
+    }
+    this.skippedBlocks.clear();
     this.overlay.hideOriginal();
     this.overlay.hideSelection();
     this.overlay.hideSelectionIcon();
@@ -974,6 +984,7 @@ export class PageSession {
   }
 
   translateSelection(text: string, rect?: DOMRect, reveal = true): void {
+    if (this.disposed) return;
     const mode = this.prefs.plainTextLineBreaks ?? 'none';
     // `none` is the historical path: trim the ends but keep the reader's internal
     // spacing exactly as the engine used to receive it. Other modes normalize first so
@@ -1051,7 +1062,7 @@ export class PageSession {
   }
 
   private offerSelection(): void {
-    if (this.selectionOffersSuppressed) return;
+    if (this.disposed || this.selectionOffersSuppressed) return;
     if (this.navigating || this.doc.hidden || this.pointerDown) return;
     const selected = this.readSelection();
     if (!selected) {
@@ -1249,6 +1260,8 @@ export class PageSession {
   }
 
   dispose(): void {
+    if (this.disposed) return;
+    this.disposed = true;
     this.restore();
     for (const observer of this.observers) observer.disconnect();
     this.observers = [];
@@ -1260,7 +1273,14 @@ export class PageSession {
     this.frameLoads.clear();
     this.historyUnpatch?.();
     this.historyUnpatch = null;
-    if (this.scanTimer !== null) clearTimeout(this.scanTimer);
+    if (this.scanTimer !== null) {
+      clearTimeout(this.scanTimer);
+      this.scanTimer = null;
+    }
+    if (this.selectionGrantTimer !== null) {
+      clearTimeout(this.selectionGrantTimer);
+      this.selectionGrantTimer = null;
+    }
     this.doc.removeEventListener('visibilitychange', this.onVisibility);
     this.doc.removeEventListener('scroll', this.onScroll, { capture: true });
     this.doc.defaultView?.removeEventListener('scroll', this.onScroll);
@@ -1291,12 +1311,14 @@ export class PageSession {
    * still reaches the console through the returned promise.
    */
   private scanThenPump(): Promise<void> {
+    if (this.disposed) return Promise.resolve();
     return this.requestScan().finally(() => {
-      if (this.active) this.pump();
+      if (!this.disposed && this.active) this.pump();
     });
   }
 
   private async scanRoot(): Promise<void> {
+    if (this.disposed || !this.active) return;
     const roots: ParentNode[] = [];
     for (const document of collectDocuments(this.doc)) {
       roots.push(document);
@@ -1306,15 +1328,17 @@ export class PageSession {
     let index = 0;
     for (const root of roots) {
       for (const block of eachTranslatableBlock(root)) {
-        if (!this.active) return;
+        if (this.disposed || !this.active) return;
         this.addBlock(block, index);
         index += 1;
         if (index % SLICE_SIZE === 0) {
           if (this.hasVisibleProse()) this.pump();
           await new Promise((resolve) => setTimeout(resolve, 0));
+          if (this.disposed || !this.active) return;
         }
       }
     }
+    if (this.disposed) return;
     this.bindObservers();
     this.bindVisibility();
   }
@@ -1578,6 +1602,10 @@ export class PageSession {
   }
 
   private pump(): void {
+    if (this.disposed) {
+      this.resolveIdle();
+      return;
+    }
     if (this.modelMissingFault) {
       this.resolveIdle();
       return;
@@ -3250,6 +3278,7 @@ export class PageSession {
   }
 
   private publishState(): void {
+    if (this.disposed) return;
     const root = this.doc.documentElement;
     if (!this.active) {
       delete root.dataset.sakuttoState;
@@ -3508,9 +3537,10 @@ export class PageSession {
   }
 
   private scheduleScan(): void {
-    if (this.scanTimer !== null) return;
+    if (this.disposed || this.scanTimer !== null) return;
     this.scanTimer = setTimeout(() => {
       this.scanTimer = null;
+      if (this.disposed) return;
       void this.scanThenPump();
     }, this.debounceMs);
   }
@@ -3522,6 +3552,7 @@ export class PageSession {
    * disappeared are dropped, so a long page does not pay for a full teardown per scan.
    */
   private bindObservers(): void {
+    if (this.disposed) return;
     const documents = collectDocuments(this.doc);
     this.forgetLeftDocuments(new Set(documents));
     const roots = new Set<Node>();
@@ -3657,6 +3688,7 @@ export class PageSession {
   }
 
   private bindVisibility(): void {
+    if (this.disposed) return;
     for (const observer of this.visibilities.values()) observer.disconnect();
     this.visibilities.clear();
 
