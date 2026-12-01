@@ -2843,8 +2843,6 @@ function numberedPseudocodeListings(
     const instructions = run.map(
       (row, i) => row.instruction || instructionLines[i]?.text.trim() || '',
     );
-    if (!instructions.some((text) => LISTING_CONTROL.test(text))) continue;
-
     const instructionRight = Math.max(
       ...run.map(({ line }, i) => boxRight(instructionLines[i]?.box ?? line.box)),
     );
@@ -2856,6 +2854,23 @@ function numberedPseudocodeListings(
     const inLane = (line: TextLine) =>
       line.box.x >= first.line.box.x - unit && line.box.x < laneRight;
     const lane = ordered.filter(inLane);
+    const hasControl = run.some(({ line }, i) => {
+      const text = instructions[i] ?? '';
+      if (!LISTING_CONTROL.test(text)) return false;
+      if (!/\bthen$/iu.test(text)) return true;
+      const nextBaseline = run[i + 1]?.line.baseline ?? Infinity;
+      // A PDF may wrap the conclusion of an ordinary if-sentence onto an unnumbered row.
+      const continuation = lane.find(
+        (row) =>
+          row.baseline > line.baseline + unit * 0.35 &&
+          row.baseline < nextBaseline - unit * 0.35 &&
+          row.baseline - line.baseline <= unit * 1.5 &&
+          /^\p{Ll}/u.test(row.text.trim()),
+      );
+      return !continuation || !looksLikeEnglishProse(`${text} ${continuation.text.trim()}`);
+    });
+    if (!hasControl) continue;
+
     const lastEdge = last.line.baseline + unit * 0.35;
     const body = lane.filter(
       (line) =>
@@ -2869,7 +2884,8 @@ function numberedPseudocodeListings(
     if (
       !instructions.some(
         (text) =>
-          (LISTING_RETURN.test(text) && !looksLikeEnglishProse(text)) || LISTING_COMMENT.test(text),
+          (LISTING_RETURN.test(text) && !/[.!?]$/u.test(text) && !looksLikeEnglishProse(text)) ||
+          LISTING_COMMENT.test(text),
       ) &&
       !body.some((line) => LISTING_COMMENT.test(line.text.trim()))
     )
@@ -2931,6 +2947,7 @@ function pseudocodeListingsWithHeaders(
     const candidate = [input];
     const scopes: string[] = [];
     let output = false;
+    let adjacentHeaders = true;
     let previous = input;
     let confirmed = false;
     const lane = ordered
@@ -2958,6 +2975,7 @@ function pseudocodeListingsWithHeaders(
         const following = lane[offset + 1];
         if (
           scopes.length === 1 &&
+          adjacentHeaders &&
           /\s[⊲▷⊳]/u.test(text) &&
           following &&
           !claimed.has(following) &&
@@ -2985,8 +3003,21 @@ function pseudocodeListingsWithHeaders(
           confirmed = true;
           break;
         }
+      } else if (
+        output &&
+        scopes.length === 0 &&
+        !LISTING_COMMENT.test(text) &&
+        (looksLikeEnglishProse(text) ||
+          (endsSentence(text) && !text.endsWith(':') && hasWords(text) && !looksLikeCodeLine(text)))
+      ) {
+        // A complete prose sentence ends the header range. A later balanced loop can
+        // still be kept on its own.
+        candidate.length = 0;
+        adjacentHeaders = false;
+        previous = line;
+        continue;
       }
-      candidate.push(line);
+      if (adjacentHeaders || scopes.length > 0) candidate.push(line);
       previous = line;
     }
     if (confirmed) listings.push(candidate);

@@ -323,6 +323,70 @@ describe('code, furniture, and image-only pages', () => {
     },
   );
 
+  it.each([
+    { marker: '.', wrap: 'after then', indent: 12, end: 'Return the signed form.' },
+    { marker: '.', wrap: 'before then', indent: 9, end: 'Return the signed form.' },
+    { marker: '.', wrap: 'none', indent: 0, end: 'Return the signed form.' },
+    { marker: ':', wrap: 'after then', indent: 12, end: 'Return the signed form.' },
+    { marker: ':', wrap: 'after then', indent: 0, end: 'return the selection' },
+  ])(
+    'translates $marker instructions with a condition wrapped $wrap (indent $indent)',
+    ({ marker, wrap, indent, end }) => {
+      const condition = 'If your preferred language is not installed,';
+      const action = 'download the language pack.';
+      const firstStep =
+        wrap === 'after then'
+          ? [`${condition} then`, action]
+          : wrap === 'before then'
+            ? [condition, `then ${action}`]
+            : [`${condition} then ${action}`];
+      const source = [
+        'Input: an unsigned form',
+        'Output: a signed form',
+        `1${marker} ${firstStep[0]}`,
+        ...firstStep.slice(1),
+        ...Array.from(
+          { length: 8 },
+          (_, index) => `${index + 2}${marker} Open the settings and choose the next option.`,
+        ),
+        `10${marker} ${end}`,
+      ];
+      const lines = groupLines(
+        source.map((text, i) =>
+          piece(text, i === 3 && firstStep.length > 1 ? 56 + indent : 56, 100 + i * 12, 300),
+        ),
+      );
+      const layout = layoutPage(lines, undefined, { width: 612, height: 792, index: 7 });
+      expect(layout.skipped.some((block) => block.role === 'code')).toBe(false);
+      expect(layout.blocks.map((block) => block.text).join(' ')).toBe(source.join(' '));
+    },
+  );
+
+  it.each([
+    { prose: ['2026 was a turning point for adoption of this technique.'], gap: 8 },
+    { prose: ['2026 was a turning point', 'for adoption of this technique.'], gap: 0 },
+    { prose: ['See the example.'], gap: 8 },
+  ])(
+    'translates prose before a short listing with a $gap pt extra gap ($prose)',
+    ({ prose, gap }) => {
+      const setup = ['Input: candidate entries', 'Output: the selected entries', ...prose];
+      const code = ['for each candidate do', 'Add the current candidate', 'end for'];
+      const pieces = [
+        ...setup.map((text, i) => piece(text, 56, 100 + i * 12, 230)),
+        ...code.map((text, i) => piece(text, 56, 100 + (setup.length + i) * 12 + gap, 120)),
+      ];
+      const layout = layoutPage(groupLines(pieces), undefined, {
+        width: 612,
+        height: 792,
+        index: 7,
+      });
+      expect(
+        layout.skipped.filter((block) => block.role === 'code').map((block) => block.text),
+      ).toEqual([code.join(' ')]);
+      expect(layout.blocks.map((block) => block.text).join(' ')).toBe(setup.join(' '));
+    },
+  );
+
   it('keeps the final return continuation with the listing and translates the next paragraph', () => {
     const source = [
       '1 foreach candidate do',
