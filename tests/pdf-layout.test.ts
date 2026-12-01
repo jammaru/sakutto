@@ -871,6 +871,42 @@ describe('layoutPage', () => {
     expect(kept.some((text) => text.includes('retention factor'))).toBe(true);
     expect(layout.skipped.some((block) => block.role === 'equation')).toBe(true);
   });
+
+  it('keeps detached operands after raised summations in a numbered display equation', () => {
+    const operand = [
+      piece('c', 190, 499, 5, { italic: true, em: 11 }),
+      piece('t,B', 195, 502, 12, { em: 8 }),
+      piece('f', 195, 494, 4, { em: 8 }),
+      piece('x', 208, 499, 6, { italic: true, em: 11 }),
+      piece('tB', 214, 502, 9, { em: 8 }),
+      piece('f', 214, 494, 4, { em: 8 }),
+    ];
+    const layout = layoutPage(
+      groupLines([
+        piece('The integer linear program is defined as follows.', 71, 475, 310),
+        piece('min z =', 92, 499, 41, { em: 11 }),
+        piece('∑', 135, 489, 14),
+        piece('∑', 154, 489, 14),
+        piece('∑', 172, 489, 14),
+        ...operand,
+        piece('(8)', 510, 499, 14, { em: 11 }),
+        piece('f∈F t∈V', 135, 511, 75, { em: 8 }),
+        piece('Constraints (9) require each job to be scheduled once.', 71, 537, 320),
+      ]),
+      { images: [] },
+      { width: 595, height: 842, index: 3 },
+    );
+
+    const equationPieces = layout.skipped
+      .filter(({ role }) => role === 'equation')
+      .flatMap(({ lines }) => lines.flatMap(({ pieces }) => pieces));
+    for (const glyph of operand.filter(({ text }) => text !== 'f')) {
+      expect(equationPieces).toContain(glyph);
+    }
+    expect(layout.blocks.some(({ text }) => text.startsWith('The integer'))).toBe(true);
+    expect(layout.blocks.some(({ text }) => text.startsWith('Constraints (9)'))).toBe(true);
+  });
+
   it('keeps a sentence that mentions a variable', () => {
     // The same page's prose names `q`, `k` and `v` in the math face. A rule that only looked
     // at the math share would call this line an equation and leave the paragraph untranslated.
