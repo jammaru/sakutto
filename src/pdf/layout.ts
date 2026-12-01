@@ -354,10 +354,22 @@ export function layoutPage(
       ? (chooseGutter(clean, unit)?.at ?? chooseStaggeredGutter(clean, unit)?.at)
       : undefined;
 
+  const listings = numberedPseudocodeListings(clean, unit, pageGutter);
+  const listingLines = new Set(listings.flat());
   if (clean.length > 0) {
-    for (const region of cutRegions(clean, unit)) {
+    for (const region of cutRegions(
+      clean.filter((line) => !listingLines.has(line)),
+      unit,
+    )) {
       appendRegionBlocks(region, bodySize, blocks, figures, pageHeight, pageIndex, pageGutter);
     }
+  }
+  for (const listing of listings) {
+    const box = unionBox(listing.map((line) => line.box));
+    if (!box) continue;
+    const column = pageGutter !== undefined && box.x >= pageGutter ? 1 : 0;
+    const block = buildBlock(listing, box, column, bodySize, figures, box.x, pageHeight, pageIndex);
+    if (block) blocks.push({ ...block, role: 'code' });
   }
   assignLeftoverLines(
     lines,
@@ -411,9 +423,6 @@ export function layoutPage(
   // A block is translated only when it is prose. Everything else — an equation, an axis tick,
   // a code listing, a running header — is left exactly as the page drew it, and is reported
   // separately so the reader can say how much of a page it kept in its own setting.
-  preserveSeparatedPseudocodeHeaders(blocks);
-  preserveSeparatedPseudocodeComments(blocks);
-  preserveNumberedPseudocodeRows(clean, blocks);
   const translatable = (block: LayoutBlock): boolean => {
     if (SKIP_ROLES.has(block.role)) return false;
     if (block.fontSize < MIN_TRANSLATE_PT) return false;
@@ -435,19 +444,18 @@ export function layoutPage(
     return isProse(block);
   };
 
-  const merged = mergeAdjacentProseBlocks(
-    blocks.filter(translatable),
-    bodySize,
-    figures,
-    pageHeight,
-    pageIndex,
-    clean,
-    pageGutter,
-  );
   const kept = splitMergedOverlongProse(
     splitProseAcrossObstacles(
       splitProseAroundInteriorBlocks(
-        merged.filter((block) => block.role !== 'code'),
+        mergeAdjacentProseBlocks(
+          blocks.filter(translatable),
+          bodySize,
+          figures,
+          pageHeight,
+          pageIndex,
+          clean,
+          pageGutter,
+        ),
         bodySize,
         figures,
         pageHeight,
@@ -470,10 +478,7 @@ export function layoutPage(
     ),
     bodySize,
     lineHeight: unit,
-    skipped: [
-      ...blocks.filter((block) => !translatable(block)),
-      ...merged.filter((block) => block.role === 'code'),
-    ],
+    skipped: blocks.filter((block) => !translatable(block)),
     pageHeight,
     pageWidth,
     pageIndex,
@@ -708,13 +713,12 @@ function cut(lines: readonly TextLine[], unit: number, room: Box, column: number
     }
   }
 
-  for (const rowGap of horizontalGaps(lines)) {
-    if (rowGap.gap / unit < MIN_ROW_GAP) break;
+  const rowGap = horizontalGaps(lines)[0];
+  if (rowGap && rowGap.gap / unit >= MIN_ROW_GAP) {
     const above = lines.filter((line) => boxBottom(line.box) <= rowGap.at + 0.5);
     const below = lines.filter((line) => line.box.y >= rowGap.at - 0.5);
     const crossing = lines.filter((line) => !above.includes(line) && !below.includes(line));
     if (above.length > 0 && below.length > 0) {
-      if (pseudocodeSpansRowGap(above, below)) continue;
       return orderRegions([
         ...cut(above, unit, room, column),
         ...cut(below, unit, room, column),
@@ -724,20 +728,6 @@ function cut(lines: readonly TextLine[], unit: number, room: Box, column: number
   }
 
   return [{ lines: [...lines], room: roomOf(lines, room), column }];
-}
-
-function pseudocodeSpansRowGap(above: TextLine[], below: TextLine[]): boolean {
-  const ordered = (a: TextLine, b: TextLine) => a.baseline - b.baseline || a.box.x - b.box.x;
-  above.sort(ordered);
-  below.sort(ordered);
-  const next = below[0];
-  const input = above.findLastIndex(isPseudocodeInputLine);
-  if (!next || input < 0) return false;
-  const prefix = above.slice(input);
-  if (prefix.some((line) => isCaptionLine(line.text) || isStandaloneSectionHeading(line.text))) {
-    return false;
-  }
-  return continuesPseudocodeAcrossGap(prefix, next, below[1]);
 }
 
 /**
@@ -1306,13 +1296,7 @@ function appendRegionBlocks(
     // up to the last completed sentence, not just whether the previous line happened to end
     // one. Split at that sentence boundary so the remainder can still become its own block.
     const splitLongProse = () => {
-      if (
-        isTable ||
-        current.length === 0 ||
-        isReferenceEntry(current) ||
-        hasListingLine(current) ||
-        hasPseudocodeSignature(current)
-      ) {
+      if (isTable || current.length === 0 || isReferenceEntry(current) || hasListingLine(current)) {
         return;
       }
       for (;;) {
@@ -1323,7 +1307,7 @@ function appendRegionBlocks(
       }
     };
 
-    for (const [index, cell] of column.cells.entries()) {
+    for (const cell of column.cells) {
       const next = cell.lines[0];
       const previous = current[current.length - 1];
       // A superscript can be the last fragment on a row. Measure the gap from the line that
@@ -1350,12 +1334,7 @@ function appendRegionBlocks(
                 (gapStartsBlock(gapPrevious ?? previous, next, leading, columnLeft) ||
                   isListBoundary(gapPrevious ?? previous, next)))),
           );
-      if (
-        previous &&
-        next &&
-        starts &&
-        (isTable || !continuesPseudocodeAcrossGap(current, next, column.cells[index + 1]?.lines[0]))
-      ) {
+      if (previous && next && starts) {
         splitLongProse();
         emit(current, room, blockColumn, columnLeft, currentFragments);
         current = [];
@@ -1407,13 +1386,6 @@ function peelLeadingCaptions(rows: readonly TextLine[][]): {
       continue;
     }
     const captionLines = captions[captions.length - 1];
-    if (
-      captionLines &&
-      /^Algorithm\s+\d+/iu.test(captionLines[0]?.text.trim() ?? '') &&
-      row.some(isPseudocodeInputLine)
-    ) {
-      break;
-    }
     if (
       captionLines &&
       cells.length < 2 &&
@@ -2246,12 +2218,8 @@ function mergeAdjacentProseBlocks(
         pageHeight,
         pageIndex,
       );
-      if (rebuilt) {
-        merged[merged.length - 1] = {
-          ...rebuilt,
-          role: hasPseudocodeSignature(lines) ? 'code' : 'prose',
-        };
-      } else merged.push(block);
+      if (rebuilt) merged[merged.length - 1] = { ...rebuilt, role: 'prose' };
+      else merged.push(block);
       continue;
     }
     merged.push(block);
@@ -2808,211 +2776,127 @@ function roleOf(
   return 'prose';
 }
 
-const PSEUDOCODE_LINE_NUMBER = /^\d+(?::\s*|\s+)/u;
-const PSEUDOCODE_CONTROL =
-  /^(?:(?:for(?:each)?|while)\s+.+\s+do|if\s+.+\s+then)\s*[:;]?(?:\s*(?:[⊲▷⊳]|\/\/|\/\*).*)?$/iu;
-const PSEUDOCODE_COMMENT = /^(?:[⊲▷⊳]|\/\/|\/\*|$)/u;
+const LISTING_NUMBER = /^(\d+)(?:\s+|:\s*|\.\s+|$)/u;
+const LISTING_CONTROL =
+  /^(?:foreach\b|for\s+each\b|else\b|(?:for|while)\s+.+\bdo\b|if\s+.+\bthen\b)/iu;
+const LISTING_COMMENT = /(?:^|\s)(?:\/\*|\/\/|[⊲▷⊳])|^#(?:\s|$)/u;
+const LISTING_INPUT = /^(?:input|require)\s*:/iu;
+const LISTING_OUTPUT = /^(?:output|ensure)\s*:/iu;
 
-function pseudocodeLineText(line: TextLine): string {
-  return line.text.trim().replace(PSEUDOCODE_LINE_NUMBER, '');
-}
+function numberedPseudocodeListings(
+  lines: readonly TextLine[],
+  pageUnit: number,
+  gutter: number | undefined,
+): TextLine[][] {
+  const ordered = [...lines].sort((a, b) => a.baseline - b.baseline || a.box.x - b.box.x);
+  const numbered = ordered.flatMap((line) => {
+    const text = line.text.trim();
+    const prefix = LISTING_NUMBER.exec(text);
+    if (!prefix) return [];
+    return [{ line, number: Number(prefix[1]), instruction: text.slice(prefix[0].length) }];
+  });
+  const listings: TextLine[][] = [];
+  const examined = new Set<TextLine>();
+  for (const [index, first] of numbered.entries()) {
+    if (examined.has(first.line)) continue;
+    const unit = Math.max(pageUnit, first.line.height);
+    const run = [first];
+    let last = first;
+    for (let i = index + 1; i < numbered.length; i += 1) {
+      const next = numbered[i];
+      if (!next) break;
+      const gap = next.line.baseline - last.line.baseline;
+      if (gap > unit * 3.5) break;
+      if (
+        gap > unit * 0.5 &&
+        next.number === last.number + 1 &&
+        Math.abs(next.line.box.x - first.line.box.x) <= unit
+      ) {
+        run.push(next);
+        last = next;
+      }
+    }
+    if (run.length < 10) continue;
+    for (const row of run) examined.add(row.line);
 
-function hasPseudocodeControl(line: TextLine, next: TextLine | undefined): boolean {
-  const control = pseudocodeLineText(line);
-  if (!PSEUDOCODE_CONTROL.test(control)) return false;
-  // An English sentence can wrap after "then" or "do". Require a numbered line,
-  // an operator or comment, or an indented body beneath the control line.
-  return (
-    PSEUDOCODE_LINE_NUMBER.test(line.text.trim()) ||
-    /[=<>≤≥≠∈←⊲▷⊳]|\/\/|\/\*/u.test(control) ||
-    (next !== undefined && next.box.x - line.box.x >= Math.max(line.height, next.height) * 0.8)
-  );
-}
+    // PDF extraction can separate the line number from its instruction.
+    const instructionLines = run.map((row) => {
+      if (row.instruction) return row.line;
+      return ordered
+        .filter(
+          (line) =>
+            Math.abs(line.baseline - row.line.baseline) <= unit * 0.35 &&
+            line.box.x >= boxRight(row.line.box) &&
+            line.box.x <= boxRight(row.line.box) + unit * 9,
+        )
+        .sort((a, b) => a.box.x - b.box.x)[0];
+    });
+    const instructions = run.map(
+      (row, i) => row.instruction || instructionLines[i]?.text.trim() || '',
+    );
+    if (!instructions.some((text) => LISTING_CONTROL.test(text))) continue;
 
-function isPseudocodeInputLine(line: TextLine): boolean {
-  return /^(?:input|require)\s*:/iu.test(pseudocodeLineText(line));
-}
-
-function isPseudocodeOutputLine(line: TextLine): boolean {
-  return /^(?:output|ensure)\s*:/iu.test(pseudocodeLineText(line));
-}
-
-function pseudocodeHeader(lines: readonly TextLine[]): TextLine | undefined {
-  return lines.slice(0, 3).find((line) => !PSEUDOCODE_COMMENT.test(pseudocodeLineText(line)));
-}
-
-function continuesPseudocodeAcrossGap(
-  current: readonly TextLine[],
-  next: TextLine,
-  following: TextLine | undefined,
-): boolean {
-  const previous = current.at(-1);
-  const first = pseudocodeHeader(current);
-  if (!previous || !first || !isPseudocodeInputLine(first) || !current.some(isPseudocodeOutputLine))
-    return false;
-  const em = Math.max(previous.height, next.height);
-  const gap = next.baseline - previous.baseline;
-  if (
-    gap <= 0 ||
-    gap > em * 3.8 ||
-    next.box.x < first.box.x - em ||
-    Math.abs(next.box.x - previous.box.x) > em * 2.2
-  )
-    return false;
-  if (hasPseudocodeControl(next, following)) return true;
-  return (
-    hasPseudocodeSignature(current) &&
-    (PSEUDOCODE_LINE_NUMBER.test(next.text.trim()) ||
-      /^end\s+(?:for|if|while)\b/iu.test(pseudocodeLineText(next)))
-  );
-}
-
-/** A wrapped output formula can put the listing's headers in a preceding region. */
-function preserveSeparatedPseudocodeHeaders(blocks: LayoutBlock[]): void {
-  const listings = blocks.filter((block) => block.role === 'code');
-  if (listings.length === 0) return;
-  for (const header of blocks) {
-    const first = pseudocodeHeader(header.lines);
-    const last = header.lines.at(-1);
+    const instructionRight = Math.max(
+      ...run.map(({ line }, i) => boxRight(instructionLines[i]?.box ?? line.box)),
+    );
+    // A gutter between the number and instruction is internal to the listing.
+    const laneRight =
+      gutter !== undefined && gutter > first.line.box.x + unit * 12
+        ? Math.min(gutter, instructionRight + unit * 2)
+        : instructionRight + unit * 2;
+    const inLane = (line: TextLine) =>
+      line.box.x >= first.line.box.x - unit && line.box.x < laneRight;
+    const lastEdge = last.line.baseline + unit * 0.35;
+    const body = ordered.filter(
+      (line) =>
+        inLane(line) &&
+        line.baseline >= first.line.baseline - unit * 0.35 &&
+        line.baseline <= lastEdge &&
+        (run.some((row) => Math.abs(line.baseline - row.line.baseline) <= unit * 0.35) ||
+          line.box.x >= first.line.box.x + unit ||
+          LISTING_COMMENT.test(line.text.trim()) ||
+          line.text.trimStart().startsWith('*/')),
+    );
     if (
-      header.role !== 'prose' ||
-      !first ||
-      !last ||
-      !isPseudocodeInputLine(first) ||
-      !header.lines.some(isPseudocodeOutputLine)
+      !instructions.some((text) => /^return\b/iu.test(text) || LISTING_COMMENT.test(text)) &&
+      !body.some((line) => LISTING_COMMENT.test(line.text.trim()))
     )
       continue;
-    const hasListingBelow = listings.some((listing) => {
-      const start = listing.lines[0];
-      if (!start || listing.column !== header.column) return false;
-      const em = Math.max(last.height, start.height);
-      const gap = start.baseline - last.baseline;
-      return (
-        gap > 0 &&
-        gap <= em * 3 &&
-        Math.abs(start.box.x - first.box.x) <= em * 1.5 &&
-        listing.lines.some((line, index) => hasPseudocodeControl(line, listing.lines[index + 1]))
-      );
-    });
-    if (hasListingBelow) header.role = 'code';
+
+    const headers = listingHeaderLines(ordered.filter(inLane), first.line, unit);
+    listings.push([...headers, ...body]);
   }
+  return listings;
 }
 
-/** A wide space before a listing comment can make PDF extraction treat it as a label. */
-function preserveSeparatedPseudocodeComments(blocks: LayoutBlock[]): void {
-  const listings = blocks.filter((block) => block.role === 'code' && block.lines.length > 1);
-  if (listings.length === 0) return;
-  for (const block of blocks) {
-    const line = block.lines[0];
-    if (
-      block.role !== 'label' ||
-      block.lines.length !== 1 ||
-      !line ||
-      !PSEUDOCODE_COMMENT.test(line.text.trim())
+/** Include a nearby pair of input/output headings and their hanging continuations. */
+function listingHeaderLines(lane: readonly TextLine[], first: TextLine, unit: number): TextLine[] {
+  const preceding = lane.filter((line) => line.baseline < first.baseline - unit * 0.35);
+  let previous = first;
+  let output: TextLine | undefined;
+  let outputExtent = 0;
+  const included: TextLine[] = [];
+  for (const line of preceding.toReversed()) {
+    const text = line.text.trim();
+    if (previous.baseline - line.baseline > unit * 2) break;
+    if (LISTING_OUTPUT.test(text) && Math.abs(line.box.x - first.box.x) <= unit * 2) {
+      if (output) break;
+      output = line;
+      outputExtent = included.length + 1;
+    } else if (LISTING_INPUT.test(text) && Math.abs(line.box.x - (output ?? first).box.x) <= unit) {
+      return [line, ...included.reverse()];
+    } else if (
+      !LISTING_COMMENT.test(text) &&
+      !text.startsWith('*/') &&
+      (line.box.x < (output ? output.box.x - unit * 0.5 : first.box.x + unit) ||
+        isCaptionLine(text))
     ) {
-      continue;
+      break;
     }
-    const belongsToListing = listings.some(
-      (listing) =>
-        listing.column === block.column &&
-        boxRight(line.box) <= boxRight(listing.box) + line.height * 2 &&
-        listing.lines.some((row) => {
-          const em = Math.max(row.height, line.height);
-          return (
-            Math.abs(line.baseline - row.baseline) <= em * 0.35 &&
-            line.box.x >= boxRight(row.box) - em * 0.35
-          );
-        }),
-    );
-    if (belongsToListing) block.role = 'code';
+    included.push(line);
+    previous = line;
   }
-}
-
-/** Recover listing rows whose numbers, headers or instructions were split across blocks. */
-function preserveNumberedPseudocodeRows(lines: readonly TextLine[], blocks: LayoutBlock[]): void {
-  const numbered = lines
-    .flatMap((line) => {
-      const number = /^(\d+):/u.exec(line.text.trim())?.[1];
-      return number === undefined ? [] : [{ line, number: Number(number) }];
-    })
-    .sort((a, b) => a.line.baseline - b.line.baseline);
-  const protectedPieces = new Set<TextPiece>();
-  for (const { line: first, number } of numbered) {
-    if (number !== 1 || !hasPseudocodeControl(first, undefined)) continue;
-    const em = first.height;
-    const output = lines.find(
-      (line) =>
-        isPseudocodeOutputLine(line) &&
-        Math.abs(line.box.x - first.box.x) <= em &&
-        first.baseline > line.baseline &&
-        first.baseline - line.baseline <= em * 1.8,
-    );
-    if (!output) continue;
-    const input = lines.find(
-      (line) =>
-        isPseudocodeInputLine(line) &&
-        Math.abs(line.box.x - output.box.x) <= em * 0.5 &&
-        output.baseline > line.baseline &&
-        output.baseline - line.baseline <= em * 1.8,
-    );
-    if (!input) continue;
-    const rows = [first];
-    let previous = first;
-    for (const { line, number: index } of numbered) {
-      const gap = line.baseline - previous.baseline;
-      if (
-        index === rows.length + 1 &&
-        gap > em * 0.5 &&
-        gap <= em * 1.8 &&
-        Math.abs(line.box.x - first.box.x) <= em
-      ) {
-        rows.push(line);
-        previous = line;
-      }
-    }
-    if (rows.length < 3) continue;
-    for (const line of [input, output, ...rows]) {
-      for (const piece of line.pieces) protectedPieces.add(piece);
-    }
-    // At larger indents the number and instruction can be extracted as separate lines.
-    for (const line of lines) {
-      if (!PSEUDOCODE_CONTROL.test(line.text.trim()) && !line.text.includes('←')) continue;
-      if (
-        rows.some(
-          (row) =>
-            /^\d+:$/u.test(row.text.trim()) &&
-            Math.abs(line.baseline - row.baseline) <= em * 0.35 &&
-            line.box.x >= boxRight(row.box) &&
-            line.box.x - boxRight(row.box) <= em * 6,
-        )
-      ) {
-        for (const piece of line.pieces) protectedPieces.add(piece);
-      }
-    }
-  }
-  if (protectedPieces.size === 0) return;
-  for (const block of blocks) {
-    if (
-      (block.role === 'label' || block.role === 'prose') &&
-      block.lines.every((line) => line.pieces.every((piece) => protectedPieces.has(piece)))
-    ) {
-      block.role = 'code';
-    }
-  }
-}
-
-/**
- * A proportional-font listing can read like prose apart from its parameter headings and
- * a control statement. Keep that evidence together when splitting overlong paragraphs.
- */
-function hasPseudocodeSignature(lines: readonly TextLine[]): boolean {
-  const first = pseudocodeHeader(lines);
-  if (!first || !isPseudocodeInputLine(first)) return false;
-  return (
-    lines.some(isPseudocodeOutputLine) &&
-    lines.some((line, index) => hasPseudocodeControl(line, lines[index + 1])) &&
-    cjkRatio(lines.map((line) => line.text).join(' ')) < CJK_MAJORITY
-  );
+  return included.slice(0, outputExtent).reverse();
 }
 
 /**
@@ -3029,7 +2913,6 @@ function isCodeBlock(lines: readonly TextLine[]): boolean {
   const text = lines.map((line) => line.text).join(' ');
   if (isCaptionLine(text)) return false;
   if (cjkRatio(text) >= CJK_MAJORITY) return false;
-  if (hasPseudocodeSignature(lines)) return true;
   // A wrapped `helperRef;` only counts once a real listing line is already in this
   // block. Counting continuations on their own turned `pages;` / `forms;` and a
   // two-line bibliography wrap into `code`.
