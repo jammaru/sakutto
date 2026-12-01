@@ -246,6 +246,16 @@ interface Live {
    */
   sentenceShownParts?: string[];
   /**
+   * A retry dropped the high-water marks of sentences that are still on the page. They
+   * belong to the abandoned attempt, not to the one that is streaming now.
+   */
+  abandonedShown?: boolean;
+  /**
+   * Incremented when an attempt is abandoned or discarded, so a deferred write queued in
+   * `Revealer` by the old attempt cannot paint over the page or clear `abandonedShown`.
+   */
+  paintAttempt?: number;
+  /**
    * Paint generation that wrote this block's first decoded chunk. A display switch
    * invalidates that generation, so a later queued paint cannot write another partial
    * first chunk after resetLive() cleared the shown mark.
@@ -1899,9 +1909,11 @@ export class PageSession {
    */
   private keepFinalShownParts(item: Live): void {
     this.cancelFastFlush(item);
+    item.paintAttempt = (item.paintAttempt ?? 0) + 1;
     const shown = item.sentenceShownParts;
     if (!shown) return;
     const kept = shown.map((text, index) => (item.partFinal[index] === true ? text : ''));
+    if (kept.some((text, index) => text !== shown[index])) item.abandonedShown = true;
     if (kept.some((text) => text.length > 0)) item.sentenceShownParts = kept;
     else delete item.sentenceShownParts;
   }
@@ -1922,6 +1934,7 @@ export class PageSession {
     // mark would make the repaint re-write it and reject every retry partial whose text
     // does not extend that fragment, freezing the block until the final settle.
     delete item.sentenceShownParts;
+    item.paintAttempt = (item.paintAttempt ?? 0) + 1;
     this.cancelFastFlush(item);
     this.dirty.delete(item);
     if (item.partFinal.some(Boolean) && item.partText.some((part) => part.trim().length > 0)) {
@@ -2436,7 +2449,10 @@ export class PageSession {
     // Neither may a restart's shorter prefix replace sentences already shown: each
     // piece keeps the longest prefix the reader has seen until the final settle.
     const advanced = extendShownParts(parts, item.sentenceShownParts);
-    if (advanced === null) return true;
+    if (advanced === null) {
+      this.dropAbandonedSentences(item, model, bilingual);
+      return true;
+    }
     const ready = joinSentenceParts(item, advanced.parts, this.prefs.targetLanguage);
     if (ready.length === 0) return true;
     if (item.sentenceShownParts === undefined) {
@@ -2445,8 +2461,10 @@ export class PageSession {
     }
     item.sentenceShownParts = advanced.shown;
     const generation = this.paintGeneration;
+    const attempt = item.paintAttempt ?? 0;
     const write = (): void => {
       if (generation !== this.paintGeneration || !this.active) return;
+      if ((item.paintAttempt ?? 0) !== attempt) return;
       if (item.model !== model || !model.block.isConnected) return;
       if (item.state !== 'running' && item.state !== 'queued') return;
       if (ready.trim().length === 0) return;
@@ -2465,6 +2483,20 @@ export class PageSession {
       });
     }
     return true;
+  }
+
+  /**
+   * Takes the sentences of an abandoned attempt off a block whose retry is streaming but has
+   * no finished sentence to write over them yet. Sentence mode writes only whole sentences,
+   * so they stayed up as if the retry had written them until its first sentence ended.
+   * Finished pieces keep their text; with none, the block shows its source again.
+   */
+  private dropAbandonedSentences(item: Live, model: SegmentModel, bilingual: boolean): void {
+    if (item.abandonedShown !== true) return;
+    const kept = item.sentenceShownParts ?? [];
+    const text = joinSentenceParts(item, kept, this.prefs.targetLanguage);
+    if (text.trim().length > 0) this.write(item, model, text, true, bilingual);
+    else this.resetLive(item);
   }
 
   /**
@@ -2647,6 +2679,7 @@ export class PageSession {
    */
   private offerStream(item: Live, model: SegmentModel): void {
     const generation = this.paintGeneration;
+    const attempt = item.paintAttempt ?? 0;
     this.claim(item, model);
     this.revealer.offer({
       block: model.block,
@@ -2654,6 +2687,7 @@ export class PageSession {
       keepHeight: true,
       apply: () => {
         if (generation !== this.paintGeneration || !this.active) return;
+        if ((item.paintAttempt ?? 0) !== attempt) return;
         if (item.model !== model || !model.block.isConnected) return;
         // Finished or given up meanwhile: what is on the page now is newer than these pieces.
         if (item.state !== 'running' && item.state !== 'queued') return;
@@ -2687,6 +2721,8 @@ export class PageSession {
       this.writePerf();
     }
     item.traceWriteAt ??= performance.now();
+    // Every write replaces the whole text of the block, sentences of an abandoned attempt too.
+    delete item.abandonedShown;
     this.editDom(() => {
       model.block.setAttribute('data-sakutto-id', item.id);
       if (item.engine) model.block.setAttribute('data-sakutto-engine', item.engine);
@@ -2785,6 +2821,7 @@ export class PageSession {
       this.shown.delete(block);
       item.streamed = false;
       delete item.sentenceShownParts;
+      delete item.abandonedShown;
       delete item.fastFlushAt;
       delete item.fastFlushLength;
       this.cancelFastFlush(item);
