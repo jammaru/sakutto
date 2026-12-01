@@ -292,6 +292,108 @@ describe('code, furniture, and image-only pages', () => {
   );
 
   it.each([
+    {
+      marker: '.',
+      condition: 'If your preferred language is not installed, then download the language pack.',
+      end: 'Return to the main window to open another document.',
+    },
+    {
+      marker: ':',
+      condition: 'If your preferred language is not installed, then',
+      end: 'Return to the main window to open another document.',
+    },
+    {
+      marker: '.',
+      condition: 'If your preferred language is not installed, then download the language pack.',
+      end: 'return the selection',
+    },
+  ])(
+    'keeps numbered operating instructions with $marker markers translatable',
+    ({ marker, condition, end }) => {
+      const steps = [
+        condition,
+        ...Array<string>(8).fill('Open the settings and choose the next option.'),
+        end,
+      ].map((text, i) => `${i + 1}${marker} ${text}`);
+      const source = ['Input: the current document', 'Output: a translated document', ...steps];
+      const lines = groupLines(source.map((text, i) => piece(text, 56, 100 + i * 12, 320)));
+      const layout = layoutPage(lines, undefined, { width: 612, height: 792, index: 7 });
+      expect(layout.skipped.some((block) => block.role === 'code')).toBe(false);
+      expect(layout.blocks.map((block) => block.text).join(' ')).toBe(source.join(' '));
+    },
+  );
+
+  it('keeps the final return continuation with the listing and translates the next paragraph', () => {
+    const source = [
+      '1 foreach candidate do',
+      ...Array.from({ length: 8 }, (_, i) => i + 2 + ': Process the current candidate'),
+      '10 return the selected candidates',
+    ];
+    const continuation = 'that match the query.';
+    const prose = 'The next paragraph explains the results to the reader.';
+    const lines = groupLines([
+      ...source.map((text, i) => piece(text, 56, 100 + i * 12, 220)),
+      piece(continuation, 76, 220, 110),
+      piece(prose, 76, 232, 245),
+    ]);
+    const layout = layoutPage(lines, undefined, { width: 612, height: 792, index: 7 });
+    expect(
+      layout.skipped.filter((block) => block.role === 'code').map((block) => block.text),
+    ).toEqual([[...source, continuation].join(' ')]);
+    expect(layout.blocks.map((block) => block.text)).toEqual([prose]);
+  });
+
+  it.each([0, 14])(
+    'preserves an unnumbered algorithm with matched controls and a %ipt extra gap',
+    (gap) => {
+      const title = 'Algorithm 2: Check whether a query matches';
+      const listing = [
+        ['Input: Q, Qs and Evalstar', 56, 112],
+        ['Output: true or false whether the shape matches the query.', 56, 124],
+        ['for all candidates ∈ Q do', 66, 136],
+        ['for each shape in Qs do', 76, 148],
+        ['if matches(candidate, shape) then', 86, 160],
+        ['return true', 96, 172],
+        ['end if', 86, 184],
+        ['end for', 76, 196],
+        ['end for', 66, 208],
+        ['return false', 66, 220],
+      ] as const;
+      const beside = 'The benchmark includes typical queries from several applications.';
+      const below = 'The following paragraph describes the results of the evaluation.';
+      const lines = groupLines([
+        piece(title, 56, 100, 230),
+        ...listing.map(([text, x, y], i) =>
+          piece(text, x, y + (i >= 2 ? gap : 0), Math.min(text.length * 4, 225)),
+        ),
+        ...Array.from({ length: 7 }, (_, i) => piece(beside, 315, 100 + i * 15, 230)),
+        piece(below, 56, 255, 230),
+      ]);
+      const layout = layoutPage(lines, undefined, { width: 612, height: 792, index: 9 });
+      expect(
+        layout.skipped.filter((block) => block.role === 'code').map((block) => block.text),
+      ).toEqual([listing.map(([text]) => text).join(' ')]);
+      expect(layout.blocks.map((block) => block.text).join(' ')).toContain(title);
+      expect(layout.blocks.map((block) => block.text).join(' ')).toContain(beside);
+      expect(layout.blocks.map((block) => block.text).join(' ')).toContain(below);
+    },
+  );
+
+  it.each(['▷', '⊳'])('retains a short listing with an inline %s comment', (mark) => {
+    const source = [
+      '1: Require: the current candidate partitions',
+      '2 Ensure: the selected entries for each query',
+      `3: for each candidate in the partition do ${mark} outer loop`,
+      'Keep the candidate that matches the query',
+    ];
+    const lines = groupLines(source.map((text, i) => piece(text, 56, 100 + i * 12, 220)));
+    const layout = layoutPage(lines, undefined, { width: 612, height: 792, index: 7 });
+    expect(
+      layout.skipped.filter((block) => block.role === 'code').map((block) => block.text),
+    ).toEqual([source.join(' ')]);
+  });
+
+  it.each([
     { count: 9, control: 'foreach candidate do', end: 'return the selected candidate' },
     { count: 10, control: 'Process the first candidate', end: 'return the selected candidate' },
     { count: 10, control: 'foreach candidate do', end: 'Report the selected candidate' },

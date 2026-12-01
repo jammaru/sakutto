@@ -356,6 +356,10 @@ export function layoutPage(
 
   const listings = numberedPseudocodeListings(clean, unit, pageGutter);
   const listingLines = new Set(listings.flat());
+  for (const listing of pseudocodeListingsWithHeaders(clean, listingLines, pageGutter)) {
+    listings.push(listing);
+    for (const line of listing) listingLines.add(line);
+  }
   if (clean.length > 0) {
     for (const region of cutRegions(
       clean.filter((line) => !listingLines.has(line)),
@@ -2777,11 +2781,16 @@ function roleOf(
 }
 
 const LISTING_NUMBER = /^(\d+)(?:\s+|:\s*|\.\s+|$)/u;
+// A control header can end in "then"; a sentence that continues with an instruction usually
+// belongs to a numbered procedure. Allow the common single-line code exits explicitly.
 const LISTING_CONTROL =
-  /^(?:foreach\b|for\s+each\b|else\b|(?:for|while)\s+.+\bdo\b|if\s+.+\bthen\b)/iu;
+  /^(?:(?:for(?:each)?|while)\s+.+\bdo|(?:else\s+)?if\s+.+\bthen(?:\s+(?:return|break|continue)\b[^.!?]*?)?|else)\s*[:;]?\s*(?:(?:\/\*|\/\/|[#⊲▷⊳]).*)?$/iu;
+const LISTING_RETURN = /^return\b(?!\s+to\b)/iu;
 const LISTING_COMMENT = /(?:^|\s)(?:\/\*|\/\/|[⊲▷⊳])|^#(?:\s|$)/u;
 const LISTING_INPUT = /^(?:input|require)\s*:/iu;
 const LISTING_OUTPUT = /^(?:output|ensure)\s*:/iu;
+const LISTING_OPENER = /^(for(?:each)?|while|if)\b/iu;
+const LISTING_END = /^end\s+(for|while|if)\s*;?$/iu;
 
 function numberedPseudocodeListings(
   lines: readonly TextLine[],
@@ -2846,10 +2855,10 @@ function numberedPseudocodeListings(
         : instructionRight + unit * 2;
     const inLane = (line: TextLine) =>
       line.box.x >= first.line.box.x - unit && line.box.x < laneRight;
+    const lane = ordered.filter(inLane);
     const lastEdge = last.line.baseline + unit * 0.35;
-    const body = ordered.filter(
+    const body = lane.filter(
       (line) =>
-        inLane(line) &&
         line.baseline >= first.line.baseline - unit * 0.35 &&
         line.baseline <= lastEdge &&
         (run.some((row) => Math.abs(line.baseline - row.line.baseline) <= unit * 0.35) ||
@@ -2858,13 +2867,129 @@ function numberedPseudocodeListings(
           line.text.trimStart().startsWith('*/')),
     );
     if (
-      !instructions.some((text) => /^return\b/iu.test(text) || LISTING_COMMENT.test(text)) &&
+      !instructions.some(
+        (text) =>
+          (LISTING_RETURN.test(text) && !looksLikeEnglishProse(text)) || LISTING_COMMENT.test(text),
+      ) &&
       !body.some((line) => LISTING_COMMENT.test(line.text.trim()))
     )
       continue;
 
-    const headers = listingHeaderLines(ordered.filter(inLane), first.line, unit);
-    listings.push([...headers, ...body]);
+    const headers = listingHeaderLines(lane, first.line, unit);
+    const tail = listingReturnContinuation(lane, last.line, instructions.at(-1) ?? '', unit);
+    listings.push([...headers, ...body, ...tail]);
+  }
+  return listings;
+}
+
+/** Keep closely spaced, indented continuation lines of an unfinished final return. */
+function listingReturnContinuation(
+  lane: readonly TextLine[],
+  last: TextLine,
+  instruction: string,
+  unit: number,
+): TextLine[] {
+  const closesStatement = /[.!?;]\s*$/u;
+  if (
+    !LISTING_RETURN.test(instruction) ||
+    closesStatement.test(instruction) ||
+    LISTING_COMMENT.test(instruction)
+  )
+    return [];
+  const tail: TextLine[] = [];
+  let previous = last;
+  for (const line of lane) {
+    if (line.baseline <= previous.baseline + unit * 0.35) continue;
+    const text = line.text.trim();
+    if (
+      line.baseline - previous.baseline > unit * 1.5 ||
+      line.box.x < last.box.x + unit * 0.5 ||
+      !/^\p{Ll}/u.test(text)
+    )
+      break;
+    tail.push(line);
+    if (closesStatement.test(text)) break;
+    previous = line;
+  }
+  return tail;
+}
+
+/** Recognize a short or unnumbered listing when its headers introduce explicit code structure. */
+function pseudocodeListingsWithHeaders(
+  lines: readonly TextLine[],
+  claimed: ReadonlySet<TextLine>,
+  gutter: number | undefined,
+): TextLine[][] {
+  const ordered = [...lines].sort((a, b) => a.baseline - b.baseline || a.box.x - b.box.x);
+  const instruction = (line: TextLine) => line.text.trim().replace(LISTING_NUMBER, '');
+  const listings: TextLine[][] = [];
+  for (const [index, input] of ordered.entries()) {
+    if (claimed.has(input) || !LISTING_INPUT.test(instruction(input))) continue;
+    const unit = Math.max(1, input.height);
+    const right =
+      gutter !== undefined && gutter > input.box.x + unit * 12 ? gutter : input.box.x + unit * 24;
+    const candidate = [input];
+    const scopes: string[] = [];
+    let output = false;
+    let previous = input;
+    let confirmed = false;
+    const lane = ordered
+      .slice(index + 1)
+      .filter((line) => line.box.x >= input.box.x - unit && line.box.x < right);
+    for (const [offset, line] of lane.entries()) {
+      const text = instruction(line);
+      if (
+        claimed.has(line) ||
+        line.baseline - previous.baseline > unit * 3.5 ||
+        LISTING_INPUT.test(text) ||
+        isCaptionLine(text) ||
+        isStandaloneSectionHeading(text)
+      )
+        break;
+      const opens = LISTING_CONTROL.test(text) ? LISTING_OPENER.exec(text)?.[1] : undefined;
+      const closes = LISTING_END.exec(text)?.[1]?.toLowerCase();
+      if (LISTING_OUTPUT.test(text)) {
+        if (output) break;
+        output = true;
+      } else if (opens) {
+        if (!output) break;
+        scopes.push(opens.toLowerCase().replace('foreach', 'for'));
+        // An inline pseudocode comment also identifies a loop with a single body line.
+        const following = lane[offset + 1];
+        if (
+          scopes.length === 1 &&
+          /\s[⊲▷⊳]/u.test(text) &&
+          following &&
+          !claimed.has(following) &&
+          following.baseline - line.baseline <= unit * 1.5 &&
+          /^(?:add|append|keep|return|set|update)\b/iu.test(instruction(following))
+        ) {
+          candidate.push(line, following);
+          confirmed = true;
+          break;
+        }
+      } else if (closes) {
+        if (scopes.pop() !== closes) break;
+        if (scopes.length === 0) {
+          candidate.push(line);
+          const following = lane[offset + 1];
+          if (
+            following &&
+            !claimed.has(following) &&
+            following.baseline - line.baseline <= unit * 1.5 &&
+            Math.abs(following.box.x - line.box.x) <= unit &&
+            LISTING_RETURN.test(instruction(following)) &&
+            !looksLikeEnglishProse(instruction(following))
+          )
+            candidate.push(following);
+          confirmed = true;
+          break;
+        }
+      }
+      candidate.push(line);
+      previous = line;
+    }
+    if (confirmed) listings.push(candidate);
   }
   return listings;
 }
