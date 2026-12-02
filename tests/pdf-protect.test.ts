@@ -120,24 +120,34 @@ describe('protectInlineMath', () => {
     expectSourcePreserved(protectedText, block.text);
   });
 
-  it('keeps a raised math star with its variable without pulling in the next prose row', () => {
-    const lines = [
-      lineFrom([
-        piece('The complement is ', 30, 100, 85),
-        piece('F', 115, 100, 7, { math: true }),
-        piece(' and it is shown below.', 128, 100, 92),
-      ]),
-      lineFrom([piece('∗', 122, 96.4, 4, { math: true, em: 7 })]),
-      lineFrom([piece('For each choice the same identity holds.', 30, 112, 190)]),
-    ];
-    const block = layoutPage([lines[0]!]).blocks[0];
-    if (!block) throw new Error('expected a block');
-    const protectedText = protectInlineMath({ ...block, lines });
-    expect(protectedText.text).toBe(
-      'The complement is <i0> and it is shown below. For each choice the same identity holds.',
-    );
-    expect(protectedText.slots.map((slot) => slot.text)).toEqual(['F∗']);
-  });
+  it.each([
+    ['F', '∗', 96.4, 7],
+    ['F ', '⋆', 99.2, 10],
+  ])(
+    'keeps a raised math star with its variable %j and preserves its script',
+    (base, star, baseline, em) => {
+      const lines = [
+        lineFrom([
+          piece('The complement is ', 30, 100, 85),
+          piece(base, 115, 100, 7, { math: true }),
+          piece(' and it is shown below.', 128, 100, 92),
+        ]),
+        lineFrom([piece(star, 122, baseline, 4, { math: true, em })]),
+        lineFrom([piece('For each choice the same identity holds.', 30, 112, 190)]),
+      ];
+      const block = layoutPage([lines[0]!]).blocks[0];
+      if (!block) throw new Error('expected a block');
+      const protectedText = protectInlineMath({ ...block, lines });
+      expect(protectedText.text).toBe(
+        'The complement is <i0> and it is shown below. For each choice the same identity holds.',
+      );
+      const restored = restoreInlineMathWithScripts('補空間は<i0>です。', protectedText.slots);
+      const translation = `補空間は${base}${star}です。`;
+      expect(restored?.text).toBe(translation);
+      const start = translation.indexOf(star);
+      expect(restored?.scripts).toEqual([{ start, end: start + 1, position: 'super' }]);
+    },
+  );
 
   it('replaces a mixed sentence’s variables with placeholders and restores them', () => {
     const lines = groupLines([

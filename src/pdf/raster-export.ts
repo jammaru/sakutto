@@ -95,12 +95,15 @@ function paintCover(
     const family = computed?.fontFamily || 'sans-serif';
     const weight = computed?.fontWeight || '400';
     const fontStyle = computed?.fontStyle || 'normal';
-    const fontAt = (fontSize: number) =>
-      `${fontStyle} ${weight} ${fontSize.toFixed(3)}px ${family}`;
+    const fontAt = (fontSize: number): string => {
+      const pixels = `${fontSize.toFixed(3)}px`;
+      // Canvas silently keeps its previous font if a font shorthand is invalid.
+      context.font = `${pixels} sans-serif`;
+      context.font = `${fontStyle} ${weight} ${pixels} sans-serif`;
+      context.font = `${fontStyle} ${weight} ${pixels} ${family}`;
+      return context.font;
+    };
     const font = fontAt(size);
-    context.font = font;
-    // An unusable family list is ignored by canvas; keep the cover readable in that case.
-    if (!context.font) context.font = weight + ' ' + size.toFixed(3) + 'px sans-serif';
 
     const lineCss = Math.max(1, px(computed?.lineHeight) ?? sizeCss * 1.2);
     const lineHeight = lineCss * factor;
@@ -125,6 +128,8 @@ function paintCover(
     context.textBaseline = 'alphabetic';
     context.fillStyle = computed?.color || '#111111';
     const scripts = rtl ? undefined : paintedScriptLines.get(node);
+    const scriptFont = scripts ? fontAt(size * SCRIPT_SCALE) : font;
+    context.font = font;
 
     for (const [index, line] of lines.entries()) {
       if (line.length === 0) continue;
@@ -139,7 +144,7 @@ function paintCover(
       }
       const groups = groupScriptRuns(runs).map((group) => {
         const pieces = group.map((run) => {
-          const runFont = run.script ? fontAt(size * SCRIPT_SCALE) : font;
+          const runFont = run.script ? scriptFont : font;
           context.font = runFont;
           return { ...run, font: runFont, width: context.measureText(run.text).width };
         });

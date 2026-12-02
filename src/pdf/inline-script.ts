@@ -61,9 +61,12 @@ export function wrapScriptRuns(
     const runs: InlineScriptRun[] = [];
     for (const glyph of line) {
       let script: InlineScriptRange | undefined;
-      while (/\s/u.test(text[cursor] ?? '')) cursor += 1;
-      if (!/\s/u.test(glyph)) {
+      const space = /\s/u.test(glyph);
+      if (!space) {
+        while (/\s/u.test(text[cursor] ?? '')) cursor += 1;
         if (!text.startsWith(glyph, cursor)) return null;
+      }
+      if (!space || /\s/u.test(text[cursor] ?? '')) {
         while ((scripts[scriptIndex]?.end ?? Infinity) <= cursor) scriptIndex += 1;
         const next = scripts[scriptIndex];
         if (next && next.start <= cursor) script = next;

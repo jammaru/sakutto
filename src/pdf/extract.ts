@@ -300,7 +300,7 @@ function orientationOf(a: number, b: number, matrix?: readonly number[]): number
   return normalized < 135 ? 90 : normalized < 225 ? 180 : 270;
 }
 
-// Raw OMX codes exposed by PDF.js when a CMEX10 font lacks Unicode mappings.
+// Raw OMX codes exposed by PDF.js when a CMEX font lacks Unicode mappings.
 // https://tug.org/fontname/texmext.html
 const CMEX_FALLBACK = new Map([
   ['\0', { text: '(', baselineOffset: 0.8 }],
@@ -344,7 +344,7 @@ async function readFonts(
     }
     fonts.set(name, {
       traits: traitsOfStyle(content.styles[name]?.fontFamily, fontName, samples.get(name) ?? ''),
-      legacyMathExtension: /^(?:[a-z]{6}\+)?cmex10$/iu.test(fontName),
+      legacyMathExtension: /^(?:[a-z]{6}\+)?cmex(?:[7-9]|10)(?:-regular)?$/iu.test(fontName),
     });
   }
   return fonts;

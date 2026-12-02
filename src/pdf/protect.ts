@@ -499,11 +499,14 @@ function compoundScripts(
     if (start < 0) return [];
     cursor = start + glyph.length;
     const shift = piece.baseline - baseline;
+    const raisedStar =
+      isMathStar(piece) && pieces.some((base) => isRaisedMathStar(piece, base, baseline));
     if (
-      !piece.math ||
-      piece.size > size * 0.85 ||
-      Math.abs(shift) < size * 0.1 ||
-      Math.abs(shift) > size * 0.65
+      !raisedStar &&
+      (!piece.math ||
+        piece.size > size * 0.85 ||
+        Math.abs(shift) < size * 0.1 ||
+        Math.abs(shift) > size * 0.65)
     ) {
       previousScript = undefined;
       continue;
@@ -654,9 +657,24 @@ function isOrphanScriptLine(line: TextLine): boolean {
   return true;
 }
 
+function isMathStar(piece: TextPiece): boolean {
+  return piece.math && /^[∗⋆]$/u.test(piece.text.trim());
+}
+
 function isOrphanMathMark(line: TextLine): boolean {
+  const piece = line.pieces[0];
+  return line.pieces.length === 1 && piece !== undefined && isMathStar(piece);
+}
+
+/** A math star is sometimes full sized and raised only slightly above its variable. */
+function isRaisedMathStar(star: TextPiece, base: TextPiece, baseline: number): boolean {
+  const rise = baseline - star.baseline;
   return (
-    line.pieces.length === 1 && line.pieces[0]?.math === true && /^[∗⋆]$/u.test(line.text.trim())
+    rise > base.size * 0.06 &&
+    rise < base.size * 0.65 &&
+    base.math &&
+    /^\p{L}$/u.test(base.text.trim()) &&
+    Math.abs(boxRight(base.box) - star.box.x) < base.size * 0.3
   );
 }
 
@@ -685,18 +703,9 @@ function findScriptAttachTarget(
 function shouldMergeScriptFragment(previous: TextLine, fragment: TextLine): boolean {
   if (!isOrphanScriptLine(fragment)) return false;
   const baseline = dominantBaseline(previous.pieces);
-  if (isOrphanMathMark(fragment)) {
-    const rise = baseline - fragment.baseline;
-    return (
-      rise > previous.height * 0.06 &&
-      rise < previous.height * 0.65 &&
-      previous.pieces.some(
-        (piece) =>
-          piece.math &&
-          /^\p{L}$/u.test(piece.text) &&
-          Math.abs(boxRight(piece.box) - fragment.box.x) < previous.height * 0.3,
-      )
-    );
+  const star = fragment.pieces.length === 1 ? fragment.pieces[0] : undefined;
+  if (star && isMathStar(star)) {
+    return previous.pieces.some((base) => isRaisedMathStar(star, base, baseline));
   }
   if (!fragment.pieces.every((piece) => isShiftedScript(piece, previous.height, baseline))) {
     return false;
