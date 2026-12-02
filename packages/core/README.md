@@ -1,0 +1,38 @@
+# @sakutto/core
+
+Sakutto's optimized translation pipeline as a reusable TypeScript library.
+
+This package contains the runtime-independent translation engine, PFML3 prompt handling,
+glossary normalization, translation cache keys/stores, scheduling, and an OpenAI-compatible
+local-server runtime. Browser model download and wllama packaging are intentionally separate
+extraction phases so this package stays small and environment-independent.
+
+## Local server example
+
+```ts
+import { createLocalServerTranslator } from '@sakutto/core';
+
+const translator = createLocalServerTranslator(
+  {
+    baseUrl: 'http://127.0.0.1:8080/v1',
+    model: 'pfnet/plamo-3-translate-0.8b',
+    apiKey: '',
+    timeoutMs: 120_000,
+    allowRemote: false,
+    parallel: 8,
+  },
+  { tgt: 'en' },
+);
+
+const text = await translator.translateText('こんにちは');
+```
+
+`tgt` is the only required translation option. The defaults are `form: 'polite'`,
+`priority: 0`, and a non-aborting signal. Use `translateSegments` when streaming deltas;
+use `collectTranslation`/`translateText` when final text is enough. Error chunks reject
+rather than returning source text as if it were a translation.
+
+## Compatibility
+
+Translation cache keys, IndexedDB names, and SHA-256 behavior are compatibility surfaces.
+They are pinned by golden tests because existing extension data must keep working.

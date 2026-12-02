@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'wxt';
 import { reproducibleEntryStylesheets } from './scripts/reproducible-entry-stylesheets.ts';
 import {
@@ -30,6 +31,11 @@ export default defineConfig({
   imports: false,
   manifestVersion: 3,
   vite: () => ({
+    resolve: {
+      alias: {
+        '@sakutto/core': fileURLToPath(new URL('./packages/core/src', import.meta.url)),
+      },
+    },
     // Vite picks the order of the injected <link rel="stylesheet"> tags per HTML entry from a
     // cache shared across entries and filled by whichever entry finishes transforming first,
     // so the same commit can zip differently between runs. The plugin normalizes each entry's

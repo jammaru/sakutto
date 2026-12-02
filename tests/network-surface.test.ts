@@ -56,6 +56,7 @@ function withoutComments(code: string): string {
  */
 const files = [
   ...sources('src', /\.(?:ts|svelte)$/u),
+  ...sources('packages', /\.ts$/u),
   ...sources('public', /\.(?:js|ts)$/u).filter((file) => !file.path.startsWith('public/vendor/')),
 ].map((file) => ({ ...file, code: withoutComments(file.code) }));
 
@@ -171,10 +172,10 @@ describe('network surface', () => {
     );
 
     expect(reaching.map((file) => file.path).sort()).toEqual([
+      'packages/core/src/engine/local-server/client.ts',
       'src/background/pdf-detect.ts',
       'src/background/pdf-store.ts',
       'src/captions/timedtext.ts',
-      'src/engine/local-server/client.ts',
       'src/engine/model/download.ts',
       // Only to read the packaged export font, through `browser.runtime.getURL`.
       'src/entrypoints/reader/App.svelte',
