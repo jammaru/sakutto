@@ -25,6 +25,15 @@ createServer(async (request, response) => {
     reply(response, 404, { error: 'POST JSON to /translate' });
     return;
   }
+  if (request.headers.origin !== undefined) {
+    reply(response, 403, { error: 'Browser-origin requests are not accepted' });
+    return;
+  }
+  const mediaType = request.headers['content-type']?.split(';', 1)[0]?.trim().toLowerCase();
+  if (mediaType !== 'application/json') {
+    reply(response, 415, { error: 'Content-Type must be application/json' });
+    return;
+  }
   const controller = new AbortController();
   response.once('close', () => controller.abort());
   let body = '';

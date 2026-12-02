@@ -29,6 +29,7 @@ PFML3_URL=http://127.0.0.1:8080/v1 npm start
 curl --json '{"text":"猫が窓のそばで眠っています。"}' http://127.0.0.1:4174/translate
 ```
 
-The example only listens on loopback. Text is sent to the configured local inference process,
+The example listens on loopback, requires `Content-Type: application/json`, and rejects requests
+with a browser `Origin` header. Text is sent to the configured local inference process,
 not to a hosted translation API. For meaningful timing comparisons, measure cold initialization
 and warm inference separately, and record the model, backend, thread count and hardware.
