@@ -1,12 +1,21 @@
+import { TranslationCache } from './engine/cache/cache';
+import { CachingEngine } from './engine/cache/caching-engine';
+import type { TranslationCacheStore } from './engine/cache/store';
 import { EngineError } from './engine/errors';
+import { SakuttoTranslationEngine } from './engine/in-browser/engine';
+import type { LlamaRuntime } from './engine/in-browser/runtime';
 import type {
   Engine,
   Formality,
   GlossaryEntry,
   TranslateOptions,
   TranslateSegment,
-  TranslationChunk,
+  TranslationChunk as EngineChunk,
 } from './engine/types';
+
+export type TranslationChunk =
+  | Omit<Extract<EngineChunk, { textDelta: string }>, 'engine'>
+  | Omit<Extract<EngineChunk, { final: string }>, 'engine'>;
 
 /** User-facing translation options. Only `tgt` is required. */
 export interface SakuttoTranslateOptions {
@@ -38,12 +47,24 @@ function engineOptions(options: SakuttoTranslateOptions): TranslateOptions {
 }
 
 /** Stream chunks with Sakutto's defaults applied. */
-export function translateSegments(
+export async function* translateSegments(
   engine: Engine,
   segments: readonly TranslateSegment[],
   options: SakuttoTranslateOptions,
 ): AsyncIterable<TranslationChunk> {
-  return engine.translate(segments, engineOptions(options));
+  const resolved = engineOptions(options);
+  resolved.signal.throwIfAborted();
+  for await (const chunk of engine.translate(segments, resolved)) {
+    resolved.signal.throwIfAborted();
+    if ('engine' in chunk) {
+      const publicChunk = { ...chunk };
+      delete publicChunk.engine;
+      yield publicChunk;
+    } else {
+      yield chunk;
+    }
+  }
+  resolved.signal.throwIfAborted();
 }
 
 /**
@@ -95,32 +116,60 @@ export async function translateText(
   return result.get('text') ?? '';
 }
 
-export type SakuttoTranslatorCallOptions = Partial<SakuttoTranslateOptions>;
+type Defaults = Partial<SakuttoTranslateOptions>;
+type TargetDefault = Defaults & Pick<SakuttoTranslateOptions, 'tgt'>;
+type CallOptions<HasDefault extends boolean> = HasDefault extends true
+  ? [options?: Defaults]
+  : [options: SakuttoTranslateOptions];
 
-export interface SakuttoTranslator {
-  translateText(text: string, options?: SakuttoTranslatorCallOptions): Promise<string>;
-  translateSegments(
+export interface SakuttoTranslator<HasDefault extends boolean = false> {
+  translateText(text: string, ...options: CallOptions<HasDefault>): Promise<string>;
+  translate(
     segments: readonly TranslateSegment[],
-    options?: SakuttoTranslatorCallOptions,
+    ...options: CallOptions<HasDefault>
   ): AsyncIterable<TranslationChunk>;
   collectTranslation(
     segments: readonly TranslateSegment[],
-    options?: SakuttoTranslatorCallOptions,
+    ...options: CallOptions<HasDefault>
   ): Promise<Map<string, string>>;
 }
 
-/** Small stable facade for apps that do not need scheduler/engine internals. */
+type TranslatorInput =
+  | { engine: Engine }
+  | {
+      runtime: LlamaRuntime;
+      cache?: { store: TranslationCacheStore; modelId: string };
+    };
+
 export function createTranslator(
-  engine: Engine,
-  defaults: Partial<Omit<SakuttoTranslateOptions, 'tgt'>> & Pick<SakuttoTranslateOptions, 'tgt'>,
-): SakuttoTranslator {
-  const withDefaults = (options: SakuttoTranslatorCallOptions = {}): SakuttoTranslateOptions =>
-    ({ ...defaults, ...options }) as SakuttoTranslateOptions;
+  input: TranslatorInput & { defaults: TargetDefault },
+): SakuttoTranslator<true>;
+export function createTranslator(
+  input: TranslatorInput & { defaults?: Defaults },
+): SakuttoTranslator;
+export function createTranslator(
+  input: TranslatorInput & { defaults?: Defaults },
+): SakuttoTranslator<true> {
+  const engine = 'engine' in input ? input.engine : createRuntimeEngine(input.runtime, input.cache);
+  const withDefaults = (options?: Defaults): SakuttoTranslateOptions => {
+    const tgt = options?.tgt ?? input.defaults?.tgt;
+    if (!tgt) throw new TypeError('A target language (tgt) is required.');
+    return { ...input.defaults, ...options, tgt };
+  };
   return {
-    translateText: (text, options) => translateText(engine, text, withDefaults(options)),
-    translateSegments: (segments, options) =>
-      translateSegments(engine, segments, withDefaults(options)),
-    collectTranslation: (segments, options) =>
+    translateText: async (text, options) => translateText(engine, text, withDefaults(options)),
+    translate: (segments, options) => translateSegments(engine, segments, withDefaults(options)),
+    collectTranslation: async (segments, options) =>
       collectTranslation(engine, segments, withDefaults(options)),
   };
+}
+
+function createRuntimeEngine(
+  runtime: LlamaRuntime,
+  cache: { store: TranslationCacheStore; modelId: string } | undefined,
+): Engine {
+  const engine = new SakuttoTranslationEngine(runtime);
+  return cache
+    ? new CachingEngine(engine, new TranslationCache(cache.store), cache.modelId, runtime.backend)
+    : engine;
 }

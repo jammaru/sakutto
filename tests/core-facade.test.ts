@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import type { Engine, TranslationChunk } from '@sakutto/core';
-import { collectTranslation, createTranslator, translateText } from '@sakutto/core';
+import {
+  collectTranslation,
+  createTranslator,
+  MemoryTranslationCacheStore,
+  translateText,
+} from '@sakutto/core';
 
 function fakeEngine(chunks: TranslationChunk[]): Engine {
   return {
@@ -44,7 +49,53 @@ describe('public core facade', () => {
 
   it('creates a small reusable translator facade', async () => {
     const engine = fakeEngine([{ id: 'text', final: 'done' }]);
-    const translator = createTranslator(engine, { tgt: 'en' });
+    const translator = createTranslator({ engine, defaults: { tgt: 'en' } });
     await expect(translator.translateText('hello')).resolves.toBe('done');
+  });
+
+  it('does not expose extension routing in the public stream', async () => {
+    const engine: Engine = {
+      async *translate() {
+        yield { id: 'a', final: 'done', engine: 'chrome' };
+      },
+    };
+    const translator = createTranslator({ engine });
+    await expect(
+      Array.fromAsync(translator.translate([{ id: 'a', text: 'hello' }], { tgt: 'en' })),
+    ).resolves.toEqual([{ id: 'a', final: 'done' }]);
+  });
+
+  it('creates an engine from a runtime and caches results by model', async () => {
+    let completions = 0;
+    const translator = createTranslator({
+      runtime: {
+        backend: 'cpu-wasm',
+        threads: 1,
+        parallel: 1,
+        async complete({ onToken }) {
+          completions++;
+          onToken('こんにちは');
+        },
+        async dispose() {},
+      },
+      cache: { store: new MemoryTranslationCacheStore(), modelId: 'test-model' },
+    });
+    await expect(translator.translateText('Hello', { tgt: 'ja' })).resolves.toBe('こんにちは');
+    await expect(translator.translateText('Hello', { tgt: 'ja' })).resolves.toBe('こんにちは');
+    expect(completions).toBe(1);
+  });
+
+  it('rejects with the abort reason rather than an incomplete-translation error', async () => {
+    const controller = new AbortController();
+    const reason = new Error('cancelled by caller');
+    const engine: Engine = {
+      async *translate() {
+        yield { id: 'text', textDelta: 'partial' };
+        controller.abort(reason);
+      },
+    };
+    await expect(
+      translateText(engine, 'hello', { tgt: 'en', signal: controller.signal }),
+    ).rejects.toBe(reason);
   });
 });

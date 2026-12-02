@@ -42,7 +42,7 @@ import {
 import { CONTEXT_TOKENS, refillsFreeSlots } from './backend';
 import type { LlamaRuntime } from './runtime';
 
-export interface InBrowserEngineOptions {
+export interface SakuttoTranslationEngineOptions {
   config?: Partial<PlanConfig>;
   contextTokens?: number;
   scheduler?: JobScheduler;
@@ -135,18 +135,18 @@ class PieceAssembler {
   }
 }
 
-export class InBrowserEngine implements IdentifiedEngine {
+export class SakuttoTranslationEngine implements IdentifiedEngine {
   readonly kind = 'plamo' as const;
 
   private readonly runtime: LlamaRuntime;
   private readonly config: PlanConfig;
   private readonly contextTokens: number;
   private readonly scheduler: JobScheduler;
-  private readonly loadRetryRuntime: InBrowserEngineOptions['loadRetryRuntime'];
-  private readonly onDegenerateBlock: InBrowserEngineOptions['onDegenerateBlock'];
+  private readonly loadRetryRuntime: SakuttoTranslationEngineOptions['loadRetryRuntime'];
+  private readonly onDegenerateBlock: SakuttoTranslationEngineOptions['onDegenerateBlock'];
   private degenerateHits = 0;
 
-  constructor(runtime: LlamaRuntime, options: InBrowserEngineOptions = {}) {
+  constructor(runtime: LlamaRuntime, options: SakuttoTranslationEngineOptions = {}) {
     this.runtime = runtime;
     this.config = { ...DEFAULT_PLAN_CONFIG, ...options.config };
     this.contextTokens = options.contextTokens ?? CONTEXT_TOKENS;

@@ -225,7 +225,7 @@ import { createTranslator, MemoryTranslationCacheStore } from '@sakutto/core';
 
 const translator = createTranslator({
   runtime,
-  cache: new MemoryTranslationCacheStore(),
+  cache: { store: new MemoryTranslationCacheStore(), modelId },
 });
 
 for await (const chunk of translator.translate([{ id: 'intro', text: 'Hello, world.' }], {

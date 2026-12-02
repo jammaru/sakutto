@@ -1,4 +1,4 @@
-import { InBrowserEngine } from './engine/in-browser/engine';
+import { SakuttoTranslationEngine } from './engine/in-browser/engine';
 import type { LocalServerConfig, LocalServerFetch } from './engine/local-server/client';
 import { LocalServerRuntime } from './engine/local-server/runtime';
 import { createTranslator, type SakuttoTranslateOptions, type SakuttoTranslator } from './facade';
@@ -13,9 +13,9 @@ export type LocalServerConfigSource = LocalServerConfig | (() => LocalServerConf
 export function createLocalServerEngine(
   config: LocalServerConfigSource,
   fetchImpl?: LocalServerFetch,
-): InBrowserEngine {
+): SakuttoTranslationEngine {
   const readConfig = typeof config === 'function' ? config : () => config;
-  return new InBrowserEngine(new LocalServerRuntime(readConfig, fetchImpl));
+  return new SakuttoTranslationEngine(new LocalServerRuntime(readConfig, fetchImpl));
 }
 
 /** One-call convenience facade for backend/server-side translation use. */
@@ -23,6 +23,9 @@ export function createLocalServerTranslator(
   config: LocalServerConfigSource,
   defaults: Partial<Omit<SakuttoTranslateOptions, 'tgt'>> & Pick<SakuttoTranslateOptions, 'tgt'>,
   fetchImpl?: LocalServerFetch,
-): SakuttoTranslator {
-  return createTranslator(createLocalServerEngine(config, fetchImpl), defaults);
+): SakuttoTranslator<true> {
+  return createTranslator({ engine: createLocalServerEngine(config, fetchImpl), defaults });
 }
+
+export type { LocalServerConfig, LocalServerFetch } from './engine/local-server/client';
+export { LOCAL_SERVER_PRESETS } from './engine/local-server/url';

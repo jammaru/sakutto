@@ -10,7 +10,7 @@ extraction phases so this package stays small and environment-independent.
 ## Local server example
 
 ```ts
-import { createLocalServerTranslator } from '@sakutto/core';
+import { createLocalServerTranslator } from '@sakutto/core/server';
 
 const translator = createLocalServerTranslator(
   {
@@ -28,7 +28,7 @@ const text = await translator.translateText('こんにちは');
 ```
 
 `tgt` is the only required translation option. The defaults are `form: 'polite'`,
-`priority: 0`, and a non-aborting signal. Use `translateSegments` when streaming deltas;
+`priority: 0`, and a non-aborting signal. Use `translator.translate` when streaming deltas;
 use `collectTranslation`/`translateText` when final text is enough. Error chunks reject
 rather than returning source text as if it were a translation.
 

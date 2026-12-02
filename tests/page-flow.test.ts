@@ -7,7 +7,7 @@ import { benchBody, runFlow, stackLayout } from './support/page-flow';
 import { CPU_COSTS, GPU_COSTS, promptSource } from './support/sim-runtime';
 
 /**
- * The whole page path — scan, priority, packing, the real InBrowserEngine and its scheduler —
+ * The whole page path — scan, priority, packing, the real SakuttoTranslationEngine and its scheduler —
  * on a simulated llama.cpp with a virtual clock. The costs are shapes, not measurements: the
  * CPU pair follows the repo's own CPU bench, where a prompt token costs nearly as much as an
  * output token, and the GPU pair only says prefill is cheap. Nothing here is a claim about

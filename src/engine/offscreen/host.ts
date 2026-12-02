@@ -51,7 +51,7 @@ import {
   selectionForTier,
   type BackendSelection,
 } from '../in-browser/backend';
-import { InBrowserEngine } from '../in-browser/engine';
+import { SakuttoTranslationEngine } from '@sakutto/core/engine/in-browser/engine';
 import { LazyInBrowserEngine } from '../in-browser/lazy-engine';
 import {
   WEBGPU_LOAD_MAX_MS,
@@ -663,7 +663,9 @@ export class EngineHost {
     const lazy = new LazyInBrowserEngine({ loadRuntime: load, loadRetryRuntime, onGpuLost });
     const localRuntime = new LocalServerRuntime(() => this.localConfig);
     this.localScheduler = new JobScheduler(localRuntime.parallel, 'pool');
-    const localEngine = new InBrowserEngine(localRuntime, { scheduler: this.localScheduler });
+    const localEngine = new SakuttoTranslationEngine(localRuntime, {
+      scheduler: this.localScheduler,
+    });
     const plamo = new PlamoSourceEngine(lazy, localEngine, () => this.engineSource);
 
     // A translation that still reads as the source must not become the cached answer for
