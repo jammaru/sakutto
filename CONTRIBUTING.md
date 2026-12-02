@@ -75,36 +75,9 @@ Commit subjects in this repository are usually an imperative English sentence. A
 
 The pull request body follows [`.github/pull_request_template.md`](.github/pull_request_template.md). Japanese or English is fine. Point at the Issue with `Closes #123` or `Refs #123`. Delete sections that do not apply.
 
-## Review your own change first
+## Translating the interface
 
-Before opening a PR, read the final diff as if you were the maintainer. Remove unrelated formatting, generated files, dead code, and speculative refactors. Say plainly what was tested, and do not claim a check that did not run.
-
-Match the evidence to the change:
-
-| Change            | Evidence expected in the PR                                                                                         |
-| ----------------- | ------------------------------------------------------------------------------------------------------------------- |
-| Bug fix           | The reproduction, the root cause, a regression test when automatable, and the same case passing after the fix       |
-| UI or copy        | The rendered UI, normally before/after screenshots; use English and Japanese when locale-dependent behavior changes |
-| Performance       | A before/after measurement table with the command, input, machine or runtime path, and regressions stated honestly  |
-| PDF or OCR layout | The same input and page before/after, with the affected area visible; use public or committed fixtures only         |
-| Refactor          | Evidence that behavior did not change, such as tests, e2e fixtures, artifact comparison, or the same manual flow    |
-| Documentation     | Checked commands and paths, plus both sides of an existing English/Japanese document pair                           |
-
-Include the command or steps a reviewer can use to try it. If something remains untested, say so in the PR.
-
-## AI-assisted contributions
-
-AI assistance is welcome, but the person or agent opening the PR is responsible for the change and for the truth of its evidence. Coding agents working in this repository must follow [AGENTS.md](AGENTS.md) ([日本語](AGENTS.ja.md)). In particular, an agent must reproduce bugs before fixing them, verify the rendered result when the UI changes, keep multilingual files synchronized, and never paste private page content or secrets into the repository or PR.
-
-## Multilingual changes
-
-The UI strings live in `public/_locales/<lang>/messages.json`. New user-visible strings belong there rather than hard-coded in source. A user-visible string is not finished when English and Japanese are updated: add, change, or remove the key in every catalog in the same PR. The suite checks every catalog against English for missing keys, placeholder tokens, brand names, and the licence facts, so a partial catalog fails rather than shipping raw `__MSG_<key>__` to a reader.
-
-Machine translation can draft catalogs, but it is not final copy. Review the tone, terms, `$TOKEN$` placeholders, brand names, model facts, and licence facts before committing. See [docs/TRANSLATING.md](docs/TRANSLATING.md) for the exact rules and for adding a language.
-
-Several contributor-facing documents are English/Japanese pairs, including this file, `README.md` / `README.ja.md`, and `docs/TRANSLATING.md` / `docs/TRANSLATING.ja.md`. Update both sides of a pair in the same PR and keep commands, file names, numbers, constraints, and links aligned. If one language needs a fluent review, say that in the PR instead of leaving the pair silently stale.
-
-There is an issue form for interface translation work.
+The UI strings live in `public/_locales/<lang>/messages.json`. Adding a language is a copy-only change: see [docs/TRANSLATING.md](docs/TRANSLATING.md). The suite checks every catalog against English for missing keys, placeholder tokens, brand names, and the licence facts, so a partial catalog fails rather than shipping raw `__MSG_<key>__` to a reader. There is an issue form for this work.
 
 ## What not to commit
 

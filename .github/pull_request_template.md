@@ -29,7 +29,6 @@
 ## Checklist / チェック
 
 - [ ] `pnpm test` / `pnpm lint` / `pnpm typecheck` / `pnpm format:check` pass
-- [ ] I reviewed the final diff and the evidence matches the change type / 最終 diff を自分でレビューし、証拠が変更の種類に合っている
 - [ ] No personal data or private page content / 個人情報・非公開本文なし
 - [ ] Docs or i18n updated if needed / 必要なら docs・i18n を更新した
 
