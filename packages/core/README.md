@@ -31,6 +31,9 @@ const text = await translator.translateText('こんにちは');
 use `collectTranslation`/`translateText` when final text is enough. Error chunks reject
 rather than returning source text as if it were a translation.
 
+With `allowRemote: false`, use the server's final loopback URL: SDK completion requests reject
+redirects instead of forwarding the prompt or credentials.
+
 ## Compatibility
 
 Translation cache keys, IndexedDB names, and SHA-256 behavior are compatibility surfaces.

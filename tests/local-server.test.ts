@@ -1,5 +1,6 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createLocalServerTranslator } from '@sakutto/core/server';
 import { CachingEngine } from '@sakutto/core/engine/cache/caching-engine';
 import { TranslationCache } from '@sakutto/core/engine/cache/cache';
 import { buildTranslationCacheKey } from '@sakutto/core/engine/cache/key';
@@ -106,6 +107,28 @@ function options(overrides: Partial<TranslateOptions> = {}): TranslateOptions {
 function jsonStop(text: string): string {
   return JSON.stringify({ choices: [{ text, finish_reason: 'stop' }] });
 }
+
+it('rejects redirects from the loopback-only SDK transport before forwarding the prompt', async () => {
+  const fetchImpl = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+    if (init?.redirect === 'error') throw new TypeError('Redirect rejected by fetch');
+    return new Response(jsonStop('こんにちは'));
+  });
+  const configSource = config('http://127.0.0.1:8080/v1');
+  const translator = createLocalServerTranslator(configSource, { tgt: 'ja' }, fetchImpl);
+
+  await expect(translator.translateText('Hello')).rejects.toThrow('Translation failed');
+  expect(fetchImpl).toHaveBeenCalledWith(
+    'http://127.0.0.1:8080/v1/completions',
+    expect.objectContaining({ redirect: 'error' }),
+  );
+
+  const remoteAllowed = createLocalServerTranslator(
+    { ...configSource, allowRemote: true },
+    { tgt: 'ja' },
+    fetchImpl,
+  );
+  await expect(remoteAllowed.translateText('Hello')).resolves.toBe('こんにちは');
+});
 
 function writeModels(response: ServerResponse, ids: readonly string[]): void {
   response.writeHead(200, { 'Content-Type': 'application/json' });

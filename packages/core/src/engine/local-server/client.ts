@@ -355,6 +355,7 @@ export async function completeOnServer(
   config: LocalServerConfig,
   request: CompletionRequest,
   fetchImpl: LocalServerFetch = fetch,
+  rejectLoopbackRedirects = false,
 ): Promise<void> {
   const parsed = requireParsed(config);
   guardRemote(config, parsed.hostname);
@@ -367,6 +368,7 @@ export async function completeOnServer(
         method: 'POST',
         headers: { ...headers(config.apiKey), 'Content-Type': 'application/json' },
         body: JSON.stringify(completionBody(config, request)),
+        ...(rejectLoopbackRedirects && !config.allowRemote ? { redirect: 'error' } : {}),
       },
       deadline,
       fetchImpl,

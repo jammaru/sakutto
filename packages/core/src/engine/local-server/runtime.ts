@@ -8,6 +8,7 @@ export class LocalServerRuntime implements LlamaRuntime {
   constructor(
     private readonly config: () => LocalServerConfig,
     private readonly fetchImpl: LocalServerFetch = fetch,
+    private readonly rejectLoopbackRedirects = false,
   ) {}
 
   get parallel(): number {
@@ -15,7 +16,7 @@ export class LocalServerRuntime implements LlamaRuntime {
   }
 
   async complete(request: CompletionRequest): Promise<void> {
-    await completeOnServer(this.config(), request, this.fetchImpl);
+    await completeOnServer(this.config(), request, this.fetchImpl, this.rejectLoopbackRedirects);
   }
 
   async dispose(): Promise<void> {

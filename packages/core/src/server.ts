@@ -15,7 +15,7 @@ export function createLocalServerEngine(
   fetchImpl?: LocalServerFetch,
 ): SakuttoTranslationEngine {
   const readConfig = typeof config === 'function' ? config : () => config;
-  return new SakuttoTranslationEngine(new LocalServerRuntime(readConfig, fetchImpl));
+  return new SakuttoTranslationEngine(new LocalServerRuntime(readConfig, fetchImpl, true));
 }
 
 /** One-call convenience facade for backend/server-side translation use. */
