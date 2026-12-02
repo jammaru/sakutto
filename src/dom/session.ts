@@ -51,6 +51,7 @@ import {
   type PlainTextBreakMap,
 } from '@/shared/plain-text-line-breaks';
 import { canonicalPageLanguage, isAlreadyTargetLanguage, languageOf } from './detect';
+import { FrameWindowListener } from './frame-windows';
 import {
   collectDocuments,
   collectShadowRoots,
@@ -68,7 +69,12 @@ import {
 import type { OverlayLabels } from './overlay';
 import { PageOverlay, PAGE_STYLE_ELEMENT_ID } from './overlay';
 import { assessTranslation, stripPlaceholderTokens } from './placeholders';
-import { compactPlaceholders, type PlaceholderWire, type WirePiece } from './placeholder-wire';
+import {
+  compactPlaceholders,
+  restoreDroppedPieces,
+  type PlaceholderWire,
+  type WirePiece,
+} from './placeholder-wire';
 import {
   bandForRect,
   contentKind,
@@ -245,6 +251,16 @@ interface Live {
    * Indexed by piece, so a restart of one piece cannot erase sentences from another.
    */
   sentenceShownParts?: string[];
+  /**
+   * A retry dropped the high-water marks of sentences that are still on the page. They
+   * belong to the abandoned attempt, not to the one that is streaming now.
+   */
+  abandonedShown?: boolean;
+  /**
+   * Incremented when an attempt is abandoned or discarded, so a deferred write queued in
+   * `Revealer` by the old attempt cannot paint over the page or clear `abandonedShown`.
+   */
+  paintAttempt?: number;
   /**
    * Paint generation that wrote this block's first decoded chunk. A display switch
    * invalidates that generation, so a later queued paint cannot write another partial
@@ -423,7 +439,9 @@ export class PageSession {
   private readonly pageKey: ((event: KeyboardEvent) => boolean) | undefined;
   private readonly bilingualKey: ((event: KeyboardEvent) => boolean) | undefined;
   private readonly onPageCommand: ((command: PageCommandName) => void) | undefined;
-  private readonly keyWindows = new Set<Window>();
+  private readonly keyWindows = new FrameWindowListener('keydown', (event) => {
+    this.onKeyDown(event);
+  });
   private grantPending = false;
   private eagerOnce = true;
   private lastRateAt = 0;
@@ -770,9 +788,7 @@ export class PageSession {
       glossaryKey(next.glossary) !== glossaryKey(previous.glossary);
     if (languageChanged && this.active) {
       this.retranslate();
-      void this.requestScan().then(() => {
-        if (this.active) this.pump();
-      });
+      void this.scanThenPump();
     }
   }
 
@@ -889,8 +905,12 @@ export class PageSession {
     this.alignTargetLanguage();
     this.doc.documentElement.lang = this.prefs.targetLanguage;
     this.publishState();
-    await this.requestScan();
-    this.pump();
+    try {
+      await this.requestScan();
+    } finally {
+      // A scan that throws partway still queued the blocks it reached.
+      this.pump();
+    }
   }
 
   restore(): void {
@@ -1244,7 +1264,7 @@ export class PageSession {
     this.doc.removeEventListener('visibilitychange', this.onVisibility);
     this.doc.removeEventListener('scroll', this.onScroll, { capture: true });
     this.doc.defaultView?.removeEventListener('scroll', this.onScroll);
-    this.unbindKeys();
+    this.keyWindows.clear();
     this.doc.defaultView?.removeEventListener('pagehide', this.onPageHide);
     this.doc.defaultView?.removeEventListener('pageshow', this.onPageShow);
     this.doc.defaultView?.removeEventListener('popstate', this.onPopState);
@@ -1262,6 +1282,17 @@ export class PageSession {
     return run.finally(() => {
       this.pendingScans -= 1;
       this.resolveIdle();
+    });
+  }
+
+  /**
+   * A scan that throws partway has still queued the blocks it reached. Waiting for it to
+   * succeed before sending them left a page at "translating 66 / 144" for good. The error
+   * still reaches the console through the returned promise.
+   */
+  private scanThenPump(): Promise<void> {
+    return this.requestScan().finally(() => {
+      if (this.active) this.pump();
     });
   }
 
@@ -1899,9 +1930,11 @@ export class PageSession {
    */
   private keepFinalShownParts(item: Live): void {
     this.cancelFastFlush(item);
+    item.paintAttempt = (item.paintAttempt ?? 0) + 1;
     const shown = item.sentenceShownParts;
     if (!shown) return;
     const kept = shown.map((text, index) => (item.partFinal[index] === true ? text : ''));
+    if (kept.some((text, index) => text !== shown[index])) item.abandonedShown = true;
     if (kept.some((text) => text.length > 0)) item.sentenceShownParts = kept;
     else delete item.sentenceShownParts;
   }
@@ -1922,6 +1955,7 @@ export class PageSession {
     // mark would make the repaint re-write it and reject every retry partial whose text
     // does not extend that fragment, freezing the block until the final settle.
     delete item.sentenceShownParts;
+    item.paintAttempt = (item.paintAttempt ?? 0) + 1;
     this.cancelFastFlush(item);
     this.dirty.delete(item);
     if (item.partFinal.some(Boolean) && item.partText.some((part) => part.trim().length > 0)) {
@@ -2022,17 +2056,18 @@ export class PageSession {
 
   private complete(item: Live): void {
     if (item.role === 'page' && !this.active) return;
+    const parts = partsWithSourceForEmpty(item);
     let translated: string;
-    if (item.linePieces && item.partText.length > 0) {
+    if (item.linePieces && parts.length > 0) {
       // One request per source line: put the original breaks back rather than gluing
       // the answers into one paragraph. Blank lines live in `lineBreak`, not in a part.
-      translated = joinLinePieces(item, item.partText);
+      translated = joinLinePieces(item, parts);
     } else {
       const joined = joinTranslatedSentences(
-        item.partText.map((part) => part.trim()).filter((part) => part.length > 0),
+        parts.map((part) => part.trim()).filter((part) => part.length > 0),
         this.prefs.targetLanguage,
       );
-      translated = joined.length > 0 ? joined : item.partText.join('');
+      translated = joined.length > 0 ? joined : parts.join('');
     }
     if (item.role === 'selection' && item.plainBreakMap) {
       translated = applyPlainTextLineBreaks(
@@ -2062,7 +2097,10 @@ export class PageSession {
     if (item.role === 'selection' || !item.model?.placeholder || item.flatten) {
       return stripPlaceholderTokens(output);
     }
-    const verdict = assessTranslation(output, placeholderIds(item.model));
+    const verdict = assessTranslation(
+      restoreDroppedPieces(output, item.model),
+      placeholderIds(item.model),
+    );
     if (verdict.ok) return verdict.text;
     if (item.attempts < 1) {
       item.attempts += 1;
@@ -2436,7 +2474,10 @@ export class PageSession {
     // Neither may a restart's shorter prefix replace sentences already shown: each
     // piece keeps the longest prefix the reader has seen until the final settle.
     const advanced = extendShownParts(parts, item.sentenceShownParts);
-    if (advanced === null) return true;
+    if (advanced === null) {
+      this.dropAbandonedSentences(item, model, bilingual);
+      return true;
+    }
     const ready = joinSentenceParts(item, advanced.parts, this.prefs.targetLanguage);
     if (ready.length === 0) return true;
     if (item.sentenceShownParts === undefined) {
@@ -2445,8 +2486,10 @@ export class PageSession {
     }
     item.sentenceShownParts = advanced.shown;
     const generation = this.paintGeneration;
+    const attempt = item.paintAttempt ?? 0;
     const write = (): void => {
       if (generation !== this.paintGeneration || !this.active) return;
+      if ((item.paintAttempt ?? 0) !== attempt) return;
       if (item.model !== model || !model.block.isConnected) return;
       if (item.state !== 'running' && item.state !== 'queued') return;
       if (ready.trim().length === 0) return;
@@ -2465,6 +2508,20 @@ export class PageSession {
       });
     }
     return true;
+  }
+
+  /**
+   * Takes the sentences of an abandoned attempt off a block whose retry is streaming but has
+   * no finished sentence to write over them yet. Sentence mode writes only whole sentences,
+   * so they stayed up as if the retry had written them until its first sentence ended.
+   * Finished pieces keep their text; with none, the block shows its source again.
+   */
+  private dropAbandonedSentences(item: Live, model: SegmentModel, bilingual: boolean): void {
+    if (item.abandonedShown !== true) return;
+    const kept = item.sentenceShownParts ?? [];
+    const text = joinSentenceParts(item, kept, this.prefs.targetLanguage);
+    if (text.trim().length > 0) this.write(item, model, text, true, bilingual);
+    else this.resetLive(item);
   }
 
   /**
@@ -2647,6 +2704,7 @@ export class PageSession {
    */
   private offerStream(item: Live, model: SegmentModel): void {
     const generation = this.paintGeneration;
+    const attempt = item.paintAttempt ?? 0;
     this.claim(item, model);
     this.revealer.offer({
       block: model.block,
@@ -2654,6 +2712,7 @@ export class PageSession {
       keepHeight: true,
       apply: () => {
         if (generation !== this.paintGeneration || !this.active) return;
+        if ((item.paintAttempt ?? 0) !== attempt) return;
         if (item.model !== model || !model.block.isConnected) return;
         // Finished or given up meanwhile: what is on the page now is newer than these pieces.
         if (item.state !== 'running' && item.state !== 'queued') return;
@@ -2687,6 +2746,8 @@ export class PageSession {
       this.writePerf();
     }
     item.traceWriteAt ??= performance.now();
+    // Every write replaces the whole text of the block, sentences of an abandoned attempt too.
+    delete item.abandonedShown;
     this.editDom(() => {
       model.block.setAttribute('data-sakutto-id', item.id);
       if (item.engine) model.block.setAttribute('data-sakutto-engine', item.engine);
@@ -2785,6 +2846,7 @@ export class PageSession {
       this.shown.delete(block);
       item.streamed = false;
       delete item.sentenceShownParts;
+      delete item.abandonedShown;
       delete item.fastFlushAt;
       delete item.fastFlushLength;
       this.cancelFastFlush(item);
@@ -2851,7 +2913,7 @@ export class PageSession {
   private abortBatches(
     match: (batch: InflightBatch) => boolean,
     requeue: boolean,
-    except?: Live,
+    except: ReadonlySet<Live> = new Set(),
   ): void {
     let released = false;
     for (const batch of [...this.inflightBatches]) {
@@ -2860,11 +2922,12 @@ export class PageSession {
       this.releaseBatch(batch);
       released = true;
       for (const item of batch.items) {
-        if (item === except) {
-          // Its owner drops this item because its source changed mid-flight. Clearing it
-          // here stops `pump()` from starting a second request for the old source before
-          // the caller can forget it. Invalidating the token makes every chunk the still-open
-          // request sends a no-op, so a stale final cannot repaint the newer page text.
+        if (except.has(item)) {
+          // Its owner drops this item because its source changed mid-flight or its document
+          // left the page. Clearing it here stops `pump()` from starting a second request
+          // for the old source before the caller can forget it. Invalidating the token makes
+          // every chunk the still-open request sends a no-op, so a stale final cannot repaint
+          // the newer page text.
           item.state = 'idle';
           item.batchToken = -1;
           item.partText = [];
@@ -3359,7 +3422,7 @@ export class PageSession {
       // it or the virtual list recycled the cell. The in-flight output belongs to the old
       // source. Abort only that batch, requeue its other items, restore whatever a partial
       // replace paint overwrote, then enqueue the changed source from a clean segment.
-      this.abortBatches((batch) => batch.items.includes(existing), true, existing);
+      this.abortBatches((batch) => batch.items.includes(existing), true, new Set([existing]));
       this.restorePaintedSource(existing);
       this.forgetLive(existing, false);
       this.addBlock(block, existing.index);
@@ -3390,9 +3453,29 @@ export class PageSession {
         // or its final would overwrite the newer text (or be written into a detached node
         // and leave untranslated prose behind). The replacement is queued above; the
         // excepted item stays out of it while the request's other blocks are retried.
-        this.abortBatches((batch) => batch.items.includes(existing), true, existing);
+        this.abortBatches((batch) => batch.items.includes(existing), true, new Set([existing]));
       }
     });
+  }
+
+  /**
+   * A frame that navigates takes its document out of the page, yet every element in it stays
+   * `isConnected`. Its blocks would keep their place in the progress and be translated for
+   * nobody, and in Firefox the old document's `defaultView` is the frame's next window, which
+   * throws SecurityError on every style read once it shows another origin.
+   */
+  private forgetLeftDocuments(shown: ReadonlySet<Document>): void {
+    for (const block of [...this.skippedBlocks.keys()]) {
+      if (!shown.has(block.ownerDocument)) this.skippedBlocks.delete(block);
+    }
+    const left = new Set<Live>();
+    for (const [block, item] of this.liveByBlock) {
+      if (!shown.has(block.ownerDocument)) left.add(item);
+    }
+    if (left.size === 0) return;
+    this.queue.remove((item) => left.has(item));
+    this.abortBatches((batch) => batch.items.some((item) => left.has(item)), true, left);
+    for (const item of left) this.forgetLive(item, false);
   }
 
   private forgetDisconnected(): void {
@@ -3412,9 +3495,7 @@ export class PageSession {
     if (this.scanTimer !== null) return;
     this.scanTimer = setTimeout(() => {
       this.scanTimer = null;
-      void this.requestScan().then(() => {
-        if (this.active) this.pump();
-      });
+      void this.scanThenPump();
     }, this.debounceMs);
   }
 
@@ -3426,6 +3507,7 @@ export class PageSession {
    */
   private bindObservers(): void {
     const documents = collectDocuments(this.doc);
+    this.forgetLeftDocuments(new Set(documents));
     const roots = new Set<Node>();
     for (const document of documents) {
       roots.add(document.body ?? document.documentElement);
@@ -3450,34 +3532,12 @@ export class PageSession {
       }
     }
 
-    this.bindKeys();
+    this.keyWindows.sync(documents);
     for (const document of documents) this.bindPointerRoot(document);
     for (const document of documents) {
       for (const shadow of collectShadowRoots(document)) this.bindPointerRoot(shadow);
     }
     this.watchFrames();
-  }
-
-  private bindKeys(): void {
-    const live = new Set<Window>();
-    for (const document of collectDocuments(this.doc)) {
-      const view = document.defaultView;
-      if (!view) continue;
-      live.add(view);
-      if (this.keyWindows.has(view)) continue;
-      view.addEventListener('keydown', this.onKeyDown, true);
-      this.keyWindows.add(view);
-    }
-    for (const view of this.keyWindows) {
-      if (live.has(view)) continue;
-      view.removeEventListener('keydown', this.onKeyDown, true);
-      this.keyWindows.delete(view);
-    }
-  }
-
-  private unbindKeys(): void {
-    for (const view of this.keyWindows) view.removeEventListener('keydown', this.onKeyDown, true);
-    this.keyWindows.clear();
   }
 
   private invalidatePaints(): void {
@@ -3815,6 +3875,31 @@ function expandSource(item: Live): { id: string; text: string }[] {
   }
   if (pieces.length <= 1) return [{ id: item.id, text: source }];
   return pieces.map((text, index) => ({ id: `${item.id}#${String(index)}`, text }));
+}
+
+/**
+ * The answers of a finished page block, with its source in place of a piece that came back
+ * empty. An empty answer is not a translation: a block whose whole answer is empty is not
+ * painted and keeps its source, and a piece of a longer block keeps its own source the same
+ * way, as `settleFailed` does for a piece that never finished. Joined without it, the piece
+ * vanished under the translation painted over the whole block: a line of a line-by-line body
+ * went blank, and the sentences of one piece of a long paragraph went missing. When every
+ * piece is empty the parts are left as they are, so the block keeps its source unpainted.
+ */
+function partsWithSourceForEmpty(item: Live): readonly string[] {
+  const parts = item.partText;
+  if (item.role !== 'page' || parts.length < 2) return parts;
+  const empty = parts.map((part) => part.trim().length === 0);
+  if (!empty.includes(true) || empty.every(Boolean)) return parts;
+  const pieces = expandSource(item);
+  if (pieces.length !== parts.length) return parts;
+  const wire = wireOf(item);
+  return parts.map((part, index) => {
+    if (empty[index] !== true) return part;
+    // The source of the piece, with the tags its request left out.
+    const piece = pieces[index]?.text ?? '';
+    return wire?.expand(piece, wirePiece(item, index, true)) ?? piece;
+  });
 }
 
 /** Rebuilds one translated line per request, with the source's own break bytes. */

@@ -306,6 +306,7 @@ const CMEX_FALLBACK = new Map([
   ['\0', { text: '(', baselineOffset: 0.8 }],
   ['\x01', { text: ')', baselineOffset: 0.8 }],
   ['L', { text: '⨁', baselineOffset: 0.75 }],
+  // The raw summation already groups with its surrounding line at the original baseline.
   ['P', { text: '∑', baselineOffset: 0 }],
 ]);
 
