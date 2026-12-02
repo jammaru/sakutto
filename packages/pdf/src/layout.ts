@@ -17,6 +17,7 @@ import { CJK_MAJORITY, cjkRatio } from './fonts';
 // label ("図1", "温度計"), and promoting it to prose would translate the figure. The CJK sentence
 // test lives in `hasTranslatableProse`, which the echo guards in language.ts and session.ts use.
 import { hasSourceProse, hasTranslatableProse } from './prose-detect';
+import { hasReferenceAuthors } from './reference-authors';
 import { SEGMENT_GAP, isRotated, lineFrom, type TextLine, type TextPiece } from './lines';
 
 /** What kind of thing a block is, which decides its priority and how tightly it is fitted. */
@@ -56,6 +57,8 @@ export interface FloatInset {
 
 export interface LayoutBlock {
   box: Box;
+  /** First-page prose can sit below author information centred within asymmetric margins. */
+  onFirstPage?: true;
   /**
    * The extent the block may grow into: its column, or the white space beside its table cell.
    * A short last line makes `box` narrower than the paragraph really was, and a translation
@@ -85,6 +88,8 @@ export interface LayoutBlock {
    * never a wrapped paragraph painted over the artwork around it.
    */
   singleLine?: boolean | undefined;
+  /** Right edge of the space confirmed by an aligned table row, in page points. */
+  tableCellRight?: number | undefined;
   /**
    * Length of the source along its writing direction, in points.
    *
@@ -386,7 +391,7 @@ export function layoutPage(
   if (blocks.length === 0) {
     return empty();
   }
-  absorbDisplayEquationFragments(blocks);
+  absorbDisplayEquationFragments(blocks, clean);
 
   // A figure's labels — axis ticks, a legend, the words inside a diagram — are set much smaller
   // than the body. They are not prose and they must not be replaced: a translated label sits on
@@ -476,10 +481,16 @@ export function layoutPage(
     pageHeight,
     pageIndex,
   );
+  const translated = dropShadowProseBlocks(
+    mergeLabelFragments(kept, bodySize, figures, pageHeight, pageIndex, pageGutter),
+  );
+  if (pageIndex === 0) {
+    for (const block of translated) {
+      if (block.role === 'prose') block.onFirstPage = true;
+    }
+  }
   return {
-    blocks: dropShadowProseBlocks(
-      mergeLabelFragments(kept, bodySize, figures, pageHeight, pageIndex, pageGutter),
-    ),
+    blocks: translated,
     bodySize,
     lineHeight: unit,
     skipped: blocks.filter((block) => !translatable(block)),
@@ -789,7 +800,10 @@ function chooseStaggeredGutter(lines: readonly TextLine[], unit: number): { at: 
 }
 
 // A bibliography may wrap immediately after a short author name, e.g. "[27] G. Traving,".
-const REFERENCE_AUTHOR_LINE = /^\s*\[\d+\]\s+(?:\p{L}\.\s*)+\p{L}[\p{L}\p{M}'’–-]+[,、]\s*$/u;
+function isReferenceAuthorLine(text: string): boolean {
+  const authors = /^\s*\[\d+\]\s+(.+)[,、]\s*$/u.exec(text)?.[1];
+  return authors !== undefined && hasReferenceAuthors(authors);
+}
 
 /** Repeated reference starts on both sides can mark a gutter despite staggered baselines. */
 function chooseReferenceGutter(lines: readonly TextLine[], unit: number): { at: number } | null {
@@ -799,7 +813,7 @@ function chooseReferenceGutter(lines: readonly TextLine[], unit: number): { at: 
     (line) =>
       isReferenceLine(line.text) &&
       line.mathRatio < EQUATION_LINE_SHARE &&
-      (hasTranslatableProse(line.text) || REFERENCE_AUTHOR_LINE.test(line.text)),
+      (hasTranslatableProse(line.text) || isReferenceAuthorLine(line.text)),
   );
   const minReferencesPerColumn = 2;
   if (references.length < minReferencesPerColumn * 2) return null;
@@ -1241,6 +1255,7 @@ function appendRegionBlocks(
   // blocks are full-width: report the spanning column, like OCR, so the bilingual pane reads
   // the columns around them in bands.
   const blockColumn = region.spanning === true ? -1 : region.column;
+  const tableCellRights = new Map<TextLine, number>();
 
   const emit = (
     lines: readonly TextLine[],
@@ -1261,6 +1276,16 @@ function appendRegionBlocks(
         pageIndex,
       );
       if (!block) continue;
+      const first = run[0];
+      const tableCellRight = first && run.length === 1 ? tableCellRights.get(first) : undefined;
+      if (
+        tableCellRight !== undefined &&
+        block.role === 'label' &&
+        block.align === 'left' &&
+        block.writing === 0
+      ) {
+        block.tableCellRight = tableCellRight;
+      }
       out.push(fragments && block.role === 'label' ? { ...block, role: 'prose' } : block);
     }
   };
@@ -1285,6 +1310,7 @@ function appendRegionBlocks(
         )?.at ?? pageGutter)
       : undefined);
   const cells: RegionCell[] = [];
+  const tableRows: TextLine[][][] = [];
   let reference: RegionCell | null = null;
   for (const [index, row] of rest.entries()) {
     // A bibliography's wrapped lines are one entry, not one row each. Join them before the
@@ -1297,6 +1323,7 @@ function appendRegionBlocks(
     }
     const splitCells = splitRowCells(row, isTable, false, regionGutter);
     const rowCells = mergeRowCells(row, splitCells, isTable, bodySize, regionGutter);
+    if (isTable) tableRows.push(rowCells);
     const fragments =
       !isTable && rowCells.length < splitCells.length && isBodyFontRow(row, bodySize);
     for (const cell of rowCells) {
@@ -1309,6 +1336,46 @@ function appendRegionBlocks(
       cells.push(entry);
       if (!isTable && cell[0] && isReferenceLine(cell[0].text)) reference = entry;
       else if (!isTable) reference = null;
+    }
+  }
+
+  for (const [index, row] of tableRows.entries()) {
+    const nearbyRows = tableRows.slice(Math.max(0, index - 2), index + 3);
+    for (const [cellIndex, cell] of row.entries()) {
+      const line = cell[0];
+      const next = row[cellIndex + 1]?.[0];
+      if (!line || cell.length !== 1 || !next) continue;
+      let right = next.box.x;
+      // A missing cell must not make this column claim the space of the next column over.
+      // Check nearby rows with the same left edge to confirm where the adjacent column starts.
+      let aligned = false;
+      for (const other of nearbyRows) {
+        if (other === row) continue;
+        const match = other.findIndex(
+          ([candidate]) => candidate && Math.abs(candidate.box.x - line.box.x) <= 1.5,
+        );
+        const neighbour = match >= 0 ? other[match + 1]?.[0] : undefined;
+        if (!neighbour) continue;
+        right = Math.min(right, neighbour.box.x);
+        aligned = true;
+      }
+      if (!aligned) continue;
+      if (region.gutter !== undefined && line.box.x < region.gutter) {
+        right = Math.min(right, region.gutter);
+      }
+      for (const rule of figures.verticalRules ?? []) {
+        if (
+          rule.x >= boxRight(line.box) - 0.5 &&
+          rule.x < right &&
+          rule.y < boxBottom(line.box) &&
+          boxBottom(rule) > line.box.y
+        ) {
+          right = rule.x;
+        }
+      }
+      if (right - GUTTER_CLEARANCE > boxRight(line.box)) {
+        tableCellRights.set(line, right - GUTTER_CLEARANCE);
+      }
     }
   }
 
@@ -3492,6 +3559,64 @@ const EQUATION_MAX_PROSE_CHARS = 16;
 const EQUATION_OPERATOR = /[=∈≈≤≥≠+−×÷⊙∑∏∫√±∞∂∇]/u;
 
 const EQUATION_CASE_WORD = /^(?:otherwise|if|for|when|where|else)\.?$/iu;
+const DISPLAY_LIMIT_OPERATORS = /^(?:[∑∏∫]\s*)+$/u;
+const DISPLAY_EQUATION_NUMBER = /^\((?:[a-z]\.)?\d+(?:\.\d+)*[a-z]?\)$/iu;
+const OPERAND_INDEX = /^[\p{L}\p{N},′'−+-]{1,4}$/u;
+
+/**
+ * A display operator can sit on its own raised baseline. PDF extraction then sees the
+ * indexed variables to its right as an independent line, even when the fonts carry no
+ * math metadata. Confirm the equation number on the variables' baseline before keeping
+ * that fragment in its original typesetting.
+ */
+function isNumberedDisplayOperand(
+  block: LayoutBlock,
+  operators: readonly TextLine[],
+  numbers: readonly TextLine[],
+): boolean {
+  if (block.writing !== 0 || operators.length === 0 || numbers.length === 0) return false;
+  return block.lines.some((line) => {
+    const em = line.height;
+    const isVariable = (piece: TextPiece) =>
+      (piece.math || piece.italic) &&
+      /^\p{L}$/u.test(piece.text.trim()) &&
+      Math.abs(piece.baseline - line.baseline) <= em * 0.1;
+    const isIndex = (piece: TextPiece) => {
+      const shift = Math.abs(piece.baseline - line.baseline);
+      return (
+        piece.size <= em * 0.85 &&
+        shift >= em * 0.12 &&
+        shift <= em * 0.65 &&
+        OPERAND_INDEX.test(piece.text.trim())
+      );
+    };
+    if (!line.pieces.some(isVariable) || !line.pieces.some(isIndex)) return false;
+    if (
+      !block.lines.every((part) =>
+        part.pieces.every((piece) => isVariable(piece) || isIndex(piece)),
+      )
+    )
+      return false;
+    return (
+      operators.some((operator) => {
+        const rise = line.baseline - operator.baseline;
+        const gap = line.box.x - boxRight(operator.box);
+        return (
+          operator.box.x < line.box.x &&
+          rise >= em * 0.4 &&
+          rise <= em * 1.2 &&
+          gap >= -em * 0.25 &&
+          gap <= em
+        );
+      }) &&
+      numbers.some(
+        (number) =>
+          number.box.x >= boxRight(line.box) + em * 2 &&
+          Math.abs(number.baseline - line.baseline) <= em * 0.15,
+      )
+    );
+  });
+}
 
 /**
  * Promotes tiny math fragments sitting beside a confirmed display equation to `equation`.
@@ -3501,15 +3626,24 @@ const EQUATION_CASE_WORD = /^(?:otherwise|if|for|when|where|else)\.?$/iu;
  * `EQUATION_LINE_SHARE`. Leaving them as `prose` paints translated text over the equation or
  * drops an overflow marker onto it.
  */
-function absorbDisplayEquationFragments(blocks: LayoutBlock[]): void {
+function absorbDisplayEquationFragments(blocks: LayoutBlock[], lines: readonly TextLine[]): void {
   const equations = blocks.filter((block) => block.role === 'equation');
-  if (equations.length === 0) return;
+  const operators = lines.filter((line) => DISPLAY_LIMIT_OPERATORS.test(line.text.trim()));
+  const numbers =
+    operators.length > 0
+      ? lines.filter((line) => DISPLAY_EQUATION_NUMBER.test(line.text.trim()))
+      : [];
+  if (equations.length === 0 && numbers.length === 0) return;
   for (const block of blocks) {
     if (block.role === 'equation' || SKIP_ROLES.has(block.role)) continue;
     const text = block.text.trim();
     if (text.length === 0 || text.length > 16) continue;
     const words = text.match(/\p{L}{3,}/gu) ?? [];
     if (words.length >= 2) continue;
+    if (isNumberedDisplayOperand(block, operators, numbers)) {
+      block.role = 'equation';
+      continue;
+    }
     const hasMath = block.lines.some((line) => line.mathRatio > 0);
     const hasOp = EQUATION_OPERATOR.test(text);
     const isCaseWord = EQUATION_CASE_WORD.test(text);

@@ -14,17 +14,13 @@ import { canonicalLanguage, isTargetLanguage } from '@/shared/languages';
 import type { Formality } from '@/shared/settings';
 import { pageRates, type ThroughputSample } from '@/dom/throughput';
 import { translationConcurrencyFor } from '@/dom/priority';
-import { fitText, type FitResult } from './fit';
+import type { FitResult } from './fit';
 import { verticalWriting, type AnyBlockRole, type LayoutBlock, type PageLayout } from './layout';
 import {
-  columnRefitEligible,
   drawnBox,
   exceedsPage,
-  fitBox,
-  inlineProseFragment,
+  fitTranslation,
   lineOverflows,
-  paintLineLimit,
-  pageGrowBudget,
   resolveOverlaps,
   wrapWidth,
 } from './place';
@@ -37,7 +33,8 @@ import {
   translationRepeatsSource,
   unwrapReferenceTitle,
 } from './language';
-import { protectInlineMath, restoreInlineMath, shouldSkipInlineMath } from './protect';
+import { protectInlineMath, restoreInlineMathWithScripts, shouldSkipInlineMath } from './protect';
+import { inlineScriptAtoms, RTL_SCRIPT_TARGETS, type InlineScriptRange } from './inline-script';
 import { isNoiseBlockText } from './prose-detect';
 
 /** What the reader shows about how fast the document is being translated. */
@@ -51,6 +48,7 @@ export interface BlockState {
   block: LayoutBlock;
   state: 'idle' | 'queued' | 'running' | 'done' | 'failed';
   translation: string;
+  scripts?: InlineScriptRange[];
   engine: EngineKind | null;
   /** The layout the renderer draws, once a translation exists. */
   fit: FitResult | null;
@@ -676,6 +674,7 @@ export class PdfSession {
 
   private failBlock(state: BlockState): void {
     state.translation = '';
+    delete state.scripts;
     state.fit = null;
     state.paint = false;
     state.overflow = false;
@@ -686,6 +685,7 @@ export class PdfSession {
   /** Leave the source typesetting: same-language text, or a sentence that is mostly formula. */
   private keepOriginal(state: BlockState): void {
     state.translation = '';
+    delete state.scripts;
     state.fit = null;
     state.paint = false;
     state.overflow = false;
@@ -779,12 +779,13 @@ export class PdfSession {
           reference && translatedText.length > 0
             ? reference.before + translatedText + reference.after
             : translatedText;
-        const restored = restoreInlineMath(withMetadata, protectedText.slots);
+        const restored = restoreInlineMathWithScripts(withMetadata, protectedText.slots);
         if (restored === null) {
           // A partial delta may simply be missing the tag that arrives in a later chunk. Never
           // paint a translation with a hole in it, but only a failed final is a real failure.
           if (isFinal) restoreFailed = true;
           state.translation = '';
+          delete state.scripts;
           state.fit = null;
           state.paint = false;
           state.overflow = false;
@@ -793,7 +794,16 @@ export class PdfSession {
         // The model kept every placeholder in the finished text: any earlier partial miss
         // was a streaming artefact, not a reason to retranslate this block.
         if (isFinal) restoreFailed = false;
-        state.translation = restored;
+        state.translation = restored.text;
+        if (
+          restored.scripts.length &&
+          !verticalWriting(state.block) &&
+          !RTL_SCRIPT_TARGETS.has(this.target)
+        ) {
+          state.scripts = restored.scripts;
+        } else {
+          delete state.scripts;
+        }
         this.layout(state, job.page);
         this.noteOutput(chunk.final ?? chunk.textDelta ?? '', 1);
         this.scheduleNotify();
@@ -865,71 +875,29 @@ export class PdfSession {
     const obstacles = this.neighbourBoxes(state, page);
     const pageWidth = this.pageWidths.get(page) ?? 0;
     const measureAt = (text: string, size: number) => this.measure(text, size, traitsOf(block));
-    const fitAt = (wrap: number): FitResult =>
-      fitText(
-        {
-          box: fitBox(block, wrap),
-          growBudget:
-            verticalWriting(block) || block.role === 'label' ? 0 : this.growBudget(state, page),
-          fontSize: block.fontSize,
-          lineHeight: block.lineHeight,
-          width: wrap,
-          measure: measureAt,
-          role: block.role,
-          singleLine: block.singleLine,
-          ...(block.floatInset ? { floatInset: block.floatInset } : {}),
-        },
-        state.translation,
-        targetScript(this.target),
-      );
-    let width = wrapWidth(block, obstacles, pageWidth);
-    let fit = fitAt(width);
-    // A wrap wider than the painted cover's column wall cannot be drawn honestly. Refit to
-    // the wall first; only a text that still cannot fit there becomes an overflow marker.
-    const drawnX = inlineProseFragment(block) ? block.box.x : Math.min(block.box.x, block.room.x);
-    const limit = columnRefitEligible(block, pageWidth)
-      ? paintLineLimit(block, width, drawnX, pageWidth)
-      : width;
-    if (limit + 1 < width && lineOverflows(fit, limit, (text) => measureAt(text, fit.fontSize))) {
-      width = Math.max(1, limit);
-      fit = fitAt(width);
+    const pageHeight = this.pageHeights.get(page) ?? 0;
+    const atoms = state.scripts ? inlineScriptAtoms(state.translation, state.scripts) : null;
+    let fit = fitTranslation(
+      block,
+      atoms?.text ?? state.translation,
+      targetScript(this.target),
+      atoms ? (text, size) => measureAt(atoms.expand(text), size) : measureAt,
+      obstacles,
+      pageWidth,
+      pageHeight,
+    );
+    if (atoms) {
+      const lines = fit.lines.map(atoms.expand);
+      fit = fit.fits
+        ? { ...fit, lines }
+        : { ...fit, lines, visibleLines: fit.visibleLines.map(atoms.expand) };
     }
     state.fit = fit;
-    const pageHeight = this.pageHeights.get(page) ?? 0;
-    const tooWide = lineOverflows(state.fit, width, (text) =>
-      measureAt(text, state.fit?.fontSize ?? block.fontSize),
-    );
-    const drawn =
-      state.fit.fits === true && !tooWide
-        ? drawnBox(state.block, state.fit, width, pageWidth)
-        : null;
-    state.paint =
-      state.fit.fits && !tooWide && drawn !== null && !exceedsPage(drawn, pageWidth, pageHeight);
+    const tooWide = lineOverflows(fit, fit.width, (text) => measureAt(text, fit.fontSize));
+    const drawn = fit.fits && !tooWide ? drawnBox(block, fit, fit.width, pageWidth) : null;
+    state.paint = drawn !== null && !exceedsPage(drawn, pageWidth, pageHeight);
     state.overflow = !state.paint;
     this.overlapDirty.add(page);
-  }
-
-  /**
-   * Room below a block, in points.
-   *
-   * A paragraph may grow into the space between itself and the next block in its column and
-   * no further: the next block is either translated or about to be, and covering it would
-   * hide text the reader wants. `pageGrowBudget` walks the boxes to find that neighbour.
-   *
-   * Two things count as a neighbour, and both were missing before. A block the reader skipped
-   * — an equation, a figure's label — still occupies its place on the page: it is drawn by the
-   * page's own canvas, and a paragraph that grew over it would cover the formula this reader
-   * exists to preserve. And a block on another page is never a neighbour, however close its
-   * coordinates happen to be, because the two are drawn in different page elements.
-   *
-   * The floor of the page is the page's own height, not the highest other block. Using the
-   * smallest neighbouring bottom as a ceiling (the previous rule) forbade every paragraph
-   * from growing at all, because some heading above it always sat higher on the page.
-   */
-  private growBudget(state: BlockState, page: number): number {
-    const block = state.block;
-    const below = this.neighbourBoxes(state, page);
-    return pageGrowBudget(block, below, this.pageHeights.get(page) ?? 0);
   }
 
   private neighbourBoxes(

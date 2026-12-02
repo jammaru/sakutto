@@ -6,7 +6,7 @@ import type {
   TranslationChunk,
 } from '../types';
 import { TranslationCache } from './cache';
-import { buildTranslationCacheKey, type CacheKeyInput } from './key';
+import { buildTranslationCacheKey } from './key';
 
 /**
  * Decides whether a finished translation may be stored or served from the cache.
@@ -21,10 +21,6 @@ export class CachingEngine implements IdentifiedEngine {
     private readonly modelId: string | (() => string),
     private readonly backend: string | (() => string) = 'unspecified',
     private readonly accept?: CacheAccept,
-    private readonly cacheKey: (
-      input: CacheKeyInput,
-      options: TranslateOptions,
-    ) => string = buildTranslationCacheKey,
   ) {}
 
   get kind() {
@@ -46,18 +42,16 @@ export class CachingEngine implements IdentifiedEngine {
     for (const segment of segments) {
       if (options.signal.aborted) return;
 
-      const key = this.cacheKey(
-        {
-          model,
-          backend,
-          tgt: options.tgt,
-          form: options.form,
-          text: segment.text,
-          src: options.src,
-          glossary: options.glossary,
-        },
-        options,
-      );
+      const key = buildTranslationCacheKey({
+        model,
+        backend,
+        tgt: options.tgt,
+        form: options.form,
+        text: segment.text,
+        src: options.src,
+        glossary: options.glossary,
+        context: options.context,
+      });
       keys.set(segment.id, key);
       sources.set(segment.id, segment.text);
 
