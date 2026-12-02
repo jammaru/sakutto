@@ -164,6 +164,12 @@ describe('placePage', () => {
     ];
     const rightColumn = { x: 304, y: 357, width: 211, height: 59 };
     expect(wrapWidth(block, [...authors, rightColumn], 595)).toBe(box.width);
+    const shiftedAuthors = authors.map((author) => ({ ...author, x: author.x + 4 }));
+    const shiftedObstacles = [...shiftedAuthors, rightColumn];
+    expect(wrapWidth({ ...block, fontSize: 10, onFirstPage: true }, shiftedObstacles, 595)).toBe(
+      box.width,
+    );
+    expect(wrapWidth({ ...block, fontSize: 10 }, shiftedObstacles, 595)).toBeLessThan(box.width);
 
     const onRow = { x: 263, y: 387, width: 70, height: 9 };
     expect(wrapWidth(block, [...authors, rightColumn, onRow], 595)).toBe(205);

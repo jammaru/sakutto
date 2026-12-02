@@ -260,8 +260,9 @@ export function columnRefitEligible(
  */
 function gutterEdgeFor(
   side: 0 | 1,
-  block: Pick<LayoutBlock, 'box'> & {
+  block: Pick<LayoutBlock, 'box' | 'onFirstPage'> & {
     role?: AnyBlockRole | undefined;
+    fontSize?: number | undefined;
     lines?: LayoutBlock['lines'] | undefined;
   },
   obstacles: readonly Box[],
@@ -275,12 +276,17 @@ function gutterEdgeFor(
   const bottom = top + box.height;
   const sourceRight = boxRight(box);
   const multilineLabel = role === 'label' && (lines?.length ?? 0) > 1;
-  // Repeated source lines establish the paragraph's right edge.
+  // Repeated source lines establish the right edge. A single full line followed by a short
+  // last line is not enough evidence to override a nearby boundary.
   const establishedProseWidth =
     side === 0 &&
     role === 'prose' &&
     (lines?.filter((line) => boxRight(line.box) >= sourceRight - GUTTER_EDGE_TOLERANCE).length ??
       0) >= 2;
+  // Allow asymmetric margins on the title page. Later pages can have running headers.
+  const bylineCenterTolerance = block.onFirstPage
+    ? Math.max(GUTTER_EDGE_TOLERANCE, Math.min(6, (block.fontSize ?? 0) / 2))
+    : GUTTER_EDGE_TOLERANCE;
   const candidates: { edge: number; top: number; onRow: boolean; needsSupport: boolean }[] = [];
   for (const obstacle of obstacles) {
     if (obstacle === box || obstacle.width <= 0) continue;
@@ -297,7 +303,7 @@ function gutterEdgeFor(
       establishedProseWidth &&
       remoteIntrusion &&
       obstacleBottom <= top &&
-      Math.abs(obstacle.x + obstacle.width / 2 - midpoint) <= GUTTER_EDGE_TOLERANCE
+      Math.abs(obstacle.x + obstacle.width / 2 - midpoint) <= bylineCenterTolerance
     ) {
       continue;
     }
@@ -333,7 +339,7 @@ function gutterEdgeFor(
  * clipped under `overflow: hidden` instead of being shown to the reader.
  */
 function columnInteriorCap(
-  block: Pick<LayoutBlock, 'box' | 'room' | 'column' | 'writing'> & {
+  block: Pick<LayoutBlock, 'box' | 'room' | 'column' | 'writing' | 'onFirstPage'> & {
     role?: AnyBlockRole | undefined;
     fontSize?: number | undefined;
     lines?: LayoutBlock['lines'] | undefined;
@@ -371,7 +377,7 @@ function columnInteriorCap(
  * the side of a short last line — up to the next obstacle.
  */
 export function wrapWidth(
-  block: Pick<LayoutBlock, 'box' | 'room' | 'role' | 'advance' | 'writing'> & {
+  block: Pick<LayoutBlock, 'box' | 'room' | 'role' | 'advance' | 'writing' | 'onFirstPage'> & {
     singleLine?: boolean | undefined;
     lines?: LayoutBlock['lines'] | undefined;
     column?: number | undefined;
@@ -392,6 +398,7 @@ export function wrapWidth(
             role: block.role,
             fontSize: block.fontSize,
             lines: block.lines,
+            ...(block.onFirstPage ? { onFirstPage: true } : {}),
           },
           obstacles,
           pageWidth,
