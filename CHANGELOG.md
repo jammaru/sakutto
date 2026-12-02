@@ -2,6 +2,85 @@
 
 Release sections are added by `pnpm release`. Each section lists commit subjects since the previous `vX.Y.Z` tag.
 
+## [1.12.0] - 2026-12-01
+
+### Improvements
+
+- **Link-heavy pages translate faster.** Empty placeholder tags that carry no text are no longer sent to the model, so pages made mostly of links need fewer output tokens and finish sooner. (#204, thanks @sabopura)
+- **Fewer translations are cut off and regenerated.** The output budget now leaves room for placeholder tags and digits, so long lists of links and numbers fit in one pass. (#201, thanks @sabopura)
+- **Long pages no longer block the main thread while being scanned.** DOM scans skip work that does not apply, so long articles no longer produce main-thread tasks over 50 ms. (#202, thanks @sabopura)
+- **Less CPU work beside WebGPU.** Translation now uses one CPU thread alongside WebGPU, which cuts CPU time sharply for typical translations. (#205, thanks @sabopura)
+- **Faster model loading.** The PLaMo tokenizer tables are now built more efficiently, cutting total model load time from about 2.9 s to 2.0 s, and the tokenizer uses less memory. (#213, thanks @sabopura)
+- **The model is released after the configured idle time.** Moving between tabs no longer reloads the model and restarts the idle timer, so it unloads as configured after its last use. (#215, thanks @sabopura)
+
+### Bug Fixes
+
+- **PDF: figure labels keep their source width when translated.** (#196, thanks @kiyoka)
+- **PDF: reference columns stay separate and titles inside quotation marks are translated.** (#198, thanks @kiyoka)
+- **PDF: pseudocode in papers keeps its original typography.** (#199, thanks @kiyoka)
+- **PDF: boundary-condition translations no longer clip the start of a line.** (#200, thanks @kiyoka)
+
+### Thanks
+
+- @sabopura — faster link-heavy pages, output budget, DOM scans, CPU threads, tokenizer setup, and idle model release (#204, #201, #202, #205, #213, #215)
+- @kiyoka — PDF figure labels, reference columns, pseudocode, and boundary conditions (#196, #198, #199, #200)
+
+### 日本語
+
+- **リンクの多いページの翻訳が速くなりました。** 中身のないプレースホルダータグをモデルに送らなくなり、リンクが多いページでも出力するトークンが減って速く終わります。(#204、@sabopura さんの貢献)
+- **訳文が途中で切れて作り直されることが減りました。** 出力の予算にプレースホルダータグと数字の分を確保し、リンクや数字の多い長い文章も1回で収まります。(#201、@sabopura さんの貢献)
+- **長いページの走査でメインスレッドが止まらなくなりました。** DOM の走査で不要な処理を省き、長い記事でもメインスレッドのタスクが 50 ms を超えなくなりました。(#202、@sabopura さんの貢献)
+- **WebGPU と並べて使う CPU スレッドを1本にしました。** 一般的な翻訳で CPU 時間が大きく減ります。(#205、@sabopura さんの貢献)
+- **モデルの読み込みが速くなりました。** PLaMo のトークナイザー表の構築を効率化し、モデル読み込み全体の時間が約2.9秒から約2.0秒に短縮されました。トークナイザーのメモリ使用量も減ります。(#213、@sabopura さんの貢献)
+- **設定した待機時間が過ぎるとモデルを解放するようになりました。** タブを移動するたびにモデルを読み込み直して待機時間がリセットされることがなくなり、最後に使ってから設定どおりに解放されます。(#215、@sabopura さんの貢献)
+- **PDF: 図のラベルの訳文に原文の幅を確保するようにしました。** (#196、@kiyoka さんの貢献)
+- **PDF: 参考文献の段を分離し、引用符内のタイトルも翻訳するようにしました。** (#198、@kiyoka さんの貢献)
+- **PDF: 論文の擬似コードを原文の組版のまま表示するようにしました。** (#199、@kiyoka さんの貢献)
+- **PDF: 境界条件の訳文で行頭が欠けないようにしました。** (#200、@kiyoka さんの貢献)
+- 謝辞: このリリースに貢献してくださった @sabopura さん（#204、#201、#202、#205、#213、#215）、@kiyoka さん（#196、#198、#199、#200）、ありがとうございました。
+
+## [1.11.0] - 2026-11-29
+
+### Features
+
+- **Redesigned extension popup.** The popup is now a compact 340px single column built around one large main button that shows translation progress on the button itself. Keyboard shortcuts fold behind one row and expand on demand. The layout fits every supported language without scrolling, and starting translation no longer reverts on an accidental double-click. (#197, building on the layout work in #185; thanks @sabopura and @RateteDev)
+
+### Bug Fixes
+
+- **PDF: multi-digit chemical subscripts restored.** (#182, thanks @Seyamalam)
+- **PDF: keep the prose row when an orphan script line attaches downward.** (#175, thanks @Seyamalam)
+- **PDF: figure and table references are no longer misclassified as captions; overlong captions are split.** (#178, thanks @kiyoka)
+- **PDF: inline-math line splits, display-math fragment overwrites, and footnote joining fixed.** (#179, thanks @kiyoka)
+- **PDF: Easy Japanese pieces joined without a space.** (#108, thanks @KuljeetSinghXDA)
+- **Captions: no space beside CJK punctuation when joining cues.** (#104, thanks @KuljeetSinghXDA)
+- **PDF: short CJK paragraphs treated as prose without touching layout.** (#105, thanks @KuljeetSinghXDA)
+
+### Docs
+
+- Official site and contributor list updates only; no extension behavior change. (#173, #176, #177, #195)
+
+### Thanks
+
+- @sabopura — popup one-column redesign (#197)
+- @RateteDev — popup layout rework (#185)
+- @Seyamalam — PDF subscripts and orphan script line (#182, #175)
+- @kiyoka — PDF captions and math/footnotes (#178, #179)
+- @KuljeetSinghXDA — PDF Easy Japanese spacing and CJK caption/p paragraph fixes (#108, #104, #105)
+
+### 日本語
+
+- **拡張機能のポップアップを再設計しました。** ポップアップは幅340pxの1列にまとまり、大きなメインボタンに翻訳の進捗を表示します。キーボードショートカットは1行に折りたたんで、必要なときに展開できます。すべての対応言語でスクロールせずに収まり、誤ってダブルクリックしても翻訳が元に戻らなくなりました。(#197、#185 のレイアウト実装をもとにしています。@sabopura さんと @RateteDev さんの貢献)
+- **PDF: 複数桁の化学式の下付き文字を復元しました。** (#182、@Seyamalam さんの貢献)
+- **PDF: 下に続く孤立したスクリプト行がある場合でも本文の行を保持します。** (#175、@Seyamalam さんの貢献)
+- **PDF: 図や表への参照をキャプションと誤判定しないようにし、長すぎるキャプションを分割します。** (#178、@kiyoka さんの貢献)
+- **PDF: インライン数式の行分割、ディスプレイ数式の断片による上書き、脚注の結合を修正しました。** (#179、@kiyoka さんの貢献)
+- **PDF: やさしい日本語の断片をスペースなしでつなぎます。** (#108、@KuljeetSinghXDA さんの貢献)
+- **字幕: CJK の句読点の隣でつなぐときにスペースを入れません。** (#104、@KuljeetSinghXDA さんの貢献)
+- **PDF: 短い CJK の段落はレイアウトを変えずに本文として扱います。** (#105、@KuljeetSinghXDA さんの貢献)
+- 公式サイトとコントリビューター一覧の更新のみで、拡張機能の動作変更はありません。(#173、#176、#177、#195)
+
+- 謝辞: このリリースに貢献してくださった @sabopura さん（#197）、@RateteDev さん（#185）、@Seyamalam さん（#182、#175）、@kiyoka さん（#178、#179）、@KuljeetSinghXDA さん（#108、#104、#105）、ありがとうございました。
+
 ## [1.10.1] - 2026-11-26
 
 ### Bug Fixes

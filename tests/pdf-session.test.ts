@@ -91,6 +91,110 @@ function engineOf(
 }
 
 describe('PdfSession stream handling', () => {
+  it.each([
+    ['AIシステムの設計手法', 'AIシステムの設計手法'],
+    ['「AIシステムの設計手法」', 'AIシステムの設計手法'],
+    ['"AIシステムの設計手法"', 'AIシステムの設計手法'],
+    ['“AIシステムの設計手法”', 'AIシステムの設計手法'],
+    ['「「AI」システムの設計手法」', '「AI」システムの設計手法'],
+    ['「"AI"システムの設計手法」', '"AI"システムの設計手法'],
+    ['"人工知能"と"設計手法"', '"人工知能"と"設計手法"'],
+    ['AIシステムの設計手法,', 'AIシステムの設計手法'],
+    ['「AIシステムの設計手法」、', 'AIシステムの設計手法'],
+    ['AIシステムの設計手法。', 'AIシステムの設計手法'],
+  ])(
+    'reassembles a translated reference title without redundant enclosing quotes: %s',
+    async (modelOutput, expectedTitle) => {
+      const sourceTitle = 'Software engineering for AI systems';
+      const source = `[2] A. Example, B. Writer, C. Editor, and D. Researcher, "${sourceTitle}," Journal of Examples, 2026.`;
+      const requests: string[] = [];
+      const engine = engineOf(async function* (segments) {
+        for (const segment of segments) {
+          requests.push(segment.text);
+          yield { id: segment.id, final: modelOutput };
+        }
+      });
+      const session = sessionOf(engine);
+      session.addPage(0, layoutOf(source));
+      await waitFor(() => session.pageBlocks(0).some(isPdfBlockSettled));
+      expect(requests).toEqual([sourceTitle]);
+      expect(session.pageBlocks(0)[0]).toMatchObject({
+        state: 'done',
+        paint: true,
+        translation: source.replace(sourceTitle, expectedTitle),
+      });
+      expect(session.sweepIncompleteBlocks()).toBe(0);
+    },
+  );
+
+  it.each([
+    {
+      source:
+        '[37] As noted by Smith, "the results are consistent with prior work," and the effect persists.',
+      request:
+        '[37] As noted by Smith, "the results are consistent with prior work," and the effect persists.',
+      modelOutput: '[37] スミスの指摘どおり、結果は先行研究と整合し、効果は持続する。',
+      expected: '[37] スミスの指摘どおり、結果は先行研究と整合し、効果は持続する。',
+    },
+    {
+      source: '[2] A. Example, B. Writer, "The "hello world" problem," Journal of Examples, 2026.',
+      request: 'The "hello world" problem',
+      modelOutput: '「hello world」の問題',
+      expected: '[2] A. Example, B. Writer, "「hello world」の問題," Journal of Examples, 2026.',
+    },
+  ])(
+    'sends the complete translatable text in $source',
+    async ({ source, request, modelOutput, expected }) => {
+      const requests: string[] = [];
+      const session = sessionOf(
+        engineOf(async function* (segments) {
+          for (const segment of segments) {
+            requests.push(segment.text);
+            yield { id: segment.id, final: modelOutput };
+          }
+        }),
+      );
+      session.addPage(0, layoutOf(source));
+      await waitFor(() => session.pageBlocks(0).some(isPdfBlockSettled));
+      expect(requests).toEqual([request]);
+      expect(session.pageBlocks(0)[0]?.translation).toBe(expected);
+    },
+  );
+
+  it('restores title math scripts at their offsets in the full reference', async () => {
+    const lines = [
+      lineFrom([
+        piece('[2] A. Example, “A guide to Λ', 40, 100, 140),
+        piece('F', 180, 102, 4, { math: true, em: 7 }),
+        piece('(', 184, 100, 4),
+        piece('L', 188, 100, 6, { math: true }),
+        piece('),” Journal of Examples, 2026.', 194, 100, 140),
+      ]),
+    ];
+    const layout = layoutOf(lines[0]!.text);
+    layout.blocks[0]!.lines = lines;
+    const requests: string[] = [];
+    const session = sessionOf(
+      engineOf(async function* (segments) {
+        for (const segment of segments) {
+          requests.push(segment.text);
+          yield { id: segment.id, final: '「<i0> の手引き」' };
+        }
+      }),
+    );
+    session.addPage(0, layout);
+    await waitFor(() => session.pageBlocks(0).some(isPdfBlockSettled));
+
+    expect(requests).toEqual(['A guide to <i0>']);
+    const translation = '[2] A. Example, “ΛF(L) の手引き,” Journal of Examples, 2026.';
+    const scriptStart = translation.indexOf('ΛF') + 1;
+    expect(session.pageBlocks(0)[0]).toMatchObject({
+      state: 'done',
+      translation,
+      scripts: [{ start: scriptStart, end: scriptStart + 1, position: 'sub' }],
+    });
+  });
+
   it('treats an error chunk as a failed block, not as a translation', async () => {
     const engine = engineOf(async function* (segments) {
       const id = segments[0]?.id ?? 'b1';

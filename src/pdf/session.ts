@@ -27,8 +27,10 @@ import {
   hasTranslatableProse,
   isSameLanguage,
   pdfPageLanguage,
+  splitQuotedReferenceTitle,
   translationEchoesSource,
   translationRepeatsSource,
+  unwrapReferenceTitle,
 } from './language';
 import { protectInlineMath, restoreInlineMathWithScripts, shouldSkipInlineMath } from './protect';
 import { inlineScriptAtoms, RTL_SCRIPT_TARGETS, type InlineScriptRange } from './inline-script';
@@ -703,7 +705,8 @@ export class PdfSession {
       return;
     }
     const pageLanguage = this.pageLanguages.get(job.page) ?? null;
-    if (isSameLanguage(state.block.text, this.target, pageLanguage)) {
+    const sourceReference = splitQuotedReferenceTitle(state.block.text);
+    if (isSameLanguage(sourceReference?.title ?? state.block.text, this.target, pageLanguage)) {
       this.keepOriginal(state);
       return;
     }
@@ -717,7 +720,9 @@ export class PdfSession {
     }
     // A block longer than a paragraph is chunked here rather than in the engine, so a long
     // paragraph shows its first sentences while the rest is still decoding.
-    const pieces = chunkForTranslation(protectedText.text, PDF_PIECE_CHARS);
+    const reference =
+      sourceReference && splitQuotedReferenceTitle(protectedText.text, sourceReference.number);
+    const pieces = chunkForTranslation(reference?.title ?? protectedText.text, PDF_PIECE_CHARS);
     if (pieces.length === 0) {
       this.failBlock(state);
       return;
@@ -768,7 +773,12 @@ export class PdfSession {
           continue;
         }
         const joined = joinParts(parts, this.target);
-        const restored = restoreInlineMathWithScripts(joined, protectedText.slots);
+        const translatedText = reference ? unwrapReferenceTitle(joined, reference.title) : joined;
+        const withMetadata =
+          reference && translatedText.length > 0
+            ? reference.before + translatedText + reference.after
+            : translatedText;
+        const restored = restoreInlineMathWithScripts(withMetadata, protectedText.slots);
         if (restored === null) {
           // A partial delta may simply be missing the tag that arrives in a later chunk. Never
           // paint a translation with a hole in it, but only a failed final is a real failure.
