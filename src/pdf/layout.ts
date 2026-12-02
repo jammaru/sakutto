@@ -3493,8 +3493,8 @@ const EQUATION_OPERATOR = /[=∈≈≤≥≠+−×÷⊙∑∏∫√±∞∂∇]/
 
 const EQUATION_CASE_WORD = /^(?:otherwise|if|for|when|where|else)\.?$/iu;
 const DISPLAY_LIMIT_OPERATORS = /^(?:[∑∏∫]\s*)+$/u;
-const DISPLAY_EQUATION_NUMBER = /^\(\d+[a-z]?\)$/iu;
-const OPERAND_INDEX = /^[\p{L}\p{N},′'−+]{1,4}$/u;
+const DISPLAY_EQUATION_NUMBER = /^\((?:[a-z]\.)?\d+(?:\.\d+)*[a-z]?\)$/iu;
+const OPERAND_INDEX = /^[\p{L}\p{N},′'−+-]{1,4}$/u;
 
 /**
  * A display operator can sit on its own raised baseline. PDF extraction then sees the
@@ -3534,7 +3534,13 @@ function isNumberedDisplayOperand(
       operators.some((operator) => {
         const rise = line.baseline - operator.baseline;
         const gap = line.box.x - boxRight(operator.box);
-        return rise >= em * 0.4 && rise <= em * 1.2 && gap >= 0 && gap <= em;
+        return (
+          operator.box.x < line.box.x &&
+          rise >= em * 0.4 &&
+          rise <= em * 1.2 &&
+          gap >= -em * 0.25 &&
+          gap <= em
+        );
       }) &&
       numbers.some(
         (number) =>
