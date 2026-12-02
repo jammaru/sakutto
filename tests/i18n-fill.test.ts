@@ -130,6 +130,20 @@ describe('fillMissingLocaleKeys', () => {
     expect(readFileSync(join(root, 'ja', 'messages.json'), 'utf8')).toBe(before);
   });
 
+  it('fails loudly when a new catalog has no PLaMo mapping', async () => {
+    const root = fixture();
+    writeMessages(root, 'en', { alpha: { message: 'Alpha release' } });
+    writeMessages(root, 'nl', {});
+    writeMessages(root, 'pt_BR', {});
+
+    await expect(
+      fillMissingLocaleKeys({
+        baseDir: root,
+        translateText: async (parts) => parts.text,
+      }),
+    ).rejects.toThrow(/nl: add the PLaMo language mapping/);
+  });
+
   it('reports complete catalogs without calling the model', async () => {
     const root = fixture();
     writeMessages(root, 'en', { alpha: { message: 'Alpha release' } });

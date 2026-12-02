@@ -8,7 +8,7 @@
  * Existing translations are kept unless `--force` is given with an explicit `--key`. `pt_BR`
  * is never machine-drafted because PLaMo 3 Translate does not support Portuguese.
  */
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { GLOSSARY, translate, type PromptParts } from './plamo.mjs';
@@ -131,9 +131,24 @@ function orderedCatalog(source: Messages, target: Messages, drafted: Map<string,
   return next;
 }
 
-function targetLocales(requested: readonly string[] | undefined): PLaMoCatalog[] {
+function catalogDirectories(baseDir: string): string[] {
+  return readdirSync(baseDir, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .map((entry) => entry.name);
+}
+
+function targetLocales(baseDir: string, requested: readonly string[] | undefined): PLaMoCatalog[] {
   const all = Object.keys(PLAMO_CATALOG_TARGETS) as PLaMoCatalog[];
-  if (requested === undefined || requested.length === 0) return all;
+  const present = catalogDirectories(baseDir).filter(
+    (locale) => locale !== 'en' && locale !== 'pt_BR',
+  );
+  const unmapped = present.filter((locale) => !all.includes(locale as PLaMoCatalog));
+  if (unmapped.length > 0) {
+    throw new Error(`${unmapped.join(', ')}: add the PLaMo language mapping before filling keys`);
+  }
+  if (requested === undefined || requested.length === 0) {
+    return all.filter((locale) => present.includes(locale));
+  }
   return requested.map((locale) => {
     if (!all.includes(locale as PLaMoCatalog)) {
       throw new Error(
@@ -174,7 +189,7 @@ export async function fillMissingLocaleKeys(
     written: [],
   };
 
-  for (const locale of targetLocales(options.locales)) {
+  for (const locale of targetLocales(baseDir, options.locales)) {
     const target = readCatalog(baseDir, locale);
     const wanted = (selectedKeys ?? sourceKeys).filter(
       (key) => target[key] === undefined || options.force === true,
