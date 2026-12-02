@@ -2,6 +2,7 @@ import { TranslationCache } from './engine/cache/cache';
 import { CachingEngine } from './engine/cache/caching-engine';
 import type { TranslationCacheStore } from './engine/cache/store';
 import { EngineError } from './engine/errors';
+import { CONTEXT_TOKENS, WEBGPU_CONTEXT_PER_SLOT } from './engine/in-browser/backend';
 import { SakuttoTranslationEngine } from './engine/in-browser/engine';
 import type { LlamaRuntime } from './engine/in-browser/runtime';
 import type {
@@ -168,7 +169,9 @@ function createRuntimeEngine(
   runtime: LlamaRuntime,
   cache: { store: TranslationCacheStore; modelId: string } | undefined,
 ): Engine {
-  const engine = new SakuttoTranslationEngine(runtime);
+  const engine = new SakuttoTranslationEngine(runtime, {
+    contextTokens: runtime.backend === 'webgpu' ? WEBGPU_CONTEXT_PER_SLOT : CONTEXT_TOKENS,
+  });
   return cache
     ? new CachingEngine(engine, new TranslationCache(cache.store), cache.modelId, runtime.backend)
     : engine;

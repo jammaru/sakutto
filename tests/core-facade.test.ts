@@ -98,4 +98,25 @@ describe('public core facade', () => {
       translateText(engine, 'hello', { tgt: 'en', signal: controller.signal }),
     ).rejects.toBe(reason);
   });
+
+  it('leaves room for the prompt and generation in a WebGPU slot', async () => {
+    let generationBudget = 0;
+    const translator = createTranslator({
+      runtime: {
+        backend: 'webgpu',
+        threads: 1,
+        parallel: 4,
+        async tokenize(text) {
+          return text.includes('<|plamo:tag|>') ? 980 : 20;
+        },
+        async complete({ maxTokens, onToken }) {
+          generationBudget = maxTokens;
+          onToken('こんにちは');
+        },
+        async dispose() {},
+      },
+    });
+    await expect(translator.translateText('Hello', { tgt: 'ja' })).resolves.toBe('こんにちは');
+    expect(generationBudget).toBe(1024 - 980 - 8);
+  });
 });

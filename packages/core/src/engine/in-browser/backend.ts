@@ -22,7 +22,7 @@ const WEBGPU_SLOTS_PLAIN = 4;
 /** One sequence: smaller KV, used after a wide WebGPU load failed. */
 const WEBGPU_SLOTS_CONSERVATIVE = 1;
 // llama.cpp divides n_ctx across parallel slots. A piece of text fits well inside 1024.
-const WEBGPU_CONTEXT_PER_SLOT = 1024;
+export const WEBGPU_CONTEXT_PER_SLOT = 1024;
 /**
  * CPU threads beside a WebGPU load. Every layer is on the GPU, so the CPU has little to do in
  * a decode step, and llama.cpp's worker threads spend the rest of it spinning: ggml polls for
