@@ -173,6 +173,11 @@ function createRuntimeEngine(
     contextTokens: runtime.backend === 'webgpu' ? WEBGPU_CONTEXT_PER_SLOT : CONTEXT_TOKENS,
   });
   return cache
-    ? new CachingEngine(engine, new TranslationCache(cache.store), cache.modelId, runtime.backend)
+    ? new CachingEngine(
+        engine,
+        new TranslationCache(cache.store, { refreshOnHit: false }),
+        cache.modelId,
+        runtime.backend,
+      )
     : engine;
 }

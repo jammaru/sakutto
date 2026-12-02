@@ -4,6 +4,7 @@ import type { CachedTranslation, TranslationCacheStore } from './store';
 export interface TranslationCacheOptions {
   maxEntries?: number;
   now?: () => number;
+  refreshOnHit?: boolean;
 }
 
 const DEFAULT_MAX_ENTRIES = 5000;
@@ -13,6 +14,7 @@ const PRUNE_EVERY_PUTS = 100;
 export class TranslationCache {
   private readonly maxEntries: number;
   private readonly now: () => number;
+  private readonly refreshOnHit: boolean;
   private readonly pendingUses = new Map<string, CachedTranslation>();
   private flushTimer: ReturnType<typeof setTimeout> | null = null;
   private putsSincePrune = 0;
@@ -23,6 +25,7 @@ export class TranslationCache {
   ) {
     this.maxEntries = options.maxEntries ?? DEFAULT_MAX_ENTRIES;
     this.now = options.now ?? Date.now;
+    this.refreshOnHit = options.refreshOnHit ?? true;
   }
 
   async get(key: string): Promise<{ text: string; engine: EngineKind } | undefined> {
@@ -30,8 +33,10 @@ export class TranslationCache {
       const hit = await this.store.get(key);
       if (!hit) return undefined;
 
-      this.pendingUses.set(key, { ...hit, lastUsedAt: this.now() });
-      this.scheduleFlush();
+      if (this.refreshOnHit) {
+        this.pendingUses.set(key, { ...hit, lastUsedAt: this.now() });
+        this.scheduleFlush();
+      }
       return { text: hit.text, engine: hit.engine };
     } catch {
       return undefined;

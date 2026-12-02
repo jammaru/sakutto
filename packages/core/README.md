@@ -36,5 +36,8 @@ redirects instead of forwarding the prompt or credentials.
 
 ## Compatibility
 
+The SDK's optional runtime cache can be cleared through its supplied store. Cache hits do not
+write back or refresh eviction timestamps.
+
 Translation cache keys, IndexedDB names, and SHA-256 behavior are compatibility surfaces.
 They are pinned by golden tests because existing extension data must keep working.
