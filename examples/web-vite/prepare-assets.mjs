@@ -9,8 +9,22 @@ await cp(
   join(publicDir, 'vendor', 'wllama'),
   { recursive: true },
 );
+const ortDir = join(publicDir, 'ocr', 'ort');
+await mkdir(ortDir, { recursive: true });
+const dictionaryPath = import.meta.resolve('@sakutto/ocr/assets/pp-ocrv6-chars.txt');
+await cp(fileURLToPath(dictionaryPath), join(publicDir, 'ocr', 'pp-ocrv6-chars.txt'));
+const ortDist = dirname(fileURLToPath(import.meta.resolve('onnxruntime-web/wasm')));
+for (const file of [
+  'ort.wasm.min.mjs',
+  'ort-wasm-simd-threaded.mjs',
+  'ort-wasm-simd-threaded.wasm',
+  'ort.webgpu.min.mjs',
+  'ort-wasm-simd-threaded.jsep.mjs',
+  'ort-wasm-simd-threaded.jsep.wasm',
+]) {
+  await cp(join(ortDist, file), join(ortDir, file));
+}
 await cp(
-  dirname(fileURLToPath(import.meta.resolve('@sakutto/ocr/assets/pp-ocrv6-chars.txt'))),
-  join(publicDir, 'ocr'),
-  { recursive: true },
+  fileURLToPath(new URL('../licenses/onnxruntime-ThirdPartyNotices.txt', dictionaryPath)),
+  join(ortDir, 'ThirdPartyNotices.txt'),
 );

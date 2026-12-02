@@ -25,7 +25,9 @@
   },
   "dependencies": {
     "@sakutto/core": "workspace:*",
-    "@sakutto/models": "workspace:*",
+    "@sakutto/models": "workspace:*"
+  },
+  "peerDependencies": {
     "onnxruntime-web": "1.31.1"
   }
 }

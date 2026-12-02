@@ -12,7 +12,8 @@
     "@sakutto/core": "0.1.0",
     "@sakutto/models": "0.1.0",
     "@sakutto/ocr": "0.1.0",
-    "@sakutto/runtime-wllama": "0.1.0"
+    "@sakutto/runtime-wllama": "0.1.0",
+    "onnxruntime-web": "1.31.1"
   },
   "devDependencies": {
     "typescript": "6.0.3",

@@ -3,7 +3,6 @@ import { copyFile, mkdir, readdir, rm, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve, sep } from 'node:path';
 import ts from 'typescript';
 import { build } from 'vite';
-import { ORT_ASSETS } from '../packages/ocr/src/runtime-assets.ts';
 
 const root = resolve(import.meta.dirname, '..');
 const packageRoot = join(root, 'packages');
@@ -82,7 +81,6 @@ if (errors.length) {
 }
 
 run(process.execPath, ['scripts/verify-wllama.mjs']);
-run(process.execPath, ['scripts/sync-ocr-runtime.mjs']);
 await mkdir(destination, { recursive: true });
 for (const name of names) {
   await rm(join(packageRoot, name, 'dist'), { recursive: true, force: true });
@@ -133,10 +131,7 @@ async function copyAssets(name, source, files) {
 
 const wllama = join(root, 'vendor', 'wllama', 'dist');
 await copyAssets('runtime-wllama', wllama, await readdir(wllama));
-await copyAssets('ocr', join(root, 'public', 'ocr'), [
-  'pp-ocrv6-chars.txt',
-  ...Object.keys(ORT_ASSETS).map((file) => `ort/${file}`),
-]);
+await copyAssets('ocr', join(root, 'public', 'ocr'), ['pp-ocrv6-chars.txt']);
 
 const licenses = {
   models: [
