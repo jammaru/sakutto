@@ -188,6 +188,7 @@ export async function fillMissingLocaleKeys(
     manualMissing: [],
     written: [],
   };
+  const planned: { locale: PLaMoCatalog; messages: Messages }[] = [];
 
   for (const locale of targetLocales(baseDir, options.locales)) {
     const target = readCatalog(baseDir, locale);
@@ -221,9 +222,13 @@ export async function fillMissingLocaleKeys(
     }
 
     result.drafted[locale] = wanted;
-    if (options.dryRun !== true) {
-      writeCatalog(baseDir, locale, orderedCatalog(source, target, drafted));
-      result.written.push(locale);
+    planned.push({ locale, messages: orderedCatalog(source, target, drafted) });
+  }
+
+  if (options.dryRun !== true) {
+    for (const plan of planned) {
+      writeCatalog(baseDir, plan.locale, plan.messages);
+      result.written.push(plan.locale);
     }
   }
 

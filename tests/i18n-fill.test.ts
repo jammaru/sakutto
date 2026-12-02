@@ -144,6 +144,34 @@ describe('fillMissingLocaleKeys', () => {
     ).rejects.toThrow(/nl: add the PLaMo language mapping/);
   });
 
+  it('stages forced rewrites so a rejected later draft leaves every catalog unchanged', async () => {
+    const root = fixture();
+    writeMessages(root, 'en', {
+      beta: {
+        message: 'You have $COUNT$ items',
+        placeholders: { count: { content: '$1' } },
+      },
+    });
+    writeMessages(root, 'ja', { beta: { message: '確認済み $COUNT$' } });
+    writeMessages(root, 'ko', { beta: { message: '검토됨 $COUNT$' } });
+    writeMessages(root, 'pt_BR', { beta: { message: 'Manual' } });
+    const jaBefore = readFileSync(join(root, 'ja', 'messages.json'), 'utf8');
+    const koBefore = readFileSync(join(root, 'ko', 'messages.json'), 'utf8');
+
+    await expect(
+      fillMissingLocaleKeys({
+        baseDir: root,
+        locales: ['ja', 'ko'],
+        keys: ['beta'],
+        force: true,
+        translateText: async (parts) => (parts.tgt === 'ja' ? '新しい訳 $COUNT$' : '누락된 번역'),
+      }),
+    ).rejects.toThrow(/changed placeholders/);
+
+    expect(readFileSync(join(root, 'ja', 'messages.json'), 'utf8')).toBe(jaBefore);
+    expect(readFileSync(join(root, 'ko', 'messages.json'), 'utf8')).toBe(koBefore);
+  });
+
   it('reports complete catalogs without calling the model', async () => {
     const root = fixture();
     writeMessages(root, 'en', { alpha: { message: 'Alpha release' } });
