@@ -89,7 +89,7 @@ release tarball. The patches and the reason for each are in that file and in
 `docs/AMO_REVIEW_NOTES.md`.
 
 Model weights are not in this source package or in the xpi. They are GGUF data downloaded from
-Hugging Face on first use, hashed against pins in `src/engine/model/catalog.ts`. Hashing is
+Hugging Face on first use, hashed against pins in `packages/models/src/catalog.ts`. Hashing is
 incremental as ordered blocks are written; only a resumed `.part` prefix is read back and
 hashed before the transfer continues.
 

@@ -54,7 +54,7 @@ The extension package is not "MIT only." MIT applies to the original project cod
 
 Each PP-OCRv6 file was downloaded from its pinned Hugging Face URL and hashed locally; the byte count and digest also match the Hugging Face LFS metadata. `tiny_rec` is deliberately absent because this integration requires the full Japanese-kana dictionary shared by small and medium recognition. PaddleOCR's Apache-2.0 text is in `licenses/PaddleOCR-Apache-2.0.txt`.
 
-Both files are published by `pfnet` as quantized GGUF (`base_model_relation: quantized`). This project does not quantize them and does not rehost them. The extension only requests the pinned URL (`src/engine/model/catalog.ts`).
+Both files are published by `pfnet` as quantized GGUF (`base_model_relation: quantized`). This project does not quantize them and does not rehost them. The extension only requests the pinned URL (`packages/models/src/catalog.ts`).
 
 The model is used under the PLaMo Community License (`https://plamo.preferredai.jp/info/plamo-community-license-en`, Japanese: `https://plamo.preferredai.jp/info/plamo-community-license-ja`). Hugging Face `LICENSE/en` and `LICENSE/ja` omit some Article 4 and Article 6 items that remain on preferredai.jp; this repository ships the preferredai.jp copies. PLaMo API/Chat terms and the hosted PLaMo Translate service terms do not govern these GGUF files.
 

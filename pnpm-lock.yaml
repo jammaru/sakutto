@@ -175,6 +175,9 @@ importers:
       '@sakutto/core':
         specifier: workspace:*
         version: link:packages/core
+      '@sakutto/models':
+        specifier: workspace:*
+        version: link:packages/models
       onnxruntime-web:
         specifier: 1.31.1
         version: 1.31.1
@@ -247,6 +250,12 @@ importers:
         version: 0.21.5(esbuild@0.28.2)(eslint@10.15.0(jiti@2.7.0)(supports-color@7.2.0))(rollup@4.67.4)(typescript@6.0.3)(vite@7.3.7(@types/node@24.19.4)(jiti@2.7.0))(web-ext@10.8.0(jiti@2.7.0)(supports-color@7.2.0))
 
   packages/core: {}
+
+  packages/models:
+    dependencies:
+      '@sakutto/core':
+        specifier: workspace:*
+        version: link:../core
 
 packages:
 

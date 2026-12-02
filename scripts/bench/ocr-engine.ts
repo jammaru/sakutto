@@ -34,7 +34,7 @@ const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 const DEFAULT_MODEL_DIRECTORY = '/tmp/sakutto-ppocrv6-verify';
 
 export async function catalogPins(): Promise<Record<string, ModelPin>> {
-  const catalog = await readFile(join(ROOT, 'src/engine/ocr/catalog.ts'), 'utf8');
+  const catalog = await readFile(join(ROOT, 'packages/models/src/ocr-catalog.ts'), 'utf8');
   const pins: Record<string, ModelPin> = {};
   for (const id of ['tiny_det', 'small_det', 'medium_det', 'small_rec', 'medium_rec']) {
     const block = new RegExp('  ' + id + ': model\\(([\\s\\S]*?)\\n  \\),').exec(catalog)?.[1];
