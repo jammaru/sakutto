@@ -1,9 +1,12 @@
 import { EventEmitter } from 'node:events';
 import { Readable } from 'node:stream';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
+import '../examples/node-server/server.mjs';
 
 const { createServer, translateText } = vi.hoisted(() => ({
-  createServer: vi.fn((_handler: Handler) => ({ listen: vi.fn() })),
+  createServer: vi.fn<(handler: Handler) => { listen: ReturnType<typeof vi.fn> }>(() => ({
+    listen: vi.fn(),
+  })),
   translateText: vi.fn(async () => 'Hello'),
 }));
 vi.mock('node:http', () => ({ createServer }));
@@ -17,8 +20,7 @@ type Handler = (
 ) => Promise<void>;
 let handler: Handler;
 
-beforeAll(async () => {
-  await import('../examples/node-server/server.mjs');
+beforeAll(() => {
   const call = createServer.mock.calls[0];
   if (!call) throw new Error('Expected the example to create an HTTP server');
   [handler] = call;

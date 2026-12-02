@@ -116,7 +116,9 @@ it('rejects redirects from the loopback-only SDK transport before forwarding the
   const configSource = config('http://127.0.0.1:8080/v1');
   const translator = createLocalServerTranslator(configSource, { tgt: 'ja' }, fetchImpl);
 
-  await expect(translator.translateText('Hello')).rejects.toThrow('Translation failed');
+  await expect(translator.translateText('Hello')).rejects.toMatchObject({
+    code: 'server-unavailable',
+  });
   expect(fetchImpl).toHaveBeenCalledWith(
     'http://127.0.0.1:8080/v1/completions',
     expect.objectContaining({ redirect: 'error' }),
