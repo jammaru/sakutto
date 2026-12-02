@@ -195,6 +195,26 @@ it.each(['ABCDEF+CMEX10', 'CMEX7', 'CMEX8', 'ABCDEF+CMEX9-Regular'])(
   },
 );
 
+it('restores the legacy CMEX summation without shifting it or changing a Latin P', async () => {
+  const page = fakePage(
+    [
+      { ...item('P', 45, 500, 11, 10), fontName: 'F2' },
+      item('x', 56, 500, 7, 10),
+      item('P', 70, 500, 7, 10),
+    ],
+    { width: 400, height: 600 },
+  );
+  page.commonObjs.get = (name) => ({ name: name === 'F2' ? 'ABCDEF+CMEX10' : 'CMR10' });
+
+  const result = await extractPage(page, 0);
+  expect(result.lines).toHaveLength(1);
+  expect(result.lines[0]?.pieces).toMatchObject([
+    { text: '∑', baseline: 100, box: { x: 45, y: 90 } },
+    { text: 'x', baseline: 100 },
+    { text: 'P', baseline: 100 },
+  ]);
+});
+
 describe('extractPage CJK body fonts', () => {
   it('does not mark WenQuanYi Micro Hei Japanese body as a listing', async () => {
     const items = [
