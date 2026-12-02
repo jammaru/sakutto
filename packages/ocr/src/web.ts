@@ -229,7 +229,6 @@ export class OcrRuntime {
       });
     } catch (error) {
       if (isAbortError(error) || signal.aborted) throw abortError();
-      if (isEngineError(error)) throw error;
       throw error;
     }
   }

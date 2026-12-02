@@ -1,17 +1,17 @@
 import { describe, expect, it, vi } from 'vitest';
-import { EngineError } from '@/engine/errors';
+import { EngineError } from '@sakutto/core/engine/errors';
 import { SakuttoTranslationEngine } from '@sakutto/core/engine/in-browser/engine';
 import { LazyInBrowserEngine } from '@/engine/in-browser/lazy-engine';
-import type { BackendSelection } from '@/engine/in-browser/backend';
-import { CachingEngine } from '@/engine/cache/caching-engine';
-import { TranslationCache } from '@/engine/cache/cache';
-import { MemoryTranslationCacheStore } from '@/engine/cache/store';
+import type { BackendSelection } from '@sakutto/core/engine/in-browser/backend';
+import { CachingEngine } from '@sakutto/core/engine/cache/caching-engine';
+import { TranslationCache } from '@sakutto/core/engine/cache/cache';
+import { MemoryTranslationCacheStore } from '@sakutto/core/engine/cache/store';
 import {
   isBrokenTranslation,
   isDegenerateOutput,
   isRepetitiveSource,
-} from '@/engine/text/degenerate';
-import type { TranslateOptions, TranslateSegment } from '@/engine/types';
+} from '@sakutto/core/engine/text/degenerate';
+import type { TranslateOptions, TranslateSegment } from '@sakutto/core/engine/types';
 import { collectChunks, FakeRuntime, fakeEngine } from './support/fakes';
 import { promptSource } from './support/sim-runtime';
 

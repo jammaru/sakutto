@@ -2,10 +2,10 @@ import {
   ModelManager as ModelStoreManager,
   type ModelManagerOptions,
 } from '@sakutto/models/manager';
-import { abortError } from '../errors';
-import type { BackendSelection } from '../in-browser/backend';
+import { abortError } from '@sakutto/core/engine/errors';
+import type { BackendSelection } from '@sakutto/core/engine/in-browser/backend';
 import type { LlamaRuntime } from '../in-browser/runtime';
-import { DEFAULT_MODEL_ID, type ModelId } from './catalog';
+import { DEFAULT_MODEL_ID, type ModelId } from '@sakutto/models/catalog';
 
 export {
   INTEGRITY_SIZE_ERROR,

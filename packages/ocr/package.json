@@ -8,7 +8,15 @@
   ],
   "exports": {
     ".": "./src/index.ts",
-    "./web": "./src/web.ts"
+    "./web": "./src/web.ts",
+    "./ctc": "./src/ctc.ts",
+    "./db": "./src/db.ts",
+    "./image": "./src/image.ts",
+    "./order": "./src/order.ts",
+    "./pipeline": "./src/pipeline.ts",
+    "./preprocess": "./src/preprocess.ts",
+    "./runtime-assets": "./src/runtime-assets.ts",
+    "./types": "./src/types.ts"
   },
   "publishConfig": {
     "exports": {
@@ -29,5 +37,10 @@
   },
   "peerDependencies": {
     "onnxruntime-web": "1.31.1"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/jammaru/sakutto.git",
+    "directory": "packages/ocr"
   }
 }

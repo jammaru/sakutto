@@ -1,11 +1,11 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { afterEach, describe, expect, it } from 'vitest';
-import { CachingEngine } from '@/engine/cache/caching-engine';
-import { TranslationCache } from '@/engine/cache/cache';
-import { buildTranslationCacheKey } from '@/engine/cache/key';
-import { MemoryTranslationCacheStore } from '@/engine/cache/store';
+import { CachingEngine } from '@sakutto/core/engine/cache/caching-engine';
+import { TranslationCache } from '@sakutto/core/engine/cache/cache';
+import { buildTranslationCacheKey } from '@sakutto/core/engine/cache/key';
+import { MemoryTranslationCacheStore } from '@sakutto/core/engine/cache/store';
 import { SakuttoTranslationEngine } from '@sakutto/core/engine/in-browser/engine';
-import { EngineError, isLocalServerError } from '@/engine/errors';
+import { EngineError, isLocalServerError } from '@sakutto/core/engine/errors';
 import {
   completeOnServer,
   completionBody,
@@ -13,7 +13,7 @@ import {
   testLocalServer,
   type LocalServerConfig,
 } from '@/engine/local-server/client';
-import { LocalServerRuntime } from '@/engine/local-server/runtime';
+import { LocalServerRuntime } from '@sakutto/core/engine/local-server/runtime';
 import { PlamoSourceEngine } from '@/engine/local-server/source';
 import {
   DEFAULT_LOCAL_SERVER_PARALLEL,
@@ -25,10 +25,14 @@ import {
   parseServerUrl,
   primaryOriginPattern,
   serverOriginKey,
-} from '@/engine/local-server/url';
-import { buildTranslationPrompt, PFML3, TRANSLATION_STOP_TOKENS } from '@/engine/prompt/pfml3';
-import { ISSUE_73_HIDDEN } from '@/engine/text/sanitize';
-import type { TranslateOptions } from '@/engine/types';
+} from '@sakutto/core/engine/local-server/url';
+import {
+  buildTranslationPrompt,
+  PFML3,
+  TRANSLATION_STOP_TOKENS,
+} from '@sakutto/core/engine/prompt/pfml3';
+import { ISSUE_73_HIDDEN } from '@sakutto/core/engine/text/sanitize';
+import type { TranslateOptions } from '@sakutto/core/engine/types';
 import { collectChunks, FakeRuntime, fakeEngine } from './support/fakes';
 
 interface RecordedRequest {

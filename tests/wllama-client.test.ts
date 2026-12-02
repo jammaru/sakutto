@@ -6,7 +6,7 @@ import type {
   WllamaCompletionParams,
   WllamaConfig,
   WllamaLoadParams,
-} from '@/engine/wllama/module';
+} from '@sakutto/runtime-wllama/module';
 
 const mocks = vi.hoisted(() => ({
   origin: 'chrome-extension://abcdefghijklmnopqrstuvwxyzabcdef',

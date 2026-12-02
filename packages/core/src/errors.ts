@@ -1,1 +1,15 @@
-export * from './engine/errors';
+export {
+  abortError,
+  EngineError,
+  folderPermissionError,
+  isAbortError,
+  isEngineError,
+  isEngineErrorCode,
+  isFolderPermissionError,
+  isLengthTruncation,
+  isLocalServerError,
+  isModelChangedError,
+  modelChangedError,
+  toEngineError,
+  type EngineErrorCode,
+} from './engine/errors';

@@ -4,19 +4,19 @@ import { CaptionTranslator } from '@/captions/engine';
 import { normalizeCaptionText } from '@/captions/cues';
 import { applyTranslation, restoreSegment } from '@/dom/render';
 import { buildSegment } from '@/dom/segment';
-import { CachingEngine } from '@/engine/cache/caching-engine';
-import { TranslationCache } from '@/engine/cache/cache';
-import { buildTranslationCacheKey } from '@/engine/cache/key';
-import { MemoryTranslationCacheStore } from '@/engine/cache/store';
+import { CachingEngine } from '@sakutto/core/engine/cache/caching-engine';
+import { TranslationCache } from '@sakutto/core/engine/cache/cache';
+import { buildTranslationCacheKey } from '@sakutto/core/engine/cache/key';
+import { MemoryTranslationCacheStore } from '@sakutto/core/engine/cache/store';
 import {
   ChromeTranslatorEngine,
   type TranslatorConstructor,
   type TranslatorInstance,
 } from '@/engine/chrome/translator';
-import { EngineError, isLengthTruncation } from '@/engine/errors';
+import { EngineError, isLengthTruncation } from '@sakutto/core/engine/errors';
 import { SakuttoTranslationEngine } from '@sakutto/core/engine/in-browser/engine';
 import type { CompletionRequest, CompletionResult } from '@/engine/in-browser/runtime';
-import { cleanModelOutput } from '@/engine/prompt/pfml3';
+import { cleanModelOutput } from '@sakutto/core/engine/prompt/pfml3';
 import {
   ISSUE_73_HIDDEN,
   hasTranslatableText,
@@ -25,10 +25,14 @@ import {
   sanitizeTranslationInput,
   stripLoneSurrogates,
   visibleContent,
-} from '@/engine/text/sanitize';
-import { completionTokenBudget } from '@/engine/text/tokens';
+} from '@sakutto/core/engine/text/sanitize';
+import { completionTokenBudget } from '@sakutto/core/engine/text/tokens';
 import type { PageEngine } from '@/dom/session';
-import type { TranslateOptions, TranslateSegment, TranslationChunk } from '@/engine/types';
+import type {
+  TranslateOptions,
+  TranslateSegment,
+  TranslationChunk,
+} from '@sakutto/core/engine/types';
 import { applyTypedChunk, normalizeTypedInput } from '@/shared/typed-translation';
 import { collectChunks, FakeRuntime } from './support/fakes';
 import { promptSource } from './support/sim-runtime';

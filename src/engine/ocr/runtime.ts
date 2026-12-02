@@ -1,11 +1,11 @@
 import { browser } from 'wxt/browser';
 import { createWebOcr } from '@sakutto/ocr/web';
 import dictionaryText from '../../../public/ocr/pp-ocrv6-chars.txt?raw';
-import type { AssetManager } from '@/engine/model/asset-manager';
-import type { OcrTier } from './catalog';
+import type { AssetManager } from '@sakutto/models/asset-manager';
+import type { OcrTier } from '@sakutto/models/ocr-catalog';
 import type { OcrRuntimeLike } from './host';
-import { throwIfOcrAborted } from './pipeline';
-import { ORT_ASSET_DIRECTORY } from './runtime-assets';
+import { throwIfOcrAborted } from '@sakutto/ocr/pipeline';
+import { ORT_ASSET_DIRECTORY } from '@sakutto/ocr/runtime-assets';
 
 export const OcrRuntime = {
   async create(

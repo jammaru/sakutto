@@ -12,4 +12,4 @@ export type {
   WllamaLogger,
   WllamaModule,
   WllamaModuleLoader,
-} from './module';
+} from '@sakutto/runtime-wllama/module';

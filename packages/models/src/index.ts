@@ -8,7 +8,21 @@ export { DEFAULT_MODEL_ID, MODEL_CATALOG, type ModelEntry, type ModelId } from '
 export type { DownloadProgress } from './download';
 export type { ModelFileStore, ModelFileWriter, ModelFileStat, StorageEstimate } from './file-store';
 export type { ModelStatus, ModelState } from './status';
-export * from './ocr-catalog';
+export {
+  DEFAULT_OCR_TIER,
+  getOcrTier,
+  isOcrTier,
+  OCR_CHARSET,
+  OCR_MODEL_CATALOG,
+  OCR_TIER_CATALOG,
+  SELECTABLE_OCR_TIERS,
+  type OcrModelEntry,
+  type OcrModelId,
+  type OcrModelRole,
+  type OcrModelWithRole,
+  type OcrTier,
+  type OcrTierEntry,
+} from './ocr-catalog';
 
 export interface ModelDownloadOptions {
   acceptLicense: 'plamo-community';

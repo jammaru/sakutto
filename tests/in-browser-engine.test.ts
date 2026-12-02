@@ -1,9 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
 import { SakuttoTranslationEngine } from '@sakutto/core/engine/in-browser/engine';
-import type { TranslateOptions, TranslationChunk } from '@/engine/types';
+import type { TranslateOptions, TranslationChunk } from '@sakutto/core/engine/types';
 import { MAX_SEGMENT_TEXT } from '@/engine/offscreen/protocol';
-import { MAX_GLOSSARY_ENTRIES } from '@/shared/glossary';
-import { JobScheduler, type SchedulerJob } from '@/engine/queue/scheduler';
+import { MAX_GLOSSARY_ENTRIES } from '@sakutto/core/shared/glossary';
+import { JobScheduler, type SchedulerJob } from '@sakutto/core/engine/queue/scheduler';
 import { collectChunks, FakeRuntime } from './support/fakes';
 import { promptSource } from './support/sim-runtime';
 

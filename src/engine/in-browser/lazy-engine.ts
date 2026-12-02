@@ -1,12 +1,12 @@
-import { abortError, isEngineError } from '../errors';
-import { DEGENERATE_SESSION_BLOCKS } from '../text/degenerate';
+import { abortError, isEngineError } from '@sakutto/core/engine/errors';
+import { DEGENERATE_SESSION_BLOCKS } from '@sakutto/core/engine/text/degenerate';
 import type {
   IdentifiedEngine,
   TranslateOptions,
   TranslateSegment,
   TranslationChunk,
-} from '../types';
-import type { BackendSelection } from './backend';
+} from '@sakutto/core/engine/types';
+import type { BackendSelection } from '@sakutto/core/engine/in-browser/backend';
 import {
   SakuttoTranslationEngine,
   type SakuttoTranslationEngineOptions,

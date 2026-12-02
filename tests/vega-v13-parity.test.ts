@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { buildTranslationPrompt } from '@/engine/prompt/pfml3';
+import { buildTranslationPrompt } from '@sakutto/core/engine/prompt/pfml3';
 import { warmup } from '@/engine/offscreen/host';
 import { amdWave64SafePath } from '@/shared/webgpu-adapter';
 import { FakeRuntime } from './support/fakes';

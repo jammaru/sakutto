@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { DEFAULT_BATCHING } from '@/engine/text/plan';
-import { DEFAULT_PIECE_CHARS } from '@/engine/text/sentences';
-import { estimateTokens } from '@/engine/text/tokens';
+import { DEFAULT_BATCHING } from '@sakutto/core/engine/text/plan';
+import { DEFAULT_PIECE_CHARS } from '@sakutto/core/engine/text/sentences';
+import { estimateTokens } from '@sakutto/core/engine/text/tokens';
 import { benchBody, runFlow, stackLayout } from './support/page-flow';
 import { CPU_COSTS, GPU_COSTS, promptSource } from './support/sim-runtime';
 

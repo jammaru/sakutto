@@ -1,5 +1,7 @@
+import type { CompletionRequest, CompletionResult, LlamaRuntime } from '@sakutto/core';
 import { abortError, EngineError, isAbortError, isEngineError } from '@sakutto/core/errors';
 import {
+  forwardCompletionToken,
   TRANSLATION_STOP_TOKENS,
   type BackendKind,
   type BackendSelection,
@@ -7,31 +9,6 @@ import {
 import { gpuFailureExcerpt } from './gpu-log';
 import type { Wllama, WllamaConfig } from './module';
 import { createProgressTimeout, type ProgressTimeout } from './progress-timeout';
-
-export interface CompletionRequest {
-  prompt: string;
-  maxTokens: number;
-  signal: AbortSignal;
-  onToken: (text: string) => void;
-}
-
-/** Present when the runtime can tell how generation stopped. */
-export interface CompletionResult {
-  /** True when decoding stopped at maxTokens instead of EOS or a stop token. */
-  hitMaxTokens?: boolean;
-}
-
-export interface LlamaRuntime {
-  readonly backend: BackendKind;
-  readonly threads: number;
-  readonly parallel: number;
-  complete(request: CompletionRequest): Promise<CompletionResult | void>;
-  /** Real tokenizer length when the runtime can provide it (wllama `tokenize`). */
-  tokenize?(text: string): Promise<number>;
-  dispose(): Promise<void>;
-}
-
-export type RuntimeFactory = (file: Blob, selection: BackendSelection) => Promise<LlamaRuntime>;
 
 /**
  * A cancelled completion is left to finish. Aborting the WASM call wedges the
@@ -71,16 +48,6 @@ export class CompletionGate {
     const next = this.waiters.shift();
     if (next) next();
   }
-}
-
-/** Drops tokens that arrive after the page has restored or navigated away. */
-export function forwardCompletionToken(
-  signal: AbortSignal,
-  text: string | undefined,
-  onToken: (text: string) => void,
-): void {
-  if (signal.aborted || !text) return;
-  onToken(text);
 }
 
 /**

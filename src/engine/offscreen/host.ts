@@ -30,9 +30,12 @@ import {
 import { advanceModelStatus } from '@/shared/model-progress';
 import { loadSettings, saveSettings } from '@/shared/storage';
 import type { Formality, IdleMinutes, Settings, TierPreference } from '@/shared/settings';
-import { MemoryTranslationCacheStore, IndexedDbTranslationCacheStore } from '../cache/store';
-import { CachingEngine, type CacheAccept } from '../cache/caching-engine';
-import { TranslationCache } from '../cache/cache';
+import {
+  MemoryTranslationCacheStore,
+  IndexedDbTranslationCacheStore,
+} from '@sakutto/core/engine/cache/store';
+import { CachingEngine, type CacheAccept } from '@sakutto/core/engine/cache/caching-engine';
+import { TranslationCache } from '@sakutto/core/engine/cache/cache';
 import { prewarmRequest } from '../cache/prewarm';
 import { ChromeTranslatorEngine } from '../chrome/translator';
 import {
@@ -42,7 +45,7 @@ import {
   isAbortError,
   isEngineError,
   modelChangedError,
-} from '../errors';
+} from '@sakutto/core/engine/errors';
 import {
   cpuFallback,
   isGpuLoadFallback,
@@ -50,7 +53,7 @@ import {
   selectionAfterGpuLoss,
   selectionForTier,
   type BackendSelection,
-} from '../in-browser/backend';
+} from '@sakutto/core/engine/in-browser/backend';
 import { SakuttoTranslationEngine } from '@sakutto/core/engine/in-browser/engine';
 import { LazyInBrowserEngine } from '../in-browser/lazy-engine';
 import {
@@ -60,10 +63,15 @@ import {
   type LlamaRuntime,
 } from '../in-browser/runtime';
 import { localServerConfigFromSettings, type LocalServerConfig } from '../local-server/client';
-import { LocalServerRuntime } from '../local-server/runtime';
+import { LocalServerRuntime } from '@sakutto/core/engine/local-server/runtime';
 import { PlamoSourceEngine } from '../local-server/source';
-import { JobScheduler } from '../queue/scheduler';
-import { DEFAULT_MODEL_ID, SELECTABLE_MODEL_IDS, getModel, type ModelId } from '../model/catalog';
+import { JobScheduler } from '@sakutto/core/engine/queue/scheduler';
+import {
+  DEFAULT_MODEL_ID,
+  SELECTABLE_MODEL_IDS,
+  getModel,
+  type ModelId,
+} from '@sakutto/models/catalog';
 import { normalizeSelectedModelId, resolveActiveModel } from '../model/selection';
 import {
   canDeleteBrowserCopy,
@@ -76,15 +84,15 @@ import { SharedFolderSession } from '../model/folder-session';
 import { OpfsModelFileStore } from '../model/file-store';
 import { ModelManager, type LoadedModel } from '../model/manager';
 import { clearStoredSharedFolder } from '../model/shared-folder';
-import type { DownloadProgress } from '../model/download';
+import type { DownloadProgress } from '@sakutto/models/download';
 import { QUALITY_PARAGRAPH } from '../model/suggestion';
-import { buildTranslationPrompt, cleanModelOutput } from '../prompt/pfml3';
-import { isBrokenTranslation } from '../text/degenerate';
+import { buildTranslationPrompt, cleanModelOutput } from '@sakutto/core/engine/prompt/pfml3';
+import { isBrokenTranslation } from '@sakutto/core/engine/text/degenerate';
 import { CpuRetryRuntimeSlot } from './retry-runtime';
 import { translationStaysInSourceLanguage } from '@/pdf/language';
 import { RoutingEngine, type PairSupport } from '../router';
 import type { OcrHost } from '../ocr/host';
-import type { GlossaryEntry } from '../types';
+import type { GlossaryEntry } from '@sakutto/core/engine/types';
 import {
   ENGINE_HOST_PORT,
   MODEL_STATUS_PROGRESS_ID,

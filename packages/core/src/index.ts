@@ -20,6 +20,34 @@ export type {
   CompletionResult,
   LlamaRuntime,
 } from './engine/in-browser/runtime';
-export * from './shared/glossary';
-export * from './shared/languages';
-export * from './facade';
+export {
+  glossaryEquals,
+  glossaryKey,
+  MAX_GLOSSARY_ENTRIES,
+  MAX_GLOSSARY_MESSAGE_ENTRIES,
+  MAX_GLOSSARY_TEXT,
+  mergeGlossary,
+  normalizeGlossary,
+  parseGlossary,
+  serializeGlossary,
+} from './shared/glossary';
+export {
+  canonicalLanguage,
+  DEFAULT_TARGET_LANGUAGE,
+  isCjkTarget,
+  isLanguageCode,
+  isPlamoOnlyTarget,
+  JA_EASY_TARGET,
+  plamoPromptTargetLanguage,
+  SUPPORTED_LANGUAGES,
+  type LanguageCode,
+} from './shared/languages';
+export {
+  collectTranslation,
+  createTranslator,
+  translateSegments,
+  translateText,
+  type SakuttoTranslateOptions,
+  type SakuttoTranslator,
+  type TranslationChunk,
+} from './facade';

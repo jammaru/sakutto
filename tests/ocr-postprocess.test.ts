@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import { decodeCtcGreedy } from '@/engine/ocr/ctc';
-import { decodeDbProbabilityMap, orderQuad } from '@/engine/ocr/db';
+import { decodeCtcGreedy } from '@sakutto/ocr/ctc';
+import { decodeDbProbabilityMap, orderQuad } from '@sakutto/ocr/db';
 import {
   cropForRecognition,
   cropRotatedQuad,
@@ -8,7 +8,7 @@ import {
   parseInferenceNormalization,
   preprocessDetection,
   preprocessRecognition,
-} from '@/engine/ocr/image';
+} from '@sakutto/ocr/image';
 import { groupReadingLines, orderTextRegions, OcrPipeline, runOcrPipeline } from '@sakutto/ocr';
 import type {
   CtcOutput,
@@ -16,7 +16,7 @@ import type {
   OcrQuad,
   OcrTensor,
   ProbabilityMap,
-} from '@/engine/ocr/types';
+} from '@sakutto/ocr/types';
 
 function rgba(
   width: number,

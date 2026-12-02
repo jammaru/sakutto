@@ -1,7 +1,7 @@
-import { isModelId } from '../engine/model/catalog';
+import { isModelId } from '@sakutto/models/catalog';
 import type { ModelStatus, ModelState } from '@sakutto/models/status';
-import type { BackendKind, ComputeTier } from '../engine/in-browser/backend';
-import type { EngineKind } from '../engine/types';
+import type { BackendKind, ComputeTier } from '@sakutto/core/engine/in-browser/backend';
+import type { EngineKind } from '@sakutto/core/engine/types';
 import { FOLDER_PERMISSION_ERROR } from '../engine/model/folder-permission';
 import {
   isSharedFolderStatus,

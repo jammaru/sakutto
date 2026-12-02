@@ -1,6 +1,6 @@
 import { browser } from 'wxt/browser';
 import { createWllama as createClient } from '@sakutto/runtime-wllama/client';
-import type { Wllama, WllamaConfig, WllamaModuleLoader } from './module';
+import type { Wllama, WllamaConfig, WllamaModuleLoader } from '@sakutto/runtime-wllama/module';
 
 export interface CreateWllamaOptions extends WllamaConfig {
   getUrl?: (path: string) => string;

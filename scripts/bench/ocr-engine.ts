@@ -4,9 +4,9 @@ import { dirname, join } from 'node:path';
 import { inflateSync } from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import * as ort from 'onnxruntime-web/wasm';
-import { DEFAULT_RECOGNITION_MAX_WIDTH } from '../../src/engine/ocr/image.ts';
-import { OcrPipeline, type OcrPipelineConfig } from '../../src/engine/ocr/pipeline.ts';
-import type { ImageDataLike, OcrResult, OcrRunner, OcrTensor } from '../../src/engine/ocr/types.ts';
+import { DEFAULT_RECOGNITION_MAX_WIDTH } from '@sakutto/ocr/image';
+import { OcrPipeline, type OcrPipelineConfig } from '@sakutto/ocr/pipeline';
+import type { ImageDataLike, OcrResult, OcrRunner, OcrTensor } from '@sakutto/ocr/types';
 
 export const PAIRINGS = [
   'tiny_det+small_rec',
