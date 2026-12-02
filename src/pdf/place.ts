@@ -260,17 +260,27 @@ export function columnRefitEligible(
  */
 function gutterEdgeFor(
   side: 0 | 1,
-  box: Box,
+  block: Pick<LayoutBlock, 'box'> & {
+    role?: AnyBlockRole | undefined;
+    lines?: LayoutBlock['lines'] | undefined;
+  },
   obstacles: readonly Box[],
   pageWidth: number,
-  checkIntrudingEdges: boolean,
 ): number | null {
+  const { box, role, lines } = block;
   const midpoint = pageWidth / 2;
   const band = pageWidth * GUTTER_BAND;
   const reach = Math.max(4, box.height * GUTTER_ROW_REACH);
   const top = box.y;
   const bottom = top + box.height;
   const sourceRight = boxRight(box);
+  const multilineLabel = role === 'label' && (lines?.length ?? 0) > 1;
+  // Repeated source lines establish the paragraph's right edge.
+  const establishedProseWidth =
+    side === 0 &&
+    role === 'prose' &&
+    (lines?.filter((line) => boxRight(line.box) >= sourceRight - GUTTER_EDGE_TOLERANCE).length ??
+      0) >= 2;
   const candidates: { edge: number; top: number; onRow: boolean; needsSupport: boolean }[] = [];
   for (const obstacle of obstacles) {
     if (obstacle === box || obstacle.width <= 0) continue;
@@ -279,13 +289,25 @@ function gutterEdgeFor(
     if (Math.abs(edge - midpoint) > band) continue;
     const obstacleBottom = obstacle.y + obstacle.height;
     const overlapsRow = obstacle.y < bottom && obstacleBottom > top;
+    const remoteIntrusion =
+      !overlapsRow && side === 0 && edge < sourceRight - GUTTER_EDGE_TOLERANCE;
+    // A centred box above that edge can be title-area metadata spanning the body columns.
+    // Its left edge gives no evidence of a narrow right-hand column.
+    if (
+      establishedProseWidth &&
+      remoteIntrusion &&
+      obstacleBottom <= top &&
+      Math.abs(obstacle.x + obstacle.width / 2 - midpoint) <= GUTTER_EDGE_TOLERANCE
+    ) {
+      continue;
+    }
     const onRow = obstacle.y < bottom + reach && obstacleBottom > top - reach;
-    const needsSupport =
-      checkIntrudingEdges &&
-      !overlapsRow &&
-      side === 0 &&
-      edge < sourceRight - GUTTER_EDGE_TOLERANCE;
-    candidates.push({ edge, top: obstacle.y, onRow, needsSupport });
+    candidates.push({
+      edge,
+      top: obstacle.y,
+      onRow,
+      needsSupport: multilineLabel && remoteIntrusion,
+    });
   }
   // A remote edge inside the source needs evidence of a column on another row.
   // This keeps repeated table cells as walls while ignoring isolated equations and artwork.
@@ -326,9 +348,7 @@ function columnInteriorCap(
   // A single-column paragraph can be assigned to column 0 too; its measure and its box
   // reach across the sheet, so there is no body column to stay inside.
   if (measure <= 0 || measure > pageWidth * 0.55) return null;
-  // Multi-line labels have an established source measure and no vertical growth budget.
-  const multilineLabel = block.role === 'label' && (block.lines?.length ?? 0) > 1;
-  const edge = gutterEdgeFor(side, block.box, obstacles, pageWidth, multilineLabel);
+  const edge = gutterEdgeFor(side, block, obstacles, pageWidth);
   if (edge === null) return null;
   const wall =
     side === 0 ? edge - GUTTER_CLEARANCE - block.box.x : pageWidth - GUTTER_CLEARANCE - block.box.x;
