@@ -4,8 +4,7 @@ Sakutto's optimized translation pipeline as a reusable TypeScript library.
 
 This package contains the runtime-independent translation engine, PFML3 prompt handling,
 glossary normalization, translation cache keys/stores, scheduling, and an OpenAI-compatible
-local-server runtime. Browser model download and wllama packaging are intentionally separate
-extraction phases so this package stays small and environment-independent.
+local-server runtime. Use `@sakutto/models` and `@sakutto/runtime-wllama` for browser inference.
 
 ## Local server example
 

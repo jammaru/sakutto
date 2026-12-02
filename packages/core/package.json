@@ -1,8 +1,11 @@
 {
   "name": "@sakutto/core",
-  "version": "0.0.0",
-  "private": true,
+  "version": "0.1.0",
   "type": "module",
+  "license": "MIT",
+  "files": [
+    "dist"
+  ],
   "exports": {
     ".": "./src/index.ts",
     "./errors": "./src/errors.ts",

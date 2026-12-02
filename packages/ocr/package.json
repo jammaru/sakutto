@@ -1,8 +1,11 @@
 {
   "name": "@sakutto/ocr",
-  "version": "0.0.0",
-  "private": true,
+  "version": "0.1.0",
   "type": "module",
+  "license": "MIT",
+  "files": [
+    "dist"
+  ],
   "exports": {
     ".": "./src/index.ts",
     "./web": "./src/web.ts"
@@ -16,7 +19,8 @@
       "./web": {
         "types": "./dist/web.d.ts",
         "import": "./dist/web.js"
-      }
+      },
+      "./assets/*": "./dist/assets/*"
     }
   },
   "dependencies": {

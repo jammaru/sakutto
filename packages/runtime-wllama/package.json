@@ -1,8 +1,11 @@
 {
   "name": "@sakutto/runtime-wllama",
-  "version": "0.0.0",
-  "private": true,
+  "version": "0.1.0",
   "type": "module",
+  "license": "MIT",
+  "files": [
+    "dist"
+  ],
   "exports": {
     ".": "./src/index.ts",
     "./*": "./src/*.ts"
@@ -12,7 +15,8 @@
       ".": {
         "types": "./dist/index.d.ts",
         "import": "./dist/index.js"
-      }
+      },
+      "./assets/*": "./dist/assets/*"
     }
   },
   "dependencies": {

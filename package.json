@@ -95,6 +95,7 @@
     "@sakutto/core": "workspace:*",
     "@sakutto/models": "workspace:*",
     "@sakutto/ocr": "workspace:*",
+    "@sakutto/pdf": "workspace:*",
     "@sakutto/runtime-wllama": "workspace:*",
     "onnxruntime-web": "1.31.1",
     "pdf-lib": "1.17.1",
