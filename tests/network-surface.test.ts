@@ -269,7 +269,7 @@ describe('network surface', () => {
   });
 
   it('loads the model into the runtime from memory, not from a url', () => {
-    const runtime = files.find((file) => file.path === 'src/engine/in-browser/runtime.ts');
+    const runtime = files.find((file) => file.path === 'packages/runtime-wllama/src/runtime.ts');
     if (!runtime) throw new Error('runtime.ts was not found');
 
     // `loadModel` takes blobs. A url form would let wllama fetch on its own.

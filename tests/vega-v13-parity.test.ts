@@ -6,7 +6,7 @@ import { amdWave64SafePath } from '@/shared/webgpu-adapter';
 import { FakeRuntime } from './support/fakes';
 
 const RUNTIME_SOURCE = readFileSync(
-  new URL('../src/engine/in-browser/runtime.ts', import.meta.url),
+  new URL('../packages/runtime-wllama/src/runtime.ts', import.meta.url),
   'utf8',
 );
 const PATCH_0015 = readFileSync(
