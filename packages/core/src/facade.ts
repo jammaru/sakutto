@@ -1,10 +1,12 @@
 import { TranslationCache } from './engine/cache/cache';
 import { CachingEngine } from './engine/cache/caching-engine';
+import { buildTranslationCacheKey, type CacheKeyInput } from './engine/cache/key';
 import type { TranslationCacheStore } from './engine/cache/store';
 import { EngineError } from './engine/errors';
 import { CONTEXT_TOKENS, WEBGPU_CONTEXT_PER_SLOT } from './engine/in-browser/backend';
 import { SakuttoTranslationEngine } from './engine/in-browser/engine';
 import type { LlamaRuntime } from './engine/in-browser/runtime';
+import { sha256Hex } from './engine/model/sha256';
 import type {
   Engine,
   Formality,
@@ -165,6 +167,11 @@ export function createTranslator(
   };
 }
 
+function sdkCacheKey(input: CacheKeyInput, { context }: TranslateOptions): string {
+  const key = buildTranslationCacheKey(input);
+  return context?.trim() ? `${key}|context=${sha256Hex(context)}` : key;
+}
+
 function createRuntimeEngine(
   runtime: LlamaRuntime,
   cache: { store: TranslationCacheStore; modelId: string } | undefined,
@@ -178,6 +185,8 @@ function createRuntimeEngine(
         new TranslationCache(cache.store, { refreshOnHit: false }),
         cache.modelId,
         runtime.backend,
+        undefined,
+        sdkCacheKey,
       )
     : engine;
 }

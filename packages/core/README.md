@@ -37,7 +37,8 @@ redirects instead of forwarding the prompt or credentials.
 ## Compatibility
 
 The SDK's optional runtime cache can be cleared through its supplied store. Cache hits do not
-write back or refresh eviction timestamps.
+write back or refresh eviction timestamps. SDK entries are also keyed by nonblank translation
+context, so different contexts are cached separately.
 
 Translation cache keys, IndexedDB names, and SHA-256 behavior are compatibility surfaces.
 They are pinned by golden tests because existing extension data must keep working.
