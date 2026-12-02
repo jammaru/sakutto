@@ -9,8 +9,7 @@ import {
   preprocessDetection,
   preprocessRecognition,
 } from '@/engine/ocr/image';
-import { groupReadingLines, orderTextRegions } from '@/engine/ocr/order';
-import { OcrPipeline, runOcrPipeline } from '@/engine/ocr/pipeline';
+import { groupReadingLines, orderTextRegions, OcrPipeline, runOcrPipeline } from '@sakutto/ocr';
 import type {
   CtcOutput,
   ImageDataLike,

@@ -1,0 +1,27 @@
+{
+  "name": "@sakutto/ocr",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./web": "./src/web.ts"
+  },
+  "publishConfig": {
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.ts",
+        "import": "./dist/index.js"
+      },
+      "./web": {
+        "types": "./dist/web.d.ts",
+        "import": "./dist/web.js"
+      }
+    }
+  },
+  "dependencies": {
+    "@sakutto/core": "workspace:*",
+    "@sakutto/models": "workspace:*",
+    "onnxruntime-web": "1.31.1"
+  }
+}

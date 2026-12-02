@@ -178,6 +178,9 @@ importers:
       '@sakutto/models':
         specifier: workspace:*
         version: link:packages/models
+      '@sakutto/ocr':
+        specifier: workspace:*
+        version: link:packages/ocr
       '@sakutto/runtime-wllama':
         specifier: workspace:*
         version: link:packages/runtime-wllama
@@ -259,6 +262,18 @@ importers:
       '@sakutto/core':
         specifier: workspace:*
         version: link:../core
+
+  packages/ocr:
+    dependencies:
+      '@sakutto/core':
+        specifier: workspace:*
+        version: link:../core
+      '@sakutto/models':
+        specifier: workspace:*
+        version: link:../models
+      onnxruntime-web:
+        specifier: 1.31.1
+        version: 1.31.1
 
   packages/runtime-wllama:
     dependencies:
