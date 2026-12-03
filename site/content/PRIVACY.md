@@ -1,6 +1,6 @@
 # Privacy policy
 
-Last updated: 2026-12-03
+Last updated: 2026-11-21
 
 Sakutto is an unofficial extension for Chrome and Firefox that translates web pages on your device. This page describes what the extension does with data in plain terms. It describes the kinds of data involved and who can see them, not the internals of the implementation.
 
@@ -25,7 +25,7 @@ That text is used only to produce a translation. By default that happens on your
 
 For a scanned PDF page with no usable text layer, Sakutto renders that page and recognizes its text on your device with PP-OCRv6. Pages with a usable text layer do not run OCR. When you choose Translate image from an image's context menu, Sakutto reads the image pixels on your device. It first tries the image's existing canvas data or an anonymous CORS read; if those fail, it captures the visible tab using the one-time activeTab grant from that click and crops the image area. No image-origin host permission is requested, and OCR pixels and recognized text are not uploaded.
 
-When you open a PDF in the extension's reader, the extension reads the PDF file, not the page text: Chrome draws a PDF in its own viewer, which no extension can read. The file is fetched once from the address the tab already shows, with the cookies that tab already has, stored inside the extension on your device, and deleted when the reader tab closes. Reloading the reader tab is a close-and-open of that page, so the original PDF tab (or a file you pick) is needed again. If a tab cannot report that it closed, a leftover copy is removed within a day. It is not uploaded anywhere. A PDF on a GitHub preview page needs the all-sites choice because GitHub redirects the file to its download host.
+When you open a PDF in the extension's reader, the extension reads the PDF file, not the page text: Chrome draws a PDF in its own viewer, which no extension can read. The file is fetched once from the address the tab already shows, with the cookies that tab already has, stored inside the extension on your device, and deleted when the reader tab closes. Reloading the reader tab is a close-and-open of that page, so the original PDF tab (or a file you pick) is needed again. If a tab cannot report that it closed, a leftover copy is removed within a day. It is not uploaded anywhere.
 
 ## What is not collected
 
@@ -41,7 +41,7 @@ On Chrome, for language pairs PLaMo does not support, the extension uses Chrome'
 
 On Firefox those Chrome APIs are not used. Only the language pairs PLaMo supports are translated.
 
-Settings can switch PLaMo requests from the built-in on-device engine to an experimental local OpenAI-compatible server you run yourself (for example `mlx_lm.server`). Translation accuracy is not guaranteed on that path. The developer does not operate that server. Text is sent only to the URL you enter. The default is this computer (`127.0.0.1` / `localhost`). A URL that is not this computer is blocked until you confirm a warning that page text will leave the machine.
+Settings can switch PLaMo requests from the built-in on-device engine to an experimental local OpenAI-compatible server you run yourself (for example mlx_lm.server or LM Studio). Translation accuracy is not guaranteed on that path. The developer does not operate that server. Text is sent only to the URL you enter. The default is this computer (`127.0.0.1` / `localhost`). A URL that is not this computer is blocked until you confirm a warning that page text will leave the machine.
 
 ## The download, and who can see it
 
@@ -85,7 +85,7 @@ Questions about this policy can be opened as an issue at https://github.com/jamm
 
 # プライバシーポリシー
 
-最終更新: 2026-12-03
+最終更新: 2026-11-21
 
 Sakutto は、端末の中でウェブページを翻訳する、Chrome と Firefox 向けの非公式の拡張機能です。このページでは、拡張機能がデータをどう扱うかを平易に説明します。扱うデータの種類と、それを誰が見られるかに絞って書き、実装の細部には立ち入りません。
 
@@ -110,7 +110,7 @@ Sakutto は非公式の拡張機能です。Preferred Networks, Inc. の製品�
 
 スキャンしたPDFで利用できるテキスト層がないページは、そのページを描画して PP-OCRv6 で端末内文字認識を行います。利用できるテキスト層があるページでは OCR を実行しません。画像の右クリックメニューで「画像を翻訳」を選んだときも、画像のピクセルを端末内で読みます。最初に既存の canvas データまたは匿名 CORS での読み取りを試し、失敗した場合はそのクリックによる一度だけの activeTab 許可で表示中のタブをキャプチャし、画像の領域だけを切り出します。画像配信元のホスト権限は追加せず、OCR のピクセルと認識した文字をアップロードすることもありません。
 
-PDF を拡張機能のリーダーで開いたときは、ページの文字ではなく PDF ファイルそのものを読みます。Chrome は PDF を専用のビューアで描くため、拡張機能からは本文を読めないからです。ファイルは、そのタブがすでに表示しているアドレスから一度だけ、そのタブがすでに持っている Cookie 付きで取得し、端末の拡張機能の中に保存し、リーダーのタブを閉じたときに削除します。リーダーを再読み込みするとそのコピーは消えるので、元の PDF のタブ（またはファイルの選択）から開き直します。タブが閉じたことを伝えられなかった残りは、1日以内に消します。どこかへ送ることはありません。GitHub のプレビューページの PDF は、GitHub がファイルをダウンロードホストへリダイレクトするため、すべてのサイトへの任意の許可が必要です。
+PDF を拡張機能のリーダーで開いたときは、ページの文字ではなく PDF ファイルそのものを読みます。Chrome は PDF を専用のビューアで描くため、拡張機能からは本文を読めないからです。ファイルは、そのタブがすでに表示しているアドレスから一度だけ、そのタブがすでに持っている Cookie 付きで取得し、端末の拡張機能の中に保存し、リーダーのタブを閉じたときに削除します。リーダーを再読み込みするとそのコピーは消えるので、元の PDF のタブ（またはファイルの選択）から開き直します。タブが閉じたことを伝えられなかった残りは、1日以内に消します。どこかへ送ることはありません。
 
 ## 収集しないもの
 
@@ -126,7 +126,7 @@ Chrome では、PLaMo が対応していない言語の組み合わせに Chrome
 
 Firefox ではそれらの Chrome の機能は使いません。PLaMo が対応する言語の組み合わせだけを訳します。
 
-設定で、PLaMo のリクエストを内蔵エンジンから、自分で起動した実験的な OpenAI 互換のローカルサーバー（mlx_lm.server など）へ切り替えられます。この経路の翻訳精度は保証しません。そのサーバーを運営するのは開発者ではありません。文字は入力した URL にだけ送ります。既定はこの端末（`127.0.0.1` / `localhost`）です。この端末ではない URL は、本文が端末の外へ出る旨の警告を確認するまで送りません。
+設定で、PLaMo のリクエストを内蔵エンジンから、自分で起動した実験的な OpenAI 互換のローカルサーバー（mlx_lm.server や LM Studio など）へ切り替えられます。この経路の翻訳精度は保証しません。そのサーバーを運営するのは開発者ではありません。文字は入力した URL にだけ送ります。既定はこの端末（`127.0.0.1` / `localhost`）です。この端末ではない URL は、本文が端末の外へ出る旨の警告を確認するまで送りません。
 
 ## ダウンロードと、それを見られる範囲
 
