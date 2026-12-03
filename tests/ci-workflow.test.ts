@@ -70,6 +70,7 @@ describe('CI workflow guardrails', () => {
     expect(staticJob).toContain('pnpm format:check');
     expect(staticJob).toContain('pnpm typecheck');
     expect(staticJob).not.toContain('pnpm test');
+    expect(staticJob).not.toContain('needs: changes');
 
     const unitJob = workflowJob(ci, 'checks-unit');
     expect(unitJob).toContain('fetch-depth: 0');
@@ -77,10 +78,18 @@ describe('CI workflow guardrails', () => {
     expect(unitJob).toContain('pnpm bench:pdf:layout');
     expect(unitJob).toContain('pnpm bench:equality --check');
     expect(unitJob).not.toContain('pnpm test:e2e');
+    expect(unitJob).not.toContain('needs: changes');
+
+    const changesJob = workflowJob(ci, 'changes');
+    expect(changesJob).not.toContain('fetch-depth: 0');
+    expect(changesJob).toContain('git fetch --no-tags --depth=1 origin "$BASE_SHA"');
+
+    const pinnedJob = workflowJob(ci, 'pinned-wllama');
+    expect(pinnedJob).not.toContain('needs: changes');
 
     const e2eJob = workflowJob(ci, 'e2e');
-    expect(e2eJob).toContain('shard: [1, 2, 3]');
-    expect(e2eJob).toContain('pnpm test:e2e --shard=${{ matrix.shard }}/3');
+    expect(e2eJob).toContain('shard: [1, 2, 3, 4]');
+    expect(e2eJob).toContain('pnpm test:e2e --shard=${{ matrix.shard }}/4');
     expect(e2eJob).toContain(
       "if: ${{ github.event_name != 'pull_request' || needs.changes.outputs.code == 'true' }}",
     );
