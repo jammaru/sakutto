@@ -161,7 +161,7 @@ export async function extractPage(
   const figures =
     codes === null
       ? { images: [] }
-      : figureAreas(operators, codes, viewport.height, viewport.width, lines);
+      : figureAreas(operators, codes, viewport.height, viewport.width, lines, viewport.transform);
 
   return {
     index,

@@ -3237,6 +3237,37 @@ describe('page session', () => {
     expect(document.documentElement.dataset.sakuttoState).not.toBe('translating');
   });
 
+  it('counts whole blocks in the bar while a block is still streaming', async () => {
+    document.documentElement.lang = 'en';
+    document.body.innerHTML = '<p>Hello world</p>';
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const session = start(
+      document,
+      engineOf(async function* (segments) {
+        for (const segment of segments) {
+          yield { id: segment.id, textDelta: '訳', engine: 'plamo' as const };
+        }
+        await held;
+        for (const segment of segments) {
+          yield { id: segment.id, final: `訳:${segment.text}`, engine: 'plamo' as const };
+        }
+      }),
+    );
+
+    await session.translate();
+    const bar = document.querySelector<HTMLElement>('sakutto-bar');
+    await vi.waitFor(() => {
+      expect(session.state().done).toBeGreaterThan(0);
+      expect(uiShadow(bar)?.textContent).toContain(labels.barProgress(0, 1));
+    });
+    expect(session.state().done).toBeLessThan(1);
+    release();
+    await session.whenIdle();
+  });
+
   it('shows a bilingual line without rewriting the original nodes', async () => {
     document.documentElement.lang = 'en';
     document.body.innerHTML = '<p>Hello world</p>';
@@ -4940,6 +4971,56 @@ describe('page translation corrections', () => {
     expect(document.documentElement.style.paddingTop).toBe('12px');
     // The style stub would otherwise leak into later tests and change their block layout.
     vi.mocked(document.defaultView!.getComputedStyle).mockRestore();
+  });
+
+  it('pads the page by the bar height when the bar wraps onto more lines', async () => {
+    document.documentElement.lang = 'en';
+    document.documentElement.style.paddingTop = '';
+    document.body.innerHTML = '<p>Hello world</p>';
+    const view = document.defaultView as Window & { ResizeObserver?: unknown };
+    const previous = view.ResizeObserver;
+    let notify: () => void = () => undefined;
+    view.ResizeObserver = class {
+      constructor(callback: () => void) {
+        notify = callback;
+      }
+      observe(): void {}
+      disconnect(): void {}
+    };
+    let barHeight = 64;
+    const rect = vi
+      .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+      .mockImplementation(function (this: HTMLElement) {
+        return this.localName === 'sakutto-bar'
+          ? new DOMRect(0, 0, 390, barHeight)
+          : new DOMRect(0, 0, 0, 0);
+      });
+    try {
+      const session = start(
+        document,
+        immediate((text) => `訳:${text}`),
+      );
+
+      await session.translate();
+      await session.whenIdle();
+      expect(document.documentElement.style.paddingTop).toBe('64px');
+
+      barHeight = 88;
+      notify();
+      expect(document.documentElement.style.paddingTop).toBe('88px');
+
+      barHeight = 20;
+      notify();
+      expect(document.documentElement.style.paddingTop).toBe('40px');
+
+      session.restore();
+      expect(document.documentElement.style.paddingTop).toBe('');
+      notify();
+      expect(document.documentElement.style.paddingTop).toBe('');
+    } finally {
+      rect.mockRestore();
+      view.ResizeObserver = previous;
+    }
   });
 
   it('does not remember the site until access is granted', async () => {

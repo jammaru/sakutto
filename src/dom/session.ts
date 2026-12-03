@@ -143,6 +143,20 @@ const POINTER_RELEASE_WINDOW_MS = 80;
 /** Selections larger than this bound skip the already-translated check and prefetch. */
 const MAX_SELECTION_SCAN_NODES = 512;
 /**
+ * A block whose source text changes at least CHURN_THRESHOLD times within CHURN_WINDOW_MS
+ * (such as a live clock or counter) is treated as a moving widget and muted from retranslation
+ * until it stays quiet for CHURN_SETTLE_MS.
+ */
+const CHURN_WINDOW_MS = 15_000;
+const CHURN_THRESHOLD = 3;
+const CHURN_SETTLE_MS = 10_000;
+/**
+ * A page that immediately writes the original source text back after our paint (such as a
+ * DOM-owning MutationObserver) triggers a revert within this window, whereas a periodic
+ * re-render (e.g. every few seconds) stays outside it and keeps repainting from cache.
+ */
+const REVERT_WINDOW_MS = 500;
+/**
  * Defensive deduplication for duplicate native command delivery. Toggle would otherwise
  * translate and immediately restore, which looks like the shortcut doing nothing.
  */
@@ -300,6 +314,12 @@ interface Live {
   wire?: { source: string; codec: PlaceholderWire | null };
   /** What has arrived of each piece as the model wrote it, when its request left tags out. */
   partSent?: string[];
+  /** When this block's final translation was last written to the DOM. */
+  lastPaintedAt?: number;
+  /** Consecutive quick reverts back to `source` right after painting. */
+  quickReverts?: number;
+  /** True when the page repeatedly overwrote our translation with the source text. */
+  reverted?: boolean;
 }
 
 interface InflightBatch {
@@ -468,6 +488,7 @@ export class PageSession {
   private prefs: SessionPreferences;
   private labels: OverlayLabels;
   private detectedLanguage: string | null = null;
+  private disposed = false;
   private active = false;
   private paused = false;
   private pendingScans = 0;
@@ -499,6 +520,12 @@ export class PageSession {
    * blocks is covered by those blocks, and counting it would make every page look partial.
    */
   private readonly skippedBlocks = new Map<Element, string>();
+  /** Timestamps of recent source-changing mutations per block element, for churn detection. */
+  private readonly blockChanges = new WeakMap<Element, number[]>();
+  /** Live-updating blocks muted from retranslation until they stay quiet, mapped to their timer. */
+  private readonly churningBlocks = new Map<Element, ReturnType<typeof setTimeout>>();
+  /** Finalized blocks written in the current `editDom` turn, checked for immediate page reverts. */
+  private readonly recentlyWritten = new Set<Live>();
   private applying = 0;
   /** Set when a local-server request fails, so the bar can keep the Settings hint. */
   private serverFault = false;
@@ -642,12 +669,16 @@ export class PageSession {
       this.bindVisibility();
     };
     this.onPageHide = () => {
+      if (this.disposed) return;
       this.stopForNavigation();
     };
     this.onPageShow = (event: PageTransitionEvent) => {
-      if (!event.persisted) return;
+      if (this.disposed || !event.persisted) return;
       this.navigating = false;
-      if (this.active) this.scheduleScan();
+      if (!this.doc.hidden) this.paused = false;
+      if (!this.active) return;
+      this.pageController = new AbortController();
+      this.resumeAfterNavigation();
     };
     this.onPopState = () => {
       if (!this.active) return;
@@ -793,7 +824,7 @@ export class PageSession {
       glossaryKey(next.glossary) !== glossaryKey(previous.glossary);
     if (languageChanged && this.active) {
       this.retranslate();
-      void this.scanThenPump();
+      if (!this.navigating) void this.scanThenPump();
     }
   }
 
@@ -879,7 +910,7 @@ export class PageSession {
   }
 
   async translate(): Promise<void> {
-    if (this.active) return;
+    if (this.disposed || this.active) return;
     this.active = true;
     if (this.prefs.reveal === 'smooth') this.revealer.prime();
     this.serverFault = false;
@@ -941,10 +972,22 @@ export class PageSession {
     for (const item of this.live.values()) this.resetLive(item);
     this.live.clear();
     this.liveByBlock.clear();
+    this.skippedBlocks.clear();
+    this.recentlyWritten.clear();
+    this.clearChurningBlocks();
     this.selection = null;
     this.selectionShown = false;
     this.pointerDown = false;
     this.clearSelectionOffer();
+    if (this.selectionGrantTimer !== null) {
+      clearTimeout(this.selectionGrantTimer);
+      this.selectionGrantTimer = null;
+    }
+    if (this.scanTimer !== null) {
+      clearTimeout(this.scanTimer);
+      this.scanTimer = null;
+    }
+    this.skippedBlocks.clear();
     this.overlay.hideOriginal();
     this.overlay.hideSelection();
     this.overlay.hideSelectionIcon();
@@ -979,6 +1022,7 @@ export class PageSession {
   }
 
   translateSelection(text: string, rect?: DOMRect, reveal = true): void {
+    if (this.disposed) return;
     const mode = this.prefs.plainTextLineBreaks ?? 'none';
     // `none` is the historical path: trim the ends but keep the reader's internal
     // spacing exactly as the engine used to receive it. Other modes normalize first so
@@ -1056,7 +1100,7 @@ export class PageSession {
   }
 
   private offerSelection(): void {
-    if (this.selectionOffersSuppressed) return;
+    if (this.disposed || this.selectionOffersSuppressed) return;
     if (this.navigating || this.doc.hidden || this.pointerDown) return;
     const selected = this.readSelection();
     if (!selected) {
@@ -1254,6 +1298,8 @@ export class PageSession {
   }
 
   dispose(): void {
+    if (this.disposed) return;
+    this.disposed = true;
     this.restore();
     for (const observer of this.observers) observer.disconnect();
     this.observers = [];
@@ -1265,7 +1311,14 @@ export class PageSession {
     this.frameLoads.clear();
     this.historyUnpatch?.();
     this.historyUnpatch = null;
-    if (this.scanTimer !== null) clearTimeout(this.scanTimer);
+    if (this.scanTimer !== null) {
+      clearTimeout(this.scanTimer);
+      this.scanTimer = null;
+    }
+    if (this.selectionGrantTimer !== null) {
+      clearTimeout(this.selectionGrantTimer);
+      this.selectionGrantTimer = null;
+    }
     this.doc.removeEventListener('visibilitychange', this.onVisibility);
     this.doc.removeEventListener('scroll', this.onScroll, { capture: true });
     this.doc.defaultView?.removeEventListener('scroll', this.onScroll);
@@ -1296,12 +1349,14 @@ export class PageSession {
    * still reaches the console through the returned promise.
    */
   private scanThenPump(): Promise<void> {
+    if (this.disposed) return Promise.resolve();
     return this.requestScan().finally(() => {
-      if (this.active) this.pump();
+      if (!this.disposed && this.active && !this.navigating) this.pump();
     });
   }
 
   private async scanRoot(): Promise<void> {
+    if (this.disposed || !this.active || this.navigating) return;
     const roots: ParentNode[] = [];
     for (const document of collectDocuments(this.doc)) {
       roots.push(document);
@@ -1311,15 +1366,17 @@ export class PageSession {
     let index = 0;
     for (const root of roots) {
       for (const block of eachTranslatableBlock(root)) {
-        if (!this.active) return;
+        if (this.disposed || !this.active || this.navigating) return;
         this.addBlock(block, index);
         index += 1;
         if (index % SLICE_SIZE === 0) {
           if (this.hasVisibleProse()) this.pump();
           await new Promise((resolve) => setTimeout(resolve, 0));
+          if (this.disposed || !this.active || this.navigating) return;
         }
       }
     }
+    if (this.disposed || !this.active || this.navigating) return;
     this.bindObservers();
     this.bindVisibility();
   }
@@ -1331,10 +1388,24 @@ export class PageSession {
    * prose but that produced no job is reported, so a page whose collector found too
    * little can no longer present "Translated" over an English column.
    */
+  private hasOwnedSlotAncestor(block: Element, model: SegmentModel): boolean {
+    const slots = new Set(allSlots(model).map((slot) => slot.node));
+    if (slots.size === 0) return false;
+    for (let current = block.parentElement; current; current = current.parentElement) {
+      const ancestor = this.liveByBlock.get(current);
+      if (!ancestor?.model) continue;
+      for (const slot of allSlots(ancestor.model)) {
+        if (slots.has(slot.node)) return true;
+      }
+    }
+    return false;
+  }
+
   private addBlock(block: Element, index: number): void {
-    if (this.liveByBlock.has(block)) return;
+    if (this.liveByBlock.has(block) || this.churningBlocks.has(block)) return;
 
     const model = buildSegment(block);
+    if (model && this.hasOwnedSlotAncestor(block, model)) return;
     if (
       isAlreadyTargetLanguage(
         block,
@@ -1487,9 +1558,26 @@ export class PageSession {
 
   private stopForNavigation(): void {
     this.navigating = true;
+    if (this.scanTimer !== null) {
+      clearTimeout(this.scanTimer);
+      this.scanTimer = null;
+    }
     this.invalidatePaints();
     this.pageController?.abort();
+    this.pageController = null;
     this.queue.clear();
+    for (const item of this.live.values()) {
+      if (item.state !== 'queued') continue;
+      item.state = 'idle';
+      item.partText = [];
+      item.partFinal = [];
+      item.partError = [];
+      this.keepFinalShownParts(item);
+      if (item.model) {
+        this.revealer.forget(item.model.block);
+        item.model.block.removeAttribute('data-sakutto-pending');
+      }
+    }
     this.selection = null;
     this.selectionShown = false;
     this.clearSelectionOffer();
@@ -1497,6 +1585,22 @@ export class PageSession {
     this.overlay.hideSelectionIcon();
     this.overlay.hideOriginal();
     this.abortBatches(() => true, false);
+    this.resolveIdle();
+  }
+
+  private resumeAfterNavigation(): void {
+    this.forgetDisconnected();
+    for (const item of this.live.values()) {
+      if (item.role !== 'page' || item.state === 'done' || item.state === 'running') continue;
+      if (item.streamed && !item.translation && item.model) this.resetLive(item);
+      else if (item.model) this.revealer.forget(item.model.block);
+      this.enqueue(item, true);
+    }
+    this.publishState();
+    this.pump();
+    void this.requestScan().then(() => {
+      if (!this.disposed && this.active && !this.navigating) this.pump();
+    });
   }
 
   private allocateId(): string {
@@ -1569,6 +1673,10 @@ export class PageSession {
   }
 
   private pump(): void {
+    if (this.disposed) {
+      this.resolveIdle();
+      return;
+    }
     if (this.modelMissingFault) {
       this.resolveIdle();
       return;
@@ -1658,6 +1766,7 @@ export class PageSession {
       const next = peeked.value;
       if (next.role !== 'page' || next.lang !== first.lang) break;
       if (next.heading || next.solo) break;
+      if ((first.band === 'visible') !== (next.band === 'visible')) break;
       if (peeked.priority > firstPriority + PACK_PRIORITY_SLACK) break;
       const added = estimateTokens(next.source);
       const nextPlaceholders = openPlaceholderCount(next.source);
@@ -1680,8 +1789,9 @@ export class PageSession {
 
   private async runBatch(entry: InflightBatch): Promise<void> {
     const { controller, items: batch, priority } = entry;
-    const signal = this.pageController
-      ? AbortSignal.any([this.pageController.signal, controller.signal])
+    const pageSignal = this.pageController?.signal ?? null;
+    const signal = pageSignal
+      ? AbortSignal.any([pageSignal, controller.signal])
       : controller.signal;
     const token = ++this.nextBatchToken;
     for (const item of batch) item.batchToken = token;
@@ -1870,7 +1980,7 @@ export class PageSession {
       // The last `complete()` of this batch already ran inside the loop above, before this
       // time was added, so the payload has to be rewritten once the batch's cost is known.
       this.writePerf();
-      const sessionStopped = this.pageController?.signal.aborted === true;
+      const sessionStopped = pageSignal?.aborted === true;
       for (const item of batch) {
         if (item.batchToken !== token || item.state !== 'running') {
           if (item.batchToken === token) this.showSelectionFailure(item, signal);
@@ -2783,6 +2893,8 @@ export class PageSession {
       item.streamed = true;
       this.shown.delete(model.block);
     } else {
+      item.lastPaintedAt = performance.now();
+      this.recentlyWritten.add(item);
       this.shown.set(model.block, shownAs(text, bilingual));
     }
   }
@@ -2818,6 +2930,10 @@ export class PageSession {
     this.pace = null;
     this.invalidatePaints();
     this.abortRunning(false);
+    if (this.active && !this.navigating && !this.pageController) {
+      this.pageController = new AbortController();
+    }
+    if (this.active) this.doc.documentElement.lang = this.prefs.targetLanguage;
     const target = isPlamoOnlyTarget(this.prefs.targetLanguage)
       ? null
       : canonicalPageLanguage(this.prefs.targetLanguage);
@@ -2833,6 +2949,9 @@ export class PageSession {
       item.flatten = false;
       item.attempts = 0;
       item.failures = 0;
+      item.reverted = false;
+      item.quickReverts = 0;
+      delete item.lastPaintedAt;
       item.partText = [];
       item.partFinal = [];
       item.partError = [];
@@ -2955,9 +3074,11 @@ export class PageSession {
         item.partText = [];
         item.partFinal = [];
         item.partError = [];
+        if (batch.streaming) this.restorePaintedSource(item);
         // Every piece is requested again after this abort. No mark from the interrupted
         // attempt may block the replacement partials, and no stale flush may fire later.
         this.keepFinalShownParts(item);
+        if (this.navigating && item.model) this.revealer.forget(item.model.block);
         item.model?.block.removeAttribute('data-sakutto-pending');
         if (requeue && this.active && !this.navigating) this.enqueue(item);
       }
@@ -2972,6 +3093,7 @@ export class PageSession {
     } finally {
       queueMicrotask(() => {
         this.applying = Math.max(0, this.applying - 1);
+        if (this.applying === 0) this.checkPostApplyReverts();
       });
     }
   }
@@ -3123,7 +3245,7 @@ export class PageSession {
     }
     const base =
       view.pending > 0
-        ? this.labels.barProgress(view.done, view.total)
+        ? this.labels.barProgress(wholeBlocks(view), view.total)
         : view.skipped > 0
           ? this.labels.barPartial(view.skipped)
           : this.labels.barDone;
@@ -3239,6 +3361,7 @@ export class PageSession {
   }
 
   private publishState(): void {
+    if (this.disposed) return;
     const root = this.doc.documentElement;
     if (!this.active) {
       delete root.dataset.sakuttoState;
@@ -3255,8 +3378,7 @@ export class PageSession {
         ? 'partial'
         : 'translated'
       : 'translating';
-    const blocksDone = Math.min(view.total, Math.floor(view.done));
-    root.dataset.sakuttoProgress = `${String(blocksDone)}/${String(view.total)}`;
+    root.dataset.sakuttoProgress = `${String(wholeBlocks(view))}/${String(view.total)}`;
     if (view.tokensPerSecond !== null && view.segmentsPerSecond !== null) {
       root.dataset.sakuttoRate = `${formatRate(view.tokensPerSecond)} tok/s, ${formatRate(view.segmentsPerSecond)} seg/s`;
     } else {
@@ -3311,9 +3433,22 @@ export class PageSession {
     for (const record of records) {
       if (record.type === 'characterData') {
         if (this.isExpectedText(record.target)) continue;
+        const muted = this.churningAncestor(record.target);
+        if (muted) {
+          this.armChurnSettle(muted);
+          continue;
+        }
         external = true;
         const block = this.blockOf(record.target);
         if (block) stale.add(block);
+        continue;
+      }
+      const mutedTarget = this.churningAncestor(record.target);
+      if (mutedTarget) {
+        const changed =
+          [...record.addedNodes].some((node) => !this.isOwnNode(node)) ||
+          [...record.removedNodes].some((node) => !this.isOwnNode(node));
+        if (changed) this.armChurnSettle(mutedTarget);
         continue;
       }
       for (const node of record.addedNodes) {
@@ -3423,6 +3558,7 @@ export class PageSession {
         );
         return;
       }
+      if (this.noteBlockChurn(block, existing)) return;
       // X swapped this tweet's text while its request was in flight — show-more expanded
       // it or the virtual list recycled the cell. The in-flight output belongs to the old
       // source. Abort only that batch, requeue its other items, restore whatever a partial
@@ -3435,6 +3571,22 @@ export class PageSession {
       return;
     }
     if (model && model.source === existing.source) {
+      if (existing.reverted) return;
+      if (existing.state === 'done' && existing.translation.trim().length > 0) {
+        const elapsed =
+          existing.lastPaintedAt !== undefined
+            ? performance.now() - existing.lastPaintedAt
+            : Number.POSITIVE_INFINITY;
+        if (elapsed < REVERT_WINDOW_MS) {
+          existing.quickReverts = (existing.quickReverts ?? 0) + 1;
+          if (existing.quickReverts >= 2) {
+            this.markReverted(existing);
+            return;
+          }
+        } else {
+          existing.quickReverts = 0;
+        }
+      }
       // React can replace the children while keeping this block mounted. Rebind the live
       // segment to those new nodes, then put back cached output the reconciliation removed.
       // A later scan would skip this already-known block and leave the source text bare.
@@ -3447,6 +3599,7 @@ export class PageSession {
       }
       return;
     }
+    if (this.noteBlockChurn(block, existing)) return;
     const index = existing.index;
     // Dropping the old reveal reports it settled. Keep that report back until the
     // replacement is queued, or whenIdle() would see an idle page in between.
@@ -3483,6 +3636,108 @@ export class PageSession {
     for (const item of left) this.forgetLive(item, false);
   }
 
+  private noteBlockChurn(block: Element, existing: Live): boolean {
+    const now = performance.now();
+    const cutoff = now - CHURN_WINDOW_MS;
+    const history = (this.blockChanges.get(block) ?? []).filter((at) => at >= cutoff);
+    history.push(now);
+    this.blockChanges.set(block, history);
+    if (history.length < CHURN_THRESHOLD) return false;
+    this.muteChurningBlock(block, existing);
+    return true;
+  }
+
+  private muteChurningBlock(block: Element, existing: Live): void {
+    if (existing.state === 'running') {
+      this.abortBatches((batch) => batch.items.includes(existing), true, new Set([existing]));
+    }
+    this.forgetLive(existing, false);
+    this.skippedBlocks.delete(block);
+    this.armChurnSettle(block);
+    this.publishState();
+  }
+
+  private armChurnSettle(block: Element): void {
+    const existing = this.churningBlocks.get(block);
+    if (existing !== undefined) clearTimeout(existing);
+    const timer = (this.doc.defaultView ?? globalThis).setTimeout(() => {
+      this.churningBlocks.delete(block);
+      if (this.active && !this.navigating && block.isConnected) this.scheduleScan();
+    }, CHURN_SETTLE_MS);
+    this.churningBlocks.set(block, timer);
+  }
+
+  private clearChurningBlocks(): void {
+    for (const timer of this.churningBlocks.values()) clearTimeout(timer);
+    this.churningBlocks.clear();
+  }
+
+  private churningAncestor(node: Node): Element | null {
+    if (this.churningBlocks.size === 0) return null;
+    const start = node instanceof Element ? node : node.parentElement;
+    for (let current: Element | null = start; current; current = current.parentElement) {
+      if (this.churningBlocks.has(current)) return current;
+    }
+    return null;
+  }
+
+  private checkPostApplyReverts(): void {
+    if (this.recentlyWritten.size === 0) return;
+    const items = [...this.recentlyWritten];
+    this.recentlyWritten.clear();
+    if (!this.active) return;
+    for (const item of items) {
+      if (item.role !== 'page' || item.state !== 'done' || item.translation.trim().length === 0) {
+        continue;
+      }
+      if (!this.ownsBlock(item) || !item.model?.block.isConnected) continue;
+      if (this.isBlockReverted(item)) this.markReverted(item);
+    }
+  }
+
+  private isBlockReverted(item: Live): boolean {
+    const model = item.model;
+    if (!model || !model.block.isConnected) return false;
+    const block = model.block;
+    const bilingual = this.prefs.display === 'bilingual' && this.keepsOriginalVisible(item);
+    if (bilingual) return block.querySelector(`:scope > ${LINE_TAG}`) === null;
+    const intact =
+      allSlots(model).every(
+        (slot) =>
+          slot.node.isConnected && this.expected.get(slot.node) === (slot.node.nodeValue ?? ''),
+      ) &&
+      item.created.every(
+        (node) => node.isConnected && this.expected.get(node) === (node.nodeValue ?? ''),
+      );
+    if (intact) return false;
+    const rebuilt = buildSegment(block);
+    return rebuilt !== null && rebuilt.source === item.source;
+  }
+
+  private markReverted(item: Live): void {
+    const block = item.model?.block;
+    if (block) {
+      this.revealer.forget(block);
+      this.shown.delete(block);
+      this.editDom(() => {
+        removeTranslationUi(block);
+        block.removeAttribute('data-sakutto-pending');
+        block.removeAttribute('data-sakutto-engine');
+        block.removeAttribute('data-sakutto-id');
+      });
+      this.skippedBlocks.set(block, block.textContent ?? '');
+    }
+    item.reverted = true;
+    item.streamed = false;
+    item.translation = '';
+    item.engine = null;
+    item.state = 'done';
+    item.partText = [];
+    item.partFinal = [];
+    item.partError = [];
+    this.publishState();
+  }
+
   private forgetDisconnected(): void {
     let running = false;
     for (const [block, item] of this.liveByBlock) {
@@ -3497,9 +3752,10 @@ export class PageSession {
   }
 
   private scheduleScan(): void {
-    if (this.scanTimer !== null) return;
+    if (this.disposed || this.scanTimer !== null) return;
     this.scanTimer = setTimeout(() => {
       this.scanTimer = null;
+      if (this.disposed) return;
       void this.scanThenPump();
     }, this.debounceMs);
   }
@@ -3511,6 +3767,7 @@ export class PageSession {
    * disappeared are dropped, so a long page does not pay for a full teardown per scan.
    */
   private bindObservers(): void {
+    if (this.disposed) return;
     const documents = collectDocuments(this.doc);
     this.forgetLeftDocuments(new Set(documents));
     const roots = new Set<Node>();
@@ -3646,6 +3903,7 @@ export class PageSession {
   }
 
   private bindVisibility(): void {
+    if (this.disposed) return;
     for (const observer of this.visibilities.values()) observer.disconnect();
     this.visibilities.clear();
 
@@ -3708,7 +3966,23 @@ export class PageSession {
       if (item.state === 'queued') queued.push(item);
     }
     if (this.selection?.state === 'queued') queued.push(this.selection);
-    for (const item of queued) this.queue.enqueue(item, this.priorityOf(item));
+    let hasQueuedVisible = false;
+    for (const item of queued) {
+      if (item.role === 'page' && item.band === 'visible') hasQueuedVisible = true;
+      this.queue.enqueue(item, this.priorityOf(item));
+    }
+    if (hasQueuedVisible) {
+      const cpuTier = this.prefs.tier !== 'g' && this.prefs.engineSource !== 'local-server';
+      // When scrolling brings untranslated text into view, yield queued far-only batches
+      // immediately; on single-slot CPU tiers also preempt a streaming far-only batch so
+      // the reader does not wait tens of seconds behind off-screen work.
+      this.abortBatches(
+        (batch) =>
+          (cpuTier || !batch.streaming) &&
+          batch.items.every((item) => item.role === 'page' && item.band === 'far'),
+        true,
+      );
+    }
     this.pump();
   }
 
@@ -4246,4 +4520,9 @@ function blockFromEvent(event: Event): Element | null {
     if (closest) return closest;
   }
   return null;
+}
+
+/** Finished blocks as a whole count; `done` also carries half credit for text on screen. */
+function wholeBlocks(view: PageViewState): number {
+  return Math.min(view.total, Math.floor(view.done));
 }
