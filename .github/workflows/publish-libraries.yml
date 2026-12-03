@@ -34,6 +34,8 @@ jobs:
       - run: pnpm install --frozen-lockfile
 
       - uses: ./.github/actions/build-wllama
+        with:
+          from-source: true
 
       - name: Check the tag against every package version
         env:
