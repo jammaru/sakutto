@@ -218,7 +218,7 @@ The model file is not bundled. You can remove it and clear the translation cache
 | `scripting`        | Injects the content script into the active tab after you ask for a translation.      |
 | `contextMenus`     | Adds page, selection, image, and PDF translation to the right-click menu.            |
 
-The release package asks for two narrow install-time host permissions, `https://raw.githubusercontent.com/*` and `https://media.githubusercontent.com/*`, because a GitHub PDF preview downloads its file through one of those hosts and `activeTab` cannot cover the redirect. Optional host permissions (`https://*/*` and `http://*/*`) are requested only when you turn on automatic translation for a site, enable video captions, add a custom caption site, or enable the Gmail/Outlook mail banner. Nothing is granted for every site at install time. Apart from those GitHub download hosts, the PDF reader reads the file from the origin the `activeTab` grant already covers. Access to a local server is also optional.
+The release package asks for no install-time host permissions. Optional host permissions (`https://*/*` and `http://*/*`) are requested only when you turn on automatic translation for a site, enable video captions, add a custom caption site, or enable the Gmail/Outlook mail banner. Nothing is granted for every site at install time. The PDF reader adds no install-time permission: it reads the file from the origin the `activeTab` grant already covers, while a PDF on a GitHub preview page needs the all-sites choice because GitHub redirects the file to its download host. Access to a local server is also optional.
 
 ## Development
 
@@ -235,7 +235,7 @@ pnpm build:firefox  # .output/firefox-mv3
 <details>
 <summary><strong>Build and package details</strong></summary>
 
-`pnpm build:wllama` compiles the pinned wllama commit `d275dac` inside the `emscripten/emsdk:4.0.20` container. The wasm, workers, and model weights are not committed. `pnpm build` and `pnpm zip` refuse to run until that build has been verified. `pnpm zip` also checks that the package contains the runtime and licence texts, and that it does not contain model weights, source maps, or unexpected install-time host permissions.
+`pnpm build:wllama` compiles the pinned wllama commit `d275dac` inside the `emscripten/emsdk:4.0.20` container. The wasm, workers, and model weights are not committed. `pnpm build` and `pnpm zip` refuse to run until that build has been verified. `pnpm zip` also checks that the package contains the runtime and licence texts, and that it does not contain model weights, source maps, or install-time host permissions.
 
 ```bash
 pnpm dev            # development build

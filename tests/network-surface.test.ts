@@ -160,10 +160,10 @@ describe('network surface', () => {
    * `download.ts` is the model. `pdf-store.ts` fetches the PDF the tab is showing; `pdf-detect.ts`
    * may HEAD/GET that same URL for `Content-Type` when the path does not end in `.pdf`. A PDF
    * is drawn in Chrome's viewer, which no content script can read, so the extension asks for
-   * the document the tab is showing. A preview page can first resolve to its canonical download
-   * URL — GitHub's raw route is the one case — and the bytes go no further than the extension's
-   * own storage. Its own test below pins that shape: no upload and nothing sent anywhere but
-   * the document origin and the download host that origin selects.
+   * the same URL the tab is showing. That request goes to the site the reader is already on,
+   * with the credentials the tab already has, and the bytes go no further than the extension's
+   * own storage. Its own test below pins that shape — no upload, no third-party host, nothing
+   * sent anywhere but that one origin.
    */
   it('keeps every network sink in the model download and the PDF reader', () => {
     const reaching = files.filter(

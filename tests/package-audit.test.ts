@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { UI_LOCALES } from '../src/shared/locales.ts';
 import {
+  INSTALL_HOST_PERMISSIONS_FORBIDDEN,
   REQUIRED_ENTRIES,
   REQUIRED_INSTALL_HOSTS,
   REQUIRED_LOCALES,
@@ -104,25 +105,46 @@ describe('auditPackage', () => {
     expect(problems).toContain('unexpected tests/support/rotated-body-pdf.ts');
   });
 
-  it('accepts exactly the narrow GitHub download hosts at install time', () => {
-    expect(REQUIRED_INSTALL_HOSTS).toEqual([
-      'https://raw.githubusercontent.com/*',
-      'https://media.githubusercontent.com/*',
-    ]);
-    expect(auditPackage(COMPLETE, manifest())).toEqual([]);
-    expect(auditPackage(COMPLETE, manifest({ host_permissions: [] }))).toContain(
-      'host_permissions ',
-    );
+  it('accepts a release manifest with no install-time host access', () => {
+    expect(REQUIRED_INSTALL_HOSTS).toEqual([]);
+    expect(auditPackage(COMPLETE, manifest({ host_permissions: [] }))).toEqual([]);
   });
 
-  it('rejects broader or unrelated install-time host access, including a mail host', () => {
-    for (const tooBroad of [['https://*/*'], ['https://mail.google.com/*']]) {
-      const problems = auditPackage(COMPLETE, manifest({ host_permissions: tooBroad }));
-      expect(problems).toContain(`host_permissions ${tooBroad.join(',')}`);
+  it('rejects any install-time host access, including GitHub and mail hosts', () => {
+    for (const hosts of [
+      ['https://*/*'],
+      ['https://mail.google.com/*'],
+      ['https://raw.githubusercontent.com/*'],
+      ['https://media.githubusercontent.com/*'],
+    ]) {
+      const problems = auditPackage(COMPLETE, manifest({ host_permissions: hosts }));
+      expect(problems).toContain(
+        `host_permissions ${hosts.join(',')}: ${INSTALL_HOST_PERMISSIONS_FORBIDDEN}`,
+      );
     }
   });
 
-  it('rejects a static mail content script in the release package', () => {
+  it('rejects a new manifest permission beyond the explicit allow-list', () => {
+    const problems = auditPackage(
+      COMPLETE,
+      manifest({
+        permissions: [
+          'offscreen',
+          'storage',
+          'unlimitedStorage',
+          'activeTab',
+          'scripting',
+          'contextMenus',
+          'downloads',
+        ],
+      }),
+    );
+    expect(problems).toContain(
+      `permissions offscreen,storage,unlimitedStorage,activeTab,scripting,contextMenus,downloads: expected only offscreen,storage,unlimitedStorage,activeTab,scripting,contextMenus; ${INSTALL_HOST_PERMISSIONS_FORBIDDEN}`,
+    );
+  });
+
+  it('rejects any static content script match in the release package', () => {
     const problems = auditPackage(
       COMPLETE,
       manifest({
@@ -132,7 +154,9 @@ describe('auditPackage', () => {
         ],
       }),
     );
-    expect(problems).toEqual(['static mail content_scripts https://mail.google.com/*']);
+    expect(problems).toEqual([
+      `content_scripts matches https://mail.google.com/*,https://example.com/*: ${INSTALL_HOST_PERMISSIONS_FORBIDDEN}`,
+    ]);
   });
 
   /**

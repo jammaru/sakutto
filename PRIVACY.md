@@ -10,7 +10,7 @@ Sakutto is an unofficial extension for Chrome and Firefox that translates web pa
 - There is no account, no advertising, and no analytics or telemetry.
 - The developer does not receive the pages you translate, your selections, your glossary, or the translations.
 - The only files the extension downloads from a third-party host are the PLaMo and PP-OCRv6 model weights, from Hugging Face. A local server you start is a separate optional path.
-- To translate a PDF, the extension reads the PDF file from the site the tab is already showing. A preview page can redirect that request to the service's download host — for GitHub, `raw.githubusercontent.com` or `media.githubusercontent.com` — but it goes nowhere else.
+- To translate a PDF, the extension reads the PDF file from the site the tab is already showing. That request goes to that site and nowhere else.
 - You can delete the model and clear the translation cache in the extension's settings, or remove the extension.
 
 ## About this extension
@@ -25,7 +25,7 @@ That text is used only to produce a translation. By default that happens on your
 
 For a scanned PDF page with no usable text layer, Sakutto renders that page and recognizes its text on your device with PP-OCRv6. Pages with a usable text layer do not run OCR. When you choose Translate image from an image's context menu, Sakutto reads the image pixels on your device. It first tries the image's existing canvas data or an anonymous CORS read; if those fail, it captures the visible tab using the one-time activeTab grant from that click and crops the image area. No image-origin host permission is requested, and OCR pixels and recognized text are not uploaded.
 
-When you open a PDF in the extension's reader, the extension reads the PDF file, not the page text: Chrome draws a PDF in its own viewer, which no extension can read. The file is fetched once from the address the tab already shows — a preview page first resolves to its download address — with the cookies the browser already has for each requested host, stored inside the extension on your device, and deleted when the reader tab closes. Reloading the reader tab is a close-and-open of that page, so the original PDF tab (or a file you pick) is needed again. If a tab cannot report that it closed, a leftover copy is removed within a day. It is not uploaded anywhere.
+When you open a PDF in the extension's reader, the extension reads the PDF file, not the page text: Chrome draws a PDF in its own viewer, which no extension can read. The file is fetched once from the address the tab already shows, with the cookies that tab already has, stored inside the extension on your device, and deleted when the reader tab closes. Reloading the reader tab is a close-and-open of that page, so the original PDF tab (or a file you pick) is needed again. If a tab cannot report that it closed, a leftover copy is removed within a day. It is not uploaded anywhere. A PDF on a GitHub preview page needs the all-sites choice because GitHub redirects the file to its download host.
 
 ## What is not collected
 
@@ -47,7 +47,7 @@ Settings can switch PLaMo requests from the built-in on-device engine to an expe
 
 The extension's own network requests for the built-in engines are the PLaMo and PP-OCRv6 model downloads from Hugging Face. Hugging Face, and the network that serves the file, can see your IP address and that a model file was requested. They do not receive the page text, your selections, your glossary, or your translations.
 
-Opening a PDF makes one request for the document the PDF tab is already showing, with the cookies the browser already has for each requested host. A preview page can redirect that request to its service's download host; GitHub uses `raw.githubusercontent.com` or, for a Git LFS file, `media.githubusercontent.com`. That service already served you that file, so it learns nothing new from the request; the extension adds no parameters and sends no body. The file is never passed on to the developer or to any other server.
+Opening a PDF makes one request to the site the PDF tab is already on, asking for the same address the tab is showing, with the cookies that tab already has. That site already served you that file, so it learns nothing new from the request; the extension adds no parameters and sends no body. The file is never passed on to the developer or to any other server.
 
 If you enable a local server, the extension also sends translation requests to the address you set. That process can see the text being translated. The developer does not receive it.
 
@@ -73,7 +73,7 @@ The extension tries not to translate text you are typing into a form field, and 
 
 ## Permissions
 
-The extension is not given access to every site when you install it. The release package asks for two narrow install-time hosts, `https://raw.githubusercontent.com/*` and `https://media.githubusercontent.com/*`, because GitHub PDF previews redirect their file download to one of them and the one-time `activeTab` grant cannot cover that redirect; no content script runs on those hosts. Image translation adds no host permission: its captureVisibleTab fallback uses only the activeTab grant from the image context-menu click. A one-time translation of the current tab uses the access the browser grants for that action. Access to any particular site is optional, and is requested only when you turn that site on for automatic translation, when you turn on video caption translation (YouTube and X), when you add a custom caption site, or when you enable the Gmail/Outlook message banner from the popup or Settings. When the all-sites choice is on, its single grant already covers those sites and no further prompt appears. There is also one all-sites choice, off by default: turning it on grants optional access to http/https pages so the selection button and the shortcuts are on the page from page load, with no per-site step. You can revoke it with the same control or from the browser's extension permission settings. This choice only lets the extension run its content script on pages; it does not upload page text, which still stays on your device as everywhere else in this policy. Access to a local server is also optional. It is requested when you turn that engine on or change a loopback address, and for a remote address only after you confirm the warning checkbox.
+The extension is not given access to every site when you install it. The release package asks for no install-time host access. Image translation adds no host permission: its captureVisibleTab fallback uses only the activeTab grant from the image context-menu click. A one-time translation of the current tab uses the access the browser grants for that action. Access to any particular site is optional, and is requested only when you turn that site on for automatic translation, when you turn on video caption translation (YouTube and X), when you add a custom caption site, or when you enable the Gmail/Outlook message banner from the popup or Settings. When the all-sites choice is on, its single grant already covers those sites and no further prompt appears. There is also one all-sites choice, off by default: turning it on grants optional access to http/https pages so the selection button and the shortcuts are on the page from page load, with no per-site step. You can revoke it with the same control or from the browser's extension permission settings. This choice only lets the extension run its content script on pages; it does not upload page text, which still stays on your device as everywhere else in this policy. Access to a local server is also optional. It is requested when you turn that engine on or change a loopback address, and for a remote address only after you confirm the warning checkbox.
 
 ## Limited Use
 
@@ -95,7 +95,7 @@ Sakutto は、端末の中でウェブページを翻訳する、Chrome と Fire
 - アカウントはありません。広告も、分析も、テレメトリもありません。
 - 開発者は、翻訳したページ、選択範囲、用語集、訳文を受け取りません。
 - 拡張機能が取得するファイルは、Hugging Face から取る PLaMo と PP-OCRv6 のモデルだけです。自分で起動したローカルサーバーは、それとは別の任意の経路です。
-- PDF を翻訳するときは、そのタブが表示しているサイトから PDF ファイルを読みます。プレビューページでは、そのサービスのダウンロードホスト（GitHub では `raw.githubusercontent.com` または `media.githubusercontent.com`）へリダイレクトされることがありますが、それ以外へは行きません。
+- PDF を翻訳するときは、そのタブが表示しているサイトから PDF ファイルを読みます。この通信はそのサイトに対してだけで、ほかへは行きません。
 - 設定画面でモデルを削除し、翻訳キャッシュを消せます。拡張機能を削除する方法もあります。
 
 ## この拡張機能について
@@ -110,7 +110,7 @@ Sakutto は非公式の拡張機能です。Preferred Networks, Inc. の製品�
 
 スキャンしたPDFで利用できるテキスト層がないページは、そのページを描画して PP-OCRv6 で端末内文字認識を行います。利用できるテキスト層があるページでは OCR を実行しません。画像の右クリックメニューで「画像を翻訳」を選んだときも、画像のピクセルを端末内で読みます。最初に既存の canvas データまたは匿名 CORS での読み取りを試し、失敗した場合はそのクリックによる一度だけの activeTab 許可で表示中のタブをキャプチャし、画像の領域だけを切り出します。画像配信元のホスト権限は追加せず、OCR のピクセルと認識した文字をアップロードすることもありません。
 
-PDF を拡張機能のリーダーで開いたときは、ページの文字ではなく PDF ファイルそのものを読みます。Chrome は PDF を専用のビューアで描くため、拡張機能からは本文を読めないからです。ファイルは、そのタブがすでに表示しているアドレス（プレビューページでは先にダウンロード用アドレスへ解決します）から一度だけ、要求した各ホストについてブラウザがすでに持っている Cookie 付きで取得し、端末の拡張機能の中に保存し、リーダーのタブを閉じたときに削除します。リーダーを再読み込みするとそのコピーは消えるので、元の PDF のタブ（またはファイルの選択）から開き直します。タブが閉じたことを伝えられなかった残りは、1日以内に消します。どこかへ送ることはありません。
+PDF を拡張機能のリーダーで開いたときは、ページの文字ではなく PDF ファイルそのものを読みます。Chrome は PDF を専用のビューアで描くため、拡張機能からは本文を読めないからです。ファイルは、そのタブがすでに表示しているアドレスから一度だけ、そのタブがすでに持っている Cookie 付きで取得し、端末の拡張機能の中に保存し、リーダーのタブを閉じたときに削除します。リーダーを再読み込みするとそのコピーは消えるので、元の PDF のタブ（またはファイルの選択）から開き直します。タブが閉じたことを伝えられなかった残りは、1日以内に消します。どこかへ送ることはありません。GitHub のプレビューページの PDF は、GitHub がファイルをダウンロードホストへリダイレクトするため、すべてのサイトへの任意の許可が必要です。
 
 ## 収集しないもの
 
@@ -132,7 +132,7 @@ Firefox ではそれらの Chrome の機能は使いません。PLaMo が対応�
 
 内蔵エンジンについての、この拡張機能自身が行う通信は、Hugging Face からの PLaMo と PP-OCRv6 のモデルの取得です。Hugging Face と、ファイルを配信するネットワークには、IP アドレスと、モデルのファイルが要求されたことが伝わります。ページの本文、選択範囲、用語集、訳文は伝わりません。
 
-PDF を開くときは、その PDF のタブがすでに表示している文書を 1 回だけ、要求した各ホストについてブラウザがすでに持っている Cookie 付きで要求します。プレビューページでは、そのサービスのダウンロードホストへリダイレクトされることがあり、GitHub は `raw.githubusercontent.com`、Git LFS のファイルでは `media.githubusercontent.com` を使います。そのサービスは元々そのファイルを配信しているので、この要求で新たに分かることはありません。拡張機能はパラメータを足さず、本文も送りません。取得したファイルを開発者や他のサーバーへ渡すこともありません。
+PDF を開くときは、その PDF のタブがすでに表示しているサイトへ 1 回だけ、同じアドレスを、そのタブがすでに持っている Cookie 付きで要求します。そのサイトは元々そのファイルを配信しているので、この要求で新たに分かることはありません。拡張機能はパラメータを足さず、本文も送りません。取得したファイルを開発者や他のサーバーへ渡すこともありません。
 
 ローカルサーバーを有効にすると、設定したアドレスへ翻訳リクエストも送ります。そのプロセスは翻訳する文字を見られます。開発者は受け取りません。
 
@@ -158,7 +158,7 @@ Chrome ウェブストアまたは addons.mozilla.org から入れた場合、�
 
 ## 権限
 
-インストールした時点で、すべてのサイトへのアクセスが与えられるわけではありません。リリース版では、インストール時のホストとして `https://raw.githubusercontent.com/*` と `https://media.githubusercontent.com/*` の 2 件だけを要求します。GitHub の PDF プレビューはファイルのダウンロードをどちらかへリダイレクトし、一回だけの `activeTab` 許可ではそのリダイレクト先をカバーできないためです。これらのホストで content script は動かしません。画像翻訳でもホスト権限は追加せず、captureVisibleTab による予備の取得では、画像の右クリックメニューを選んだときの activeTab 許可だけを使います。今開いているタブの一回だけの翻訳には、その操作に対してブラウザが与えるアクセスを使います。特定のサイトへのアクセスは任意で、そのサイトの自動翻訳をオンにしたとき、動画字幕翻訳をオンにしたとき（YouTube と X）、独自の字幕サイトを追加したとき、または Gmail / Outlook のメッセージバナーをポップアップか設定から有効にしたときに要求します。すべてのサイトの選択がオンのときは、その1回の許可でこれらのサイトもまかなわれ、追加の確認は表示されません。すべてのサイトを選ぶ任意の設定もあり、既定ではオフです。これをオンにすると http/https ページへの任意のアクセスが一度だけ許可され、選択翻訳のボタンとショートカットがページの読み込み時から使えるようになります。サイトごとの操作は不要です。同じ設定をオフにするか、ブラウザーの拡張機能の権限設定から取り消せます。この設定がするのは拡張機能の content script をページで動かすことだけです。ページの本文がどこかに送られることはなく、このポリシーの他の部分と同じく、ローカルサーバーを設定しない限り翻訳は端末の中で行われます。ローカルサーバーへのアクセスも任意です。そのエンジンをオンにしたときやループバックのアドレスを変えたときに要求し、この端末ではない URL では警告のチェックを確認したあとで要求します。
+インストールした時点で、すべてのサイトへのアクセスが与えられるわけではありません。リリース版ではインストール時のホストアクセスを要求しません。画像翻訳でもホスト権限は追加せず、captureVisibleTab による予備の取得では、画像の右クリックメニューを選んだときの activeTab 許可だけを使います。今開いているタブの一回だけの翻訳には、その操作に対してブラウザが与えるアクセスを使います。特定のサイトへのアクセスは任意で、そのサイトの自動翻訳をオンにしたとき、動画字幕翻訳をオンにしたとき（YouTube と X）、独自の字幕サイトを追加したとき、または Gmail / Outlook のメッセージバナーをポップアップか設定から有効にしたときに要求します。すべてのサイトの選択がオンのときは、その1回の許可でこれらのサイトもまかなわれ、追加の確認は表示されません。すべてのサイトを選ぶ任意の設定もあり、既定ではオフです。これをオンにすると http/https ページへの任意のアクセスが一度だけ許可され、選択翻訳のボタンとショートカットがページの読み込み時から使えるようになります。サイトごとの操作は不要です。同じ設定をオフにするか、ブラウザーの拡張機能の権限設定から取り消せます。この設定がするのは拡張機能の content script をページで動かすことだけです。ページの本文がどこかに送られることはなく、このポリシーの他の部分と同じく、ローカルサーバーを設定しない限り翻訳は端末の中で行われます。ローカルサーバーへのアクセスも任意です。そのエンジンをオンにしたときやループバックのアドレスを変えたときに要求し、この端末ではない URL では警告のチェックを確認したあとで要求します。
 
 ## 限定的な利用
 
