@@ -42,9 +42,12 @@ fix; changing the manifest cannot repair an existing profile.
 
 ## Runtime content-script injection and the gated in-page fallback
 
-The release manifest intentionally has no `host_permissions`. Content scripts use
-`registration: 'runtime'`. By default they are injected only after the user invokes Sakutto
-through its popup or another extension action, which grants `activeTab` access.
+The release manifest's only install-time hosts are `https://raw.githubusercontent.com/*`
+and `https://media.githubusercontent.com/*`, the redirect targets used to fetch GitHub PDF
+previews; they have no content-script consequence.
+Content scripts use `registration: 'runtime'`. By default they are injected only after the
+user invokes Sakutto through its popup or another extension action, which grants `activeTab`
+access.
 
 There is one optional, off-by-default all-sites choice in Settings
 (`src/dom/all-sites.ts`). Its click requests the two already-declared optional origins

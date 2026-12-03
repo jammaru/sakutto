@@ -6,6 +6,7 @@ import {
   CHROME_PERMISSIONS,
   FIREFOX_PERMISSIONS,
   MAIL_HOST_PATTERNS,
+  PDF_HOST_PATTERNS,
 } from '../src/shared/manifest.ts';
 import { UI_LOCALES } from '../src/shared/locales.ts';
 import { readZip } from './zip-archive.ts';
@@ -35,8 +36,8 @@ export const REQUIRED_PERMISSIONS = [...CHROME_PERMISSIONS];
 export const FIREFOX_REQUIRED_PERMISSIONS = [...FIREFOX_PERMISSIONS];
 
 export const REQUIRED_HOST_PATTERNS = ['http://*/*', 'https://*/*'] as const;
-/** Release builds ask for no install-time host access; mail hosts stay runtime optional. */
-export const REQUIRED_INSTALL_HOSTS = [] as const;
+/** The download hosts a GitHub PDF preview needs; mail hosts stay runtime optional. */
+export const REQUIRED_INSTALL_HOSTS = PDF_HOST_PATTERNS;
 
 export const REQUIRED_ENTRIES = [
   'manifest.json',

@@ -5,6 +5,7 @@ import {
   FIREFOX_PERMISSIONS,
   MAIL_HOST_PATTERNS,
   OPTIONAL_HOST_PERMISSIONS,
+  PDF_HOST_PATTERNS,
   commandSuggestions,
   firefoxGeckoSettings,
 } from './src/shared/manifest';
@@ -22,7 +23,7 @@ const fixtureHostPermissions =
       ]
     : [];
 
-const hostPermissions = [...new Set(fixtureHostPermissions)];
+const hostPermissions = [...new Set([...PDF_HOST_PATTERNS, ...fixtureHostPermissions])];
 
 export default defineConfig({
   srcDir: 'src',
@@ -49,9 +50,10 @@ export default defineConfig({
       ...(firefox ? {} : { minimum_chrome_version: '116' }),
       permissions: [...(firefox ? FIREFOX_PERMISSIONS : CHROME_PERMISSIONS)],
       optional_host_permissions: [...OPTIONAL_HOST_PERMISSIONS],
-      // Release builds ask for no install-time host access. Mail banners, like YouTube
-      // captions, request their origin at runtime and register their scripts after a grant.
-      // The e2e fixture build may script the local and mail fixtures directly.
+      // Release builds ask for two narrow install-time hosts: GitHub's raw PDF route redirects
+      // to raw.githubusercontent.com, or media.githubusercontent.com for a Git LFS file.
+      // Mail banners, like YouTube captions, request their origins at runtime instead. The
+      // e2e fixture build may script the local and mail fixtures directly.
       host_permissions: hostPermissions,
       commands: commandSuggestions(firefox ? 'firefox' : 'chrome'),
       ...(firefox

@@ -42,7 +42,10 @@ describe('extension manifest', () => {
       'scripting',
       'contextMenus',
     ]);
-    expect(chromeManifest.host_permissions).toEqual([]);
+    expect(chromeManifest.host_permissions).toEqual([
+      'https://raw.githubusercontent.com/*',
+      'https://media.githubusercontent.com/*',
+    ]);
     expect(chromeManifest.optional_host_permissions).toEqual(['https://*/*', 'http://*/*']);
   });
 
@@ -175,7 +178,10 @@ describe('Firefox manifest', () => {
       'contextMenus',
     ]);
     expect(firefoxManifest.permissions).not.toContain('offscreen');
-    expect(firefoxManifest.host_permissions).toEqual([]);
+    expect(firefoxManifest.host_permissions).toEqual([
+      'https://raw.githubusercontent.com/*',
+      'https://media.githubusercontent.com/*',
+    ]);
     expect(firefoxManifest.optional_host_permissions).toEqual(['https://*/*', 'http://*/*']);
     expect(firefoxManifest).not.toHaveProperty('optional_permissions');
     expect(firefoxManifest).not.toHaveProperty('minimum_chrome_version');

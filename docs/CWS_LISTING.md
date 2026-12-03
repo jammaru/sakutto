@@ -64,7 +64,7 @@ Productivity。ウェブページを翻訳する用途に合います。
 
 ### 権限の理由
 
-リリース用マニフェスト（`wxt.config.ts`）が要求するのは、次の 6 つだけです。`nativeMessaging` はありません。`optional_permissions` も空です。インストール時の `host_permissions` はリリース用では空です。Gmail / Outlook のメールバナーも、YouTube の字幕と同じく、利用者が有効にしたときに実行時の任意ホスト権限を要求します。`optional_host_permissions` は `https://*/*` と `http://*/*` です。
+リリース用マニフェスト（`wxt.config.ts`）が要求する実行権限は、次の 6 つだけです。`nativeMessaging` はありません。`optional_permissions` も空です。インストール時の `host_permissions` は `https://raw.githubusercontent.com/*` と `https://media.githubusercontent.com/*` の 2 件だけです。Gmail / Outlook のメールバナーも、YouTube の字幕と同じく、利用者が有効にしたときに実行時の任意ホスト権限を要求します。`optional_host_permissions` は `https://*/*` と `http://*/*` です。
 
 `storage`
 
@@ -113,6 +113,14 @@ Productivity。ウェブページを翻訳する用途に合います。
 ```
 
 文字数: 37
+
+インストール時のホスト権限（`https://raw.githubusercontent.com/*` と `https://media.githubusercontent.com/*`）
+
+```text
+GitHub の PDF プレビューを開いたときだけ、PDF ファイル本体のダウンロード先として使います。GitHub の raw 経路は通常ファイルを raw.githubusercontent.com、Git LFS ファイルを media.githubusercontent.com へリダイレクトし、activeTab はリダイレクト先に及ばないためです。content script は注入せず、PDF の取得以外には使いません。
+```
+
+文字数: 220
 
 任意のホスト権限（`https://*/*` と `http://*/*`）
 
@@ -196,7 +204,7 @@ The extension's single purpose is translating web pages.
 
 ### Permission justifications
 
-The release manifest requests only `offscreen`, `storage`, `unlimitedStorage`, `activeTab`, `scripting`, and `contextMenus`. It does not request `nativeMessaging`. `optional_permissions` is empty. Install-time `host_permissions` is empty. Gmail and Outlook banners, like YouTube captions, ask for runtime optional host access when the user enables them. `optional_host_permissions` is `https://*/*` and `http://*/*`.
+The release manifest requests only `offscreen`, `storage`, `unlimitedStorage`, `activeTab`, `scripting`, and `contextMenus`. It does not request `nativeMessaging`. `optional_permissions` is empty. Install-time `host_permissions` contains only `https://raw.githubusercontent.com/*` and `https://media.githubusercontent.com/*`. Gmail and Outlook banners, like YouTube captions, ask for runtime optional host access when the user enables them. `optional_host_permissions` is `https://*/*` and `http://*/*`.
 
 `storage`
 
@@ -245,6 +253,14 @@ Adds Translate page and Translate selection to the right-click menu.
 ```
 
 文字数: 68
+
+Install-time host permissions (`https://raw.githubusercontent.com/*` and `https://media.githubusercontent.com/*`)
+
+```text
+Used only as download hosts when a GitHub PDF preview is opened. GitHub redirects its raw file route to raw.githubusercontent.com, or media.githubusercontent.com for a Git LFS file, and activeTab does not cover that redirect target. No content script is injected, and the hosts are not used except to fetch the PDF.
+```
+
+文字数: 315
 
 Optional host permission (`https://*/*` and `http://*/*`)
 

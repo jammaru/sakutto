@@ -104,12 +104,18 @@ describe('auditPackage', () => {
     expect(problems).toContain('unexpected tests/support/rotated-body-pdf.ts');
   });
 
-  it('accepts a release manifest with no install-time host access', () => {
-    expect(REQUIRED_INSTALL_HOSTS).toEqual([]);
-    expect(auditPackage(COMPLETE, manifest({ host_permissions: [] }))).toEqual([]);
+  it('accepts exactly the narrow GitHub download hosts at install time', () => {
+    expect(REQUIRED_INSTALL_HOSTS).toEqual([
+      'https://raw.githubusercontent.com/*',
+      'https://media.githubusercontent.com/*',
+    ]);
+    expect(auditPackage(COMPLETE, manifest())).toEqual([]);
+    expect(auditPackage(COMPLETE, manifest({ host_permissions: [] }))).toContain(
+      'host_permissions ',
+    );
   });
 
-  it('rejects any install-time host access, including a mail host', () => {
+  it('rejects broader or unrelated install-time host access, including a mail host', () => {
     for (const tooBroad of [['https://*/*'], ['https://mail.google.com/*']]) {
       const problems = auditPackage(COMPLETE, manifest({ host_permissions: tooBroad }));
       expect(problems).toContain(`host_permissions ${tooBroad.join(',')}`);

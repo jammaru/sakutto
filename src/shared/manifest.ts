@@ -30,6 +30,18 @@ export const FIREFOX_PERMISSIONS = [
 export const OPTIONAL_HOST_PERMISSIONS = ['https://*/*', 'http://*/*'] as const;
 
 /**
+ * GitHub serves a `/blob/…pdf` preview as HTML and redirects the matching `/raw/…` document
+ * to one of these download hosts: `raw` for a regular blob and `media` for a Git LFS file.
+ * `activeTab` covers github.com but not those redirect targets, so the reader needs these
+ * narrow install-time origins to fetch the PDF the reader explicitly opened. No content
+ * script is registered there.
+ */
+export const PDF_HOST_PATTERNS = [
+  'https://raw.githubusercontent.com/*',
+  'https://media.githubusercontent.com/*',
+] as const;
+
+/**
  * Origins requested at runtime when the reader enables the Gmail/Outlook message banner.
  * They are not install-time host permissions: the background registers the mail content
  * scripts with `scripting.registerContentScripts` only after one of these is granted.

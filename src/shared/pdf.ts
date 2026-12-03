@@ -2,10 +2,11 @@
  * How a PDF reaches the reader.
  *
  * Chrome draws a PDF in its own viewer, and no content script can run there: the viewer is a
- * browser-internal page. So the bytes are taken once, in the background, from the URL the tab
- * is showing — the extension has that origin through `activeTab` — and kept in the extension's
- * private file system until the reader page asks for them. A downloaded copy is never written
- * to the user's Downloads folder, and the reader tab only ever reads from the extension.
+ * browser-internal page. So the bytes are taken once, in the background, from the document
+ * URL the tab is showing. `activeTab` covers the page's origin, while the package's one
+ * narrow download host covers a preview service's redirect. The bytes are kept in the
+ * extension's private file system until the reader page asks for them. A downloaded copy is
+ * never written to the user's Downloads folder, and the reader tab only ever reads from the extension.
  */
 
 /** Where the bytes wait between the background and the reader. */
