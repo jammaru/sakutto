@@ -88,8 +88,8 @@ jobs:
             echo "- checks: split static/unit/e2e; e2e skipped only for docs-only pull_request"
           } >> "$GITHUB_STEP_SUMMARY"
 
-  # Static and unit checks do not read the change scope, so they start with
-  # `changes` instead of waiting for it. `checks` still waits for both.
+  # Static, unit, and pinned checks do not read the change scope, so they start
+  # alongside `changes` instead of waiting for it. `checks` still waits for all.
   checks-static:
     runs-on: ubuntu-latest
     timeout-minutes: 10
