@@ -370,7 +370,7 @@ cache key が変わると cache 全消し、OPFS path が変わると 546 MB〜1
 - license / third-party notices の整理
 - npm publish workflow
 
-公開初期は `0.x` とし、export surface を絞る。package version は拡張機能 version に連動させず独立させる。拡張機能の release 手順には触れない。npm publish は手動 dispatch の別 workflow にする。
+5 package はすべて拡張機能と同じ version（現在は `1.12.0`）に揃え、export surface を絞る。`pnpm release` が拡張機能と 5 package の version を同時に上げ、`libs-v*.*.*` tag の push で `.github/workflows/publish-libraries.yml` が npm に公開する。手動 dispatch は使わない。
 
 ### Phase 6: PDF core
 
@@ -433,7 +433,7 @@ server runtime は `temperature: 0`、raw `/v1/completions`、PFML3 stop token �
 | wllama assets の packaging         | 外部 app で worker/wasm が解決できない    | `assetBaseUrl` API、same-origin 既定、packed consumer smoke test                   |
 | COOP/COEP 不足                     | 外部 app が単スレッド compat に落ちて遅い | README・runtime warning・example で必須 header を示す                              |
 | 二重実装による divergence          | extension と library で挙動がズレる       | copy ではなく move。extension も同じ package を import する                        |
-| public API を固めすぎる            | 後で直せない                              | 最初は `0.x`、export を最小化する                                                  |
+| public API を固めすぎる            | 後で直せない                              | 拡張機能と同じ `1.12.0` に揃え、export を最小化する                                |
 | Node native runtime を過剰約束する | 速度・互換性の期待を裏切る                | v1 は server runtime/custom runtime。native Node は別検証                          |
 | PDF を早期に入れすぎる             | 大規模回帰                                | core 安定後、optional package として段階移行                                       |
 | license/notice 漏れ                | OSS 公開できない                          | `acceptLicense` を必須化し、weights は再配布しない。notices を release gate にする |
@@ -458,4 +458,4 @@ server runtime は `temperature: 0`、raw `/v1/completions`、PFML3 stop token �
 
 この切り出しは可能で、現在のコードはかなりその方向に向いている。最も安全な設計は、**環境非依存の翻訳 core を中心に据え、モデル管理・wllama・OCRを adapter として分け、拡張機能本体もその consumer にする**ことである。
 
-最初は `@sakutto/core`・`@sakutto/models`・`@sakutto/runtime-wllama`・`@sakutto/ocr` の 4 package に絞る。`src/` 内で依存を解いてから `packages/` へ移し、TS source を直接 consume するため開発手順は増えない。拡張機能の操作や挙動を変えずに、Sakutto が蓄積した batching、glossary、PFML3、長文処理、優先度制御、破損出力対策、download/verify、OCR reading order を他のアプリから使えるようにする。
+公開するのは `@sakutto/core`・`@sakutto/models`・`@sakutto/runtime-wllama`・`@sakutto/ocr`・`@sakutto/pdf` の 5 package とし、すべて拡張機能と同じ version に揃える。`src/` 内で依存を解いてから `packages/` へ移し、TS source を直接 consume するため開発手順は増えない。拡張機能の操作や挙動を変えずに、Sakutto が蓄積した batching、glossary、PFML3、長文処理、優先度制御、破損出力対策、download/verify、OCR reading order を他のアプリから使えるようにする。
