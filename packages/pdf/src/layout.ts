@@ -1391,6 +1391,7 @@ function appendRegionBlocks(
     // is nothing but a centred formula starts at its own left by definition.
     const columnLeft = columnLeftEdge(column.cells);
     let current: TextLine[] = [];
+    let firstCell: RegionCell | undefined;
     let currentFragments = false;
     // Backstop for a column whose paragraph gaps were missed: measure the cumulative prose
     // up to the last completed sentence, not just whether the previous line happened to end
@@ -1432,7 +1433,8 @@ function appendRegionBlocks(
             (nextStartsReference ||
               (!referenceContinues &&
                 (gapStartsBlock(gapPrevious ?? previous, next, leading, columnLeft) ||
-                  isListBoundary(gapPrevious ?? previous, next)))),
+                  isListBoundary(gapPrevious ?? previous, next) ||
+                  (firstCell && startsNumberedSubsection(firstCell.lines, cell.lines, bodySize))))),
           );
       if (previous && next && starts) {
         splitLongProse();
@@ -1440,6 +1442,7 @@ function appendRegionBlocks(
         current = [];
         currentFragments = false;
       }
+      if (current.length === 0) firstCell = cell;
       if (cell.fragments === true) currentFragments = true;
       current.push(...cell.lines);
     }
@@ -1447,6 +1450,31 @@ function appendRegionBlocks(
     splitLongProse();
     emit(current, room, blockColumn, columnLeft, currentFragments, isTable);
   }
+}
+
+const NUMBERED_HEADING_PREFIX = /^(\d+(?:\.\d+)*)\.?\s+[\p{L}\p{N}]/u;
+
+/** Recognizes a new numbered subsection even when its type size and leading match the parent. */
+function startsNumberedSubsection(
+  parent: readonly TextLine[],
+  next: readonly TextLine[],
+  bodySize: number,
+): boolean {
+  if (!/^\d/u.test(next[0]?.text ?? '') || !/^\d/u.test(parent[0]?.text ?? '')) return false;
+  const parentLine = dominantLastLine(parent);
+  const nextLine = dominantLastLine(next);
+  if (!parentLine || !nextLine || parentLine.baseline >= nextLine.baseline) return false;
+
+  const headingNumber = (line: TextLine): string | undefined => {
+    const number = NUMBERED_HEADING_PREFIX.exec(line.text)?.[1];
+    if (!number || endsSentence(line.text)) return undefined;
+    if (bodySize > 0 && textSize(line) >= bodySize * 1.08) return number;
+    return sharesWeight([line], 'bold') ? number : undefined;
+  };
+  const nextNumber = headingNumber(nextLine);
+  if (!nextNumber) return false;
+  const dot = nextNumber.lastIndexOf('.');
+  return dot > 0 && nextNumber.slice(0, dot) === headingNumber(parentLine);
 }
 
 /**
@@ -2868,9 +2896,15 @@ function roleOf(
   }
   // A numbered caption is still a caption on a page without figures.
   if (isCaptionLine(text)) return 'caption';
+  const largerThanBody = bodySize > 0 && fontSize >= bodySize * 1.08;
+  const numberedSubsection =
+    (largerThanBody || bold) &&
+    !endsSentence(text) &&
+    NUMBERED_HEADING_PREFIX.exec(text)?.[1]?.includes('.');
   if (
-    /^(?:(?:[IVXLC]+\.|[A-Z]\.|\d+(?:\.\d+)*\.?)\s+|#{1,6}\s*)\p{Lu}/u.test(text) &&
-    lines.length <= 2
+    lines.length <= 2 &&
+    (/^(?:(?:[IVXLC]+\.|[A-Z]\.|\d+(?:\.\d+)*\.?)\s+|#{1,6}\s*)\p{Lu}/u.test(text) ||
+      numberedSubsection)
   ) {
     return 'heading';
   }
@@ -2880,7 +2914,7 @@ function roleOf(
   if (isUnitLabel(text)) return 'label';
   // Table column titles such as `Settings` are bold but must not become section headings.
   if (isTableHeaderLine(text) && lines.length <= 2) return 'label';
-  if (bodySize > 0 && fontSize >= bodySize * 1.08) return 'heading';
+  if (largerThanBody) return 'heading';
   // A bold run of one or two lines above the body is a heading, even when the typesetter
   // gave it the body's size.
   if (bold && lines.length <= 2) return 'heading';
