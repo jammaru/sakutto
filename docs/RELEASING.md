@@ -17,7 +17,7 @@ pnpm release major
 コマンドは次を行います。
 
 1. ブランチが `main` でない、未コミットの変更（未追跡のファイルを含む）がある、または上げた版が `main` に取り込まれている最新の `vX.Y.Z` タグより新しくないとき、何も変えずに止まります。
-2. `package.json` と `packages/{core,models,runtime-wllama,ocr,pdf}/package.json` の `version` を同じ新しい版に上げます。WXT は拡張機能の manifest version をルートの値から作ります。`wxt.config.ts` に `version` や `version_name` は書かないでください。書いた状態ではコマンドが止まります。
+2. ルートの `package.json` の `version` を新しい版に上げます。WXT は拡張機能の manifest version をルートの値から作ります。`wxt.config.ts` に `version` や `version_name` は書かないでください。書いた状態ではコマンドが止まります。ライブラリのバージョンは上げません。
 3. 直前の `vX.Y.Z` タグ以降のコミット件名で、`CHANGELOG.md` に節を追加します。タグがまだ無いときは、履歴全体が対象です。マージコミットは入れません。日付は UTC です。
 4. `chore: release vX.Y.Z` というコミットを作ります。
 5. 注釈付きタグ `vX.Y.Z` を作ります。タグを作れなかったときは、そのリリースのコミットも取り消します。
@@ -43,6 +43,32 @@ git push origin main vX.Y.Z
 6. Chrome ウェブストア用のシークレットが揃っているときだけ、パッケージをアップロードします。タグの push では公開しません。
 
 Firefox の zip は CI の `firefox` ジョブが作ります。AMO への署名と listed 提出は `.github/workflows/amo.yml` を手動実行したときだけです。手順は [AMO_UPLOAD.md](AMO_UPLOAD.md) です。
+
+## ライブラリのリリース
+
+`packages/` の 5 つの `@sakutto/*` ライブラリ（core、models、runtime-wllama、ocr、pdf）は、拡張機能とは別に semver でリリースします。5 つは Changesets の `fixed` グループなので、常に同じバージョンです。拡張機能の `pnpm release` はルートの `package.json` だけを上げ、ライブラリのバージョンや `libs-v*` タグには触れません。
+
+ライブラリに影響する変更を入れる pull request では、Changesets の changeset を追加します。
+
+```bash
+pnpm changeset
+```
+
+`main` に changeset が入ったら、拡張機能とは別にバージョンとタグを作ります。
+
+```bash
+pnpm changeset version
+git add .
+git commit -m "chore: release libraries vX.Y.Z"
+pnpm release:libraries
+git push origin main libs-vX.Y.Z
+```
+
+`pnpm changeset version` は、未消費の changeset を消費し、5 パッケージの `version` と各 `packages/<name>/CHANGELOG.md` を更新します。`pnpm release:libraries` は、`main` がきれいで、未消費の changeset がなく、5 パッケージのバージョンが一致し、同じかより新しい `libs-v*` タグがまだ無いときだけ、注釈付きタグ `libs-vX.Y.Z` を作ります。push はしません。
+
+`libs-vX.Y.Z` を push すると [`.github/workflows/publish-libraries.yml`](../.github/workflows/publish-libraries.yml) が動きます。タグの版が 5 パッケージの `version` と一致することを確認し、wllama をソースからビルドして `scripts/pack-libraries.mjs --keep-dist` で `dist` とライセンス・アセットを作り、npm にまだ無い版だけを core → models → runtime-wllama → ocr → pdf の順に `pnpm publish --provenance` で公開します。最初の publish は repository secret `NPM_TOKEN` を `NODE_AUTH_TOKEN` として使い、trusted publisher を設定したあとは OIDC だけで公開できます。拡張機能の `vX.Y.Z` タグではライブラリを公開しません。
+
+公開 API は `packages/<name>/api-report.txt` に記録し、CI の `pnpm api:check` が照合します。意図した API 変更のときだけ `pnpm api:update` を実行し、更新したレポートを同じ pull request にコミットしてください。
 
 ## Chrome ウェブストアへ公開する
 
