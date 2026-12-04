@@ -294,7 +294,7 @@ pnpm bench:pdf --keep-cache  # プロファイルに残った訳を再利用
 
 ## ライブラリ
 
-Sakutto の再利用できる部分は、`@sakutto/*` パッケージとして npm で公開しています。ほかのアプリケーションでは必要な部分だけを使えます。主役はブラウザ拡張機能のままで、パッケージのコードは MIT、モデルの重みは別途ダウンロードし、それぞれのライセンスに従います。
+Sakutto の再利用できる部分は `@sakutto/*` パッケージとして npm で公開しており、ほかのアプリケーションでも必要な部分だけを使えます。主役はブラウザ拡張機能のままです。
 
 | パッケージ                                                                         | 用途                                                                                                                              |
 | ---------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
@@ -304,13 +304,16 @@ Sakutto の再利用できる部分は、`@sakutto/*` パッケージとして n
 | [`@sakutto/ocr`](https://www.npmjs.com/package/@sakutto/ocr)                       | 純粋な PP-OCRv6 パイプラインと ONNX Runtime Web アダプター。                                                                      |
 | [`@sakutto/pdf`](https://www.npmjs.com/package/@sakutto/pdf)                       | Sakutto の PDF リーダーから切り出した、純粋な PDF レイアウトとテキストフィットのヘルパー。                                        |
 
-```sh
-npm install @sakutto/core @sakutto/models @sakutto/runtime-wllama
-```
+| 用途                                      | インストール                                                             |
+| ----------------------------------------- | ------------------------------------------------------------------------ |
+| ブラウザで PLaMo 翻訳                     | `npm install @sakutto/core @sakutto/models @sakutto/runtime-wllama`      |
+| ブラウザで PP-OCRv6 OCR                   | `npm install @sakutto/core @sakutto/models @sakutto/ocr onnxruntime-web` |
+| OpenAI 互換ローカルサーバーのクライアント | `npm install @sakutto/core`                                              |
+| PDF レイアウトとテキストフィット          | `npm install @sakutto/pdf`                                               |
 
-各パッケージの README は `packages/<name>/README.md` にあります（[core](packages/core/README.md)、[models](packages/models/README.md)、[runtime-wllama](packages/runtime-wllama/README.md)、[ocr](packages/ocr/README.md)、[pdf](packages/pdf/README.md)）。設計の背景は [docs/design/core-library.md](docs/design/core-library.md) にあります。
+[npm SDK ドキュメント](https://sakutto.jammaru.com/docs/sdk/) と、ブラウザと Node.js 向けの動く例 [examples](examples/) を参照してください。パッケージのコードは MIT ライセンスですが、モデルの重みは含まれていません。PLaMo は PLaMo Community License で配布され、モデルをダウンロードする前に利用者がライセンスを確認して同意する必要があります。
 
-5 つのパッケージは同じバージョンで、`libs-v*` タグから拡張機能と一緒にリリースします。手順は [docs/RELEASING.md](docs/RELEASING.md) にあります。
+各パッケージの README は [`packages/`](packages/) 配下（`packages/<name>/README.md`）にあり、設計の背景は [`docs/design/core-library.md`](docs/design/core-library.md) にあります。5 つのパッケージは同じバージョンで、`libs-v*` タグから拡張機能と一緒にリリースします。手順は [`docs/RELEASING.md`](docs/RELEASING.md) にあります。
 
 ## 貢献
 

@@ -292,7 +292,7 @@ pnpm bench:pdf --keep-cache  # reuse translations already in the profile
 
 ## Libraries
 
-Reusable parts of Sakutto are published on npm as separate `@sakutto/*` packages, so other applications can use only the pieces they need. The browser extension remains the main product; the package code is MIT, and model weights are downloaded separately under their own licences.
+Reusable parts of Sakutto are published on npm as separate `@sakutto/*` packages, so other applications can use only the pieces they need. The browser extension remains the main product.
 
 | Package                                                                            | Purpose                                                                                                                         |
 | ---------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
@@ -302,13 +302,16 @@ Reusable parts of Sakutto are published on npm as separate `@sakutto/*` packages
 | [`@sakutto/ocr`](https://www.npmjs.com/package/@sakutto/ocr)                       | Pure PP-OCRv6 pipeline and ONNX Runtime Web adapter for Sakutto.                                                                |
 | [`@sakutto/pdf`](https://www.npmjs.com/package/@sakutto/pdf)                       | Pure PDF layout and text fitting helpers extracted from Sakutto's PDF reader.                                                   |
 
-```sh
-npm install @sakutto/core @sakutto/models @sakutto/runtime-wllama
-```
+| Use case                              | Install                                                                  |
+| ------------------------------------- | ------------------------------------------------------------------------ |
+| Browser translation with PLaMo        | `npm install @sakutto/core @sakutto/models @sakutto/runtime-wllama`      |
+| Browser OCR with PP-OCRv6             | `npm install @sakutto/core @sakutto/models @sakutto/ocr onnxruntime-web` |
+| OpenAI-compatible local server client | `npm install @sakutto/core`                                              |
+| PDF layout and text fitting helpers   | `npm install @sakutto/pdf`                                               |
 
-Each package has its own README under `packages/<name>/README.md`: [`packages/core/README.md`](packages/core/README.md), [`packages/models/README.md`](packages/models/README.md), [`packages/runtime-wllama/README.md`](packages/runtime-wllama/README.md), [`packages/ocr/README.md`](packages/ocr/README.md), and [`packages/pdf/README.md`](packages/pdf/README.md). The design rationale is in [`docs/design/core-library.md`](docs/design/core-library.md).
+See the [npm SDK documentation](https://sakutto.jammaru.com/en/docs/sdk/) and the runnable [examples](examples/) for browser and Node.js setups. The package code is MIT-licensed, but model weights are not included; PLaMo remains under the PLaMo Community License, which users must review and accept before a model download.
 
-All five packages share one version and are released together with the extension from a `libs-v*` tag; see [`docs/RELEASING.md`](docs/RELEASING.md).
+Each package has its own README under [`packages/`](packages/) (`packages/<name>/README.md`); the design rationale is in [`docs/design/core-library.md`](docs/design/core-library.md). All five packages share one version and are released together with the extension from a `libs-v*` tag; see [`docs/RELEASING.md`](docs/RELEASING.md).
 
 ## Contributing
 
