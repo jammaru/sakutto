@@ -82,7 +82,10 @@ Servers that already speak this dialect:
   enabled in LM Studio; with extension host permissions it is usually unnecessary.
 - [Ollama](https://ollama.com/) — server at `http://127.0.0.1:11434` by default. It can
   run the same pinned PLaMo GGUF. Sakutto uses `/api/generate` in raw mode rather than
-  Ollama's templated OpenAI compatibility route.
+  Ollama's templated OpenAI compatibility route. Browser extension origins are not in
+  Ollama's default origin allowlist: users must set `OLLAMA_ORIGINS` to include
+  `chrome-extension://*` (and the equivalent extension schemes they use) or `/api/generate`
+  is rejected with 403 even though `/api/version` and `/v1/models` may answer.
 
 **Install burden:** the user installs Python + mlx-lm (or LM Studio's GUI), downloads a
 PLaMo MLX-4bit repo from Hugging Face, and starts a server. Heavier than "click Download
@@ -344,7 +347,9 @@ Verified here (Linux VM, no Apple GPU, no MLX):
   0.8B Q4_K_M GGUF: `/v1/completions` rejects the PFML3 prompt through the embedded chat
   template, while native raw `/api/generate` returns `こんにちは。` with `done_reason: stop`.
   After model load, the sample request completed in about 25 ms with the runner resident
-  100% on GPU.
+  100% on GPU. A browser-extension end-to-end run also translated a public page after
+  `OLLAMA_ORIGINS` allowed extension origins; without that setting Ollama rejected
+  `POST /api/generate` with 403.
 - Options UI, i18n catalogs, Chrome and Firefox builds' typecheck/lint/tests.
 
 Not verified here:
