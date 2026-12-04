@@ -180,6 +180,21 @@ describe('placePage', () => {
       expect(fit.fontSize).toBeGreaterThanOrEqual(4.8);
       expect(fit.width).toBeLessThanOrEqual(width);
       expect(fit.height).toBeLessThanOrEqual(height + 1);
+      const frame = { x: box.x - 6, y: box.y - 6, width: width + 12, height: height + 12 };
+      const layout = layoutPage([], undefined, { width: 612, height: 792, index: 2 });
+      const [framed] = placePage({
+        layout: { ...layout, blocks: [label], obstacles: [frame] },
+        translationOf: () => translation,
+        target: 'ja',
+        measure: (_block, value, size) => measureLabel(value, size),
+        pageWidth: 612,
+        pageHeight: 792,
+      });
+      expect(framed).toMatchObject({ paint: true, overflow: false });
+      // A text box with the same bounds still has to stay visible.
+      expect(fitTranslation(label, translation, 'ja', measureLabel, [frame], 612, 792).fits).toBe(
+        false,
+      );
       const tableFit = fitTranslation(
         { ...label, tableCell: true },
         translation,
@@ -196,7 +211,7 @@ describe('placePage', () => {
         translation,
         'ja',
         measureLabel,
-        [box, neighbour],
+        [box, { ...neighbour, artwork: true }],
         612,
         792,
       );

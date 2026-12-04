@@ -159,7 +159,7 @@ export function fitTranslation(
   translation: string,
   target: PlaceRequest['target'],
   measure: (text: string, size: number) => number,
-  obstacles: readonly Box[],
+  obstacles: readonly PlacementObstacle[],
   pageWidth: number,
   pageHeight: number,
 ): FitResult {
@@ -239,9 +239,19 @@ export function fitTranslation(
       const drawn = drawnBox(block, compact, compact.width, pageWidth);
       const core = { ...drawn, height: Math.max(block.box.height, compact.height) };
       if (
-        !obstacles.some(
-          (obstacle) => obstacle !== block.box && intersectionArea(core, obstacle) >= OVERLAP_AREA,
-        )
+        !obstacles.some((obstacle) => {
+          if (obstacle === block.box || intersectionArea(core, obstacle) < OVERLAP_AREA) {
+            return false;
+          }
+          // The artwork behind an existing label is safe to cover inside the same frame.
+          return !(
+            obstacle.artwork === true &&
+            obstacle.x <= Math.min(block.box.x, core.x) &&
+            obstacle.y <= core.y &&
+            boxRight(obstacle) >= Math.max(boxRight(block.box), boxRight(core)) &&
+            boxBottom(obstacle) >= boxBottom(core)
+          );
+        })
       ) {
         return compact;
       }
@@ -290,6 +300,8 @@ export function fitTranslation(
 /** A page obstacle skipped by translation. It occupies space, but unlike a translated block it cannot grow downward. */
 export interface PlacementObstacle extends Box {
   fixed?: boolean | undefined;
+  /** A figure or image area, as opposed to text that must stay visible. */
+  artwork?: true;
 }
 
 /** Every box that occupies space on the page: translatable blocks, skipped blocks, figures. */
@@ -297,7 +309,7 @@ export function pageObstacles(layout: PageLayout): PlacementObstacle[] {
   return [
     ...layout.blocks.map((block) => block.box),
     ...layout.skipped.map((block) => ({ ...block.box, fixed: true })),
-    ...(layout.obstacles ?? []),
+    ...(layout.obstacles ?? []).map((box) => ({ ...box, artwork: true as const })),
   ];
 }
 
