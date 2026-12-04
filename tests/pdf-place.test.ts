@@ -144,6 +144,66 @@ describe('placePage', () => {
     },
   );
 
+  it.each([
+    ['Neural Alignment', 'ニューラルアライメント', 30.43, 13.2, 6],
+    ['Intra-group Edge Construction', 'グループ内エッジ構築', 47.38, 13.07, 6.86],
+    ['Deepfake Detector', 'ディープフェイク検出器', 26.25, 15.67, 6.85],
+    ['Fault Injector', 'フォールトインジェクター', 27.89, 17.93, 8.97],
+    ['Online Feedback', 'オンラインフィードバック', 24.98, 14.3, 6.33],
+  ])(
+    'fits the Japanese translation of %s inside its two source rows',
+    (text, translation, width, height, fontSize) => {
+      const box = { x: 90, y: 200, width, height };
+      const [first = '', ...rest] = text.split(' ');
+      const label: LayoutBlock = {
+        box,
+        room: box,
+        lines: groupLines([
+          piece(first, box.x, box.y + fontSize, width, { em: fontSize }),
+          piece(rest.join(' '), box.x, box.y + height, width, { em: fontSize }),
+        ]),
+        text,
+        role: 'label',
+        fontSize,
+        lineHeight: 1.22,
+        align: 'left',
+        bold: false,
+        italic: false,
+        column: 0,
+        advance: width,
+        writing: 0,
+      };
+      const measureLabel = (value: string, size: number) => [...value].length * size;
+      const fit = fitTranslation(label, translation, 'ja', measureLabel, [], 612, 792);
+      expect(fit.fits).toBe(true);
+      expect(fit.lines.join('')).toBe(translation);
+      expect(fit.fontSize).toBeGreaterThanOrEqual(4.8);
+      expect(fit.width).toBeLessThanOrEqual(width);
+      expect(fit.height).toBeLessThanOrEqual(height + 1);
+      const tableFit = fitTranslation(
+        { ...label, tableCell: true },
+        translation,
+        'ja',
+        measureLabel,
+        [],
+        612,
+        792,
+      );
+      expect(tableFit.fits).toBe(false);
+      const neighbour = { x: box.x + width - 4, y: box.y + height - 2, width: 10, height: 8 };
+      const crowdedFit = fitTranslation(
+        label,
+        translation,
+        'ja',
+        measureLabel,
+        [box, neighbour],
+        612,
+        792,
+      );
+      expect(crowdedFit.fits).toBe(false);
+    },
+  );
+
   it('keeps the established paragraph width when nearby author boxes end above the row', () => {
     const box = { x: 54, y: 356, width: 233, height: 64 };
     const block = {
