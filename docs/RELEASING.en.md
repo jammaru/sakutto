@@ -16,7 +16,7 @@ The command refuses a dirty tree, including untracked files, and any branch othe
 git push origin main vX.Y.Z
 ```
 
-Pushing that tag runs `.github/workflows/release.yml`. Pull requests do not run it. The workflow checks the tag against `package.json` and `CHANGELOG.md`, runs the same lint, format, typecheck, unit, and e2e checks as CI (with `fetch-depth: 0` so `tests/bench-fixtures.test.ts` can see history), then runs the existing package action with `from-source: true`. That action compiles wllama from source rather than restoring the CI wasm cache, runs `pnpm zip` (including the package audit), and smoke-tests the worker. The workflow then checks the built manifest version and opens a draft GitHub Release with the store zip attached and the changelog section as the notes. See [CI.md](CI.md).
+Pushing that tag runs `.github/workflows/release.yml`. Pull requests do not run it. The workflow checks the tag against `package.json` and `CHANGELOG.md`, runs the same lint, format, typecheck, public API report (`pnpm api:check`), unit, and e2e checks as CI (with `fetch-depth: 0` so `tests/bench-fixtures.test.ts` can see history), then runs the existing package action with `from-source: true`. That action compiles wllama from source rather than restoring the CI wasm cache, runs `pnpm zip` (including the package audit), and smoke-tests the worker. The workflow then checks the built manifest version and opens a draft GitHub Release with the store zip attached and the changelog section as the notes. See [CI.md](CI.md).
 
 ## Libraries
 
@@ -38,7 +38,7 @@ pnpm release:libraries
 git push origin main libs-vX.Y.Z
 ```
 
-`pnpm changeset version` consumes the pending changesets, updates the five package versions, and writes each `packages/<name>/CHANGELOG.md`. `pnpm release:libraries` creates the annotated `libs-vX.Y.Z` tag only when `main` is clean, no changesets are pending, the five versions match, and no equal or newer `libs-v*` tag exists. It does not push.
+`pnpm changeset version` consumes the pending changesets, updates the five package versions, and writes each `packages/<name>/CHANGELOG.md`. `pnpm release:libraries` creates the annotated `libs-vX.Y.Z` tag only when `main` is clean, no changesets are pending, the five versions match, `libs-vX.Y.Z` does not already exist, and no equal or newer `libs-v*` tag is merged into HEAD. It does not push.
 
 Pushing `libs-vX.Y.Z` runs [`.github/workflows/publish-libraries.yml`](../.github/workflows/publish-libraries.yml). The workflow checks the tag against every package version, builds wllama from source, runs `scripts/pack-libraries.mjs --keep-dist` to produce `dist` plus licenses and assets, and publishes only versions that are not on npm yet, in core → models → runtime-wllama → ocr → pdf order with `pnpm publish --provenance`. The first publish uses the `NPM_TOKEN` repository secret as `NODE_AUTH_TOKEN`; after trusted publishers are configured, OIDC alone is enough. Extension `vX.Y.Z` tags do not publish libraries.
 

@@ -36,7 +36,7 @@ git push origin main vX.Y.Z
 [`.github/workflows/release.yml`](../.github/workflows/release.yml) が `v*` のタグで動きます。通常の pull request ではこのワークフローは動きません。
 
 1. タグ名が `package.json` の version に `v` を付けたものと一致することを確認します。`CHANGELOG.md` にその版の節があることも確認します。
-2. 既存の CI と同じく、lint、format、typecheck、unit test、e2e を実行します。Checks の checkout は `fetch-depth: 0` です（`tests/bench-fixtures.test.ts` が履歴のコミットを参照するため）。
+2. 既存の CI と同じく、lint、format、typecheck、公開 API レポートの照合（`pnpm api:check`）、unit test、e2e を実行します。Checks の checkout は `fetch-depth: 0` です（`tests/bench-fixtures.test.ts` が履歴のコミットを参照するため）。
 3. 既存の package アクション（[`.github/actions/package-extension`](../.github/actions/package-extension/action.yml)）で、wllama を **ソースから** ビルドします（`from-source: true`。CI の wasm キャッシュは使いません）。`pnpm zip`、パッケージ検査（`scripts/verify-package.ts`）、worker のスモークテストを行います。
 4. ビルドした `manifest.json` の version が `package.json` と一致することを確認します。
 5. GitHub Release を下書きで作り、ストア用 zip を添付し、`CHANGELOG.md` のその節を本文にします。下書きは自動では公開しません。
@@ -64,7 +64,7 @@ pnpm release:libraries
 git push origin main libs-vX.Y.Z
 ```
 
-`pnpm changeset version` は、未消費の changeset を消費し、5 パッケージの `version` と各 `packages/<name>/CHANGELOG.md` を更新します。`pnpm release:libraries` は、`main` がきれいで、未消費の changeset がなく、5 パッケージのバージョンが一致し、同じかより新しい `libs-v*` タグがまだ無いときだけ、注釈付きタグ `libs-vX.Y.Z` を作ります。push はしません。
+`pnpm changeset version` は、未消費の changeset を消費し、5 パッケージの `version` と各 `packages/<name>/CHANGELOG.md` を更新します。`pnpm release:libraries` は、`main` がきれいで、未消費の changeset がなく、5 パッケージのバージョンが一致し、`libs-vX.Y.Z` が既に存在せず、同じかより新しい `libs-v*` タグが HEAD にマージされていないときだけ、注釈付きタグ `libs-vX.Y.Z` を作ります。push はしません。
 
 `libs-vX.Y.Z` を push すると [`.github/workflows/publish-libraries.yml`](../.github/workflows/publish-libraries.yml) が動きます。タグの版が 5 パッケージの `version` と一致することを確認し、wllama をソースからビルドして `scripts/pack-libraries.mjs --keep-dist` で `dist` とライセンス・アセットを作り、npm にまだ無い版だけを core → models → runtime-wllama → ocr → pdf の順に `pnpm publish --provenance` で公開します。最初の publish は repository secret `NPM_TOKEN` を `NODE_AUTH_TOKEN` として使い、trusted publisher を設定したあとは OIDC だけで公開できます。拡張機能の `vX.Y.Z` タグではライブラリを公開しません。
 

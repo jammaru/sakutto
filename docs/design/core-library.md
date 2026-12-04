@@ -52,7 +52,7 @@ library 化は「拡張機能の内部実装を、拡張機能も利用する公
 
 ### 4.1 package 構成
 
-最初の公開 package は 5 つに絞る。すべて拡張機能と同じ version に揃える。
+最初の公開 package は 5 つに絞る。5 package は同じ version に揃え、拡張機能とは独立して semver でリリースする。
 
 ```text
 packages/
@@ -371,7 +371,7 @@ cache key が変わると cache 全消し、OPFS path が変わると 546 MB〜1
 - license / third-party notices の整理
 - npm publish workflow
 
-5 package は Changesets の fixed グループとして同じ version（現在は `1.13.0`）に揃え、export surface を絞る。拡張機能とは独立して semver でリリースし、library に影響する変更には changeset を追加する。`pnpm changeset version` が 5 package の version と各 `packages/<name>/CHANGELOG.md` を更新し、`pnpm release:libraries` が `libs-vX.Y.Z` tag を作る。その tag の push で `.github/workflows/publish-libraries.yml` が npm に公開する。拡張機能の `pnpm release` はルートの `package.json` だけを上げ、library の version は変えない。手動 dispatch は使わない。
+5 package は Changesets の fixed グループとして同じ version に揃え、export surface を絞る。拡張機能とは独立して semver でリリースし、library に影響する変更には changeset を追加する。`pnpm changeset version` が 5 package の version と各 `packages/<name>/CHANGELOG.md` を更新し、`pnpm release:libraries` が `libs-vX.Y.Z` tag を作る。その tag の push で `.github/workflows/publish-libraries.yml` が npm に公開する。拡張機能の `pnpm release` はルートの `package.json` だけを上げ、library の version は変えない。手動 dispatch は使わない。
 
 ### Phase 6: PDF core
 
@@ -434,7 +434,7 @@ server runtime は `temperature: 0`、raw `/v1/completions`、PFML3 stop token �
 | wllama assets の packaging         | 外部 app で worker/wasm が解決できない    | `assetBaseUrl` API、same-origin 既定、packed consumer smoke test                   |
 | COOP/COEP 不足                     | 外部 app が単スレッド compat に落ちて遅い | README・runtime warning・example で必須 header を示す                              |
 | 二重実装による divergence          | extension と library で挙動がズレる       | copy ではなく move。extension も同じ package を import する                        |
-| public API を固めすぎる            | 後で直せない                              | Changesets の fixed グループで同じ `1.13.0` に揃え、export を最小化する            |
+| public API を固めすぎる            | 後で直せない                              | Changesets の fixed グループで同じ version に揃え、export を最小化する             |
 | Node native runtime を過剰約束する | 速度・互換性の期待を裏切る                | v1 は server runtime/custom runtime。native Node は別検証                          |
 | PDF を早期に入れすぎる             | 大規模回帰                                | core 安定後、optional package として段階移行                                       |
 | license/notice 漏れ                | OSS 公開できない                          | `acceptLicense` を必須化し、weights は再配布しない。notices を release gate にする |

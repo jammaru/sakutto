@@ -112,10 +112,15 @@ describe('version and tag', () => {
 describe('changelog', () => {
   it('builds a section from commit subjects and skips release commits', () => {
     expect(formatUtcDate(new Date('2026-11-05T15:30:00-10:00'))).toBe('2026-11-06');
-    expect(changelogSubjects([' fix: one ', '', 'chore: release v0.1.0', 'fix: two'])).toEqual([
-      'fix: one',
-      'fix: two',
-    ]);
+    expect(
+      changelogSubjects([
+        ' fix: one ',
+        '',
+        'chore: release v0.1.0',
+        'chore: release libraries v1.2.3',
+        'fix: two',
+      ]),
+    ).toEqual(['fix: one', 'fix: two']);
     expect(renderChangelogSection('0.1.1', '2026-11-06', ['fix: one'])).toBe(
       '## [0.1.1] - 2026-11-06\n\n- fix: one',
     );
@@ -465,6 +470,7 @@ describe('release workflow', () => {
     expect(workflow).toContain('pnpm lint');
     expect(workflow).toContain('pnpm format:check');
     expect(workflow).toContain('pnpm typecheck');
+    expect(workflow).toContain('pnpm api:check');
     expect(workflow).toContain('pnpm test');
     expect(workflow).toContain('pnpm test:e2e');
     expect(workflow).toContain('node scripts/chrome-web-store.ts dist-zip');

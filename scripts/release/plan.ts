@@ -41,7 +41,7 @@ export interface NotesCommand {
 export type Command = ReleaseCommand | CheckCommand | NotesCommand;
 
 const VERSION_PATTERN = /^(\d+)\.(\d+)\.(\d+)$/;
-const RELEASE_COMMIT = /^chore: release v\d+\.\d+\.\d+$/;
+const RELEASE_COMMIT = /^chore: release (?:libraries )?v\d+\.\d+\.\d+$/;
 
 export function formatVersion(version: Version): string {
   return `${version.major}.${version.minor}.${version.patch}`;
