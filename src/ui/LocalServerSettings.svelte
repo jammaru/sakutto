@@ -266,6 +266,9 @@
         >
           {t('localServerPresetLmStudio')}
         </button>
+        <button class="button secondary" type="button" onclick={() => void applyPreset('ollama')}>
+          {t('localServerPresetOllama')}
+        </button>
       </div>
       <p class="help">{t('localServerPresetHelp')}</p>
 
