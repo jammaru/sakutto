@@ -23,6 +23,8 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
 
       - uses: pnpm/action-setup@v6
         with:
@@ -39,6 +41,9 @@ jobs:
       - uses: ./.github/actions/build-wllama
         with:
           from-source: true
+
+      - name: Fetch main for the ancestry check
+        run: git fetch origin main
 
       - name: Check the tag against every package version
         env:

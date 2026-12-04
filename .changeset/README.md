@@ -18,7 +18,7 @@ pnpm changeset version
 git add .
 git commit -m "chore: release libraries vX.Y.Z"
 pnpm release:libraries
-git push origin main libs-vX.Y.Z
+git push --atomic origin main libs-vX.Y.Z
 ```
 
 See [docs/RELEASING.en.md](../docs/RELEASING.en.md) for the full process.

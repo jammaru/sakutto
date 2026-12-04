@@ -94,7 +94,36 @@ export function createLibraryTag(options: { root: string }): LibraryTagResult {
   }
 
   git(options.root, ['tag', '-a', tag, '-m', tag]);
-  return { version, tag, pushCommand: `git push origin main ${tag}` };
+  return { version, tag, pushCommand: `git push --atomic origin main ${tag}` };
+}
+
+export function assertTagMergedToMain(options: { root: string; tag: string }): void {
+  const tagCommit = resolveCommit(options.root, `refs/tags/${options.tag}`);
+  if (tagCommit === null) {
+    throw new ReleaseError(`Tag ${options.tag} does not exist. Fetch tags before publishing.`);
+  }
+  const mainCommit = resolveCommit(options.root, 'origin/main');
+  if (mainCommit === null) {
+    throw new ReleaseError(
+      `Cannot check whether ${options.tag} is merged: origin/main is missing. Run git fetch origin main first.`,
+    );
+  }
+  const result = spawnGit(options.root, ['merge-base', '--is-ancestor', tagCommit, mainCommit]);
+  if (result.error) {
+    const missing = (result.error as NodeJS.ErrnoException).code === 'ENOENT';
+    throw new ReleaseError(missing ? 'git was not found on PATH' : result.error.message);
+  }
+  if (result.status === 1) {
+    throw new ReleaseError(
+      `Tag ${options.tag} (${tagCommit.slice(0, 12)}) is not an ancestor of origin/main. Refusing to publish an unmerged tag.`,
+    );
+  }
+  if (result.status !== 0) {
+    const detail = (result.stderr || result.stdout || '').trim();
+    throw new ReleaseError(
+      detail || `git merge-base --is-ancestor ${tagCommit} origin/main failed`,
+    );
+  }
 }
 
 export function checkLibraryTag(options: { root: string; tag: string }): { version: string } {
@@ -105,6 +134,7 @@ export function checkLibraryTag(options: { root: string; tag: string }): { versi
       `tag ${options.tag} does not match the library package version ${version} (${expected})`,
     );
   }
+  assertTagMergedToMain(options);
   return { version };
 }
 
@@ -162,6 +192,16 @@ function latestLibraryTag(root: string): string | null {
 
 function tagExists(root: string, tag: string): boolean {
   return spawnGit(root, ['rev-parse', '--verify', '--quiet', `refs/tags/${tag}`]).status === 0;
+}
+
+function resolveCommit(root: string, ref: string): string | null {
+  const result = spawnGit(root, ['rev-parse', '--verify', '--quiet', `${ref}^{commit}`]);
+  if (result.error) {
+    const missing = (result.error as NodeJS.ErrnoException).code === 'ENOENT';
+    throw new ReleaseError(missing ? 'git was not found on PATH' : result.error.message);
+  }
+  if (result.status !== 0) return null;
+  return result.stdout.trim();
 }
 
 function readRequired(path: string, label: string): string {

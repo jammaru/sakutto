@@ -114,7 +114,7 @@ export function pushCommand(tag: string): string {
   if (version === null || tagName(version) !== tag) {
     throw new ReleaseError(`tag ${tag} is not a release tag`);
   }
-  return `git push origin main ${tag}`;
+  return `git push --atomic origin main ${tag}`;
 }
 
 export function compareVersions(left: Version, right: Version): number {
