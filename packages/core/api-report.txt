@@ -128,7 +128,7 @@ export declare class IndexedDbTranslationCacheStore implements TranslationCacheS
 ## src/engine/errors.d.ts
 
 ```ts
-export type EngineErrorCode = 'invalid-input' | 'unsupported-language' | 'model-missing' | 'model-folder-permission' | 'model-integrity' | 'model-load-failed' | 'gpu-unavailable' | 'gpu-lost' | 'degenerate-output' | 'download-failed' | 'storage-insufficient' | 'chrome-unavailable' | 'chrome-not-ready' | 'offscreen-unavailable' | 'server-unavailable' | 'server-timeout' | 'server-model-missing' | 'server-failed' | 'server-remote-unconfirmed' | 'aborted' | 'model-changed' | 'unknown';
+export type EngineErrorCode = 'invalid-input' | 'unsupported-language' | 'model-missing' | 'model-folder-permission' | 'model-integrity' | 'model-load-failed' | 'gpu-unavailable' | 'gpu-lost' | 'degenerate-output' | 'download-failed' | 'storage-insufficient' | 'chrome-unavailable' | 'chrome-not-ready' | 'offscreen-unavailable' | 'server-unavailable' | 'server-timeout' | 'server-model-missing' | 'server-ollama-origins' | 'server-failed' | 'server-remote-unconfirmed' | 'aborted' | 'model-changed' | 'unknown';
 export declare class EngineError extends Error {
     readonly name = "EngineError";
     readonly code: EngineErrorCode;

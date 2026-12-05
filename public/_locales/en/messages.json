@@ -1404,6 +1404,9 @@
   "localServerModelMissing": {
     "message": "The server has no matching model. Load a model or pick one in Settings."
   },
+  "localServerOllamaOrigins": {
+    "message": "Ollama rejected this browser extension's origin. Allow extension origins in OLLAMA_ORIGINS (for example chrome-extension://* or moz-extension://*), restart Ollama, then test again."
+  },
   "localServerTimeout": {
     "message": "The local server timed out. The original text was kept."
   },

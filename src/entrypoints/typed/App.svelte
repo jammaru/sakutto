@@ -63,6 +63,7 @@
     | 'localServerUnreachable'
     | 'localServerTimeout'
     | 'localServerModelMissing'
+    | 'localServerOllamaOrigins'
     | 'localServerFailed'
   >('typedFailed');
   let copied = $state(false);
@@ -169,11 +170,13 @@
     | 'localServerUnreachable'
     | 'localServerTimeout'
     | 'localServerModelMissing'
+    | 'localServerOllamaOrigins'
     | 'localServerFailed' {
     if (!isLocalServerError(error)) return 'typedFailed';
     if (error.code === 'server-unavailable') return 'localServerUnreachable';
     if (error.code === 'server-timeout') return 'localServerTimeout';
     if (error.code === 'server-model-missing') return 'localServerModelMissing';
+    if (error.code === 'server-ollama-origins') return 'localServerOllamaOrigins';
     return 'localServerFailed';
   }
 

@@ -1396,6 +1396,9 @@
   "localServerModelMissing": {
     "message": "Il server non ha un modello corrispondente. Carica un modello o sceglilo nelle Impostazioni."
   },
+  "localServerOllamaOrigins": {
+    "message": "Ollama ha rifiutato l'origine di questa estensione del browser. Consenti le origini delle estensioni in OLLAMA_ORIGINS (ad esempio chrome-extension://* o moz-extension://*), riavvia Ollama e riprova."
+  },
   "localServerTimeout": {
     "message": "Il server locale è scaduto. Il testo originale è stato conservato."
   },

@@ -1396,6 +1396,9 @@
   "localServerModelMissing": {
     "message": "На сервере нет подходящей модели. Загрузите модель или выберите её в настройках."
   },
+  "localServerOllamaOrigins": {
+    "message": "Ollama отклонил origin этого расширения браузера. Разрешите origin расширений в OLLAMA_ORIGINS (например, chrome-extension://* или moz-extension://*), перезапустите Ollama и повторите проверку."
+  },
   "localServerTimeout": {
     "message": "Локальный сервер не ответил вовремя. Исходный текст сохранён."
   },

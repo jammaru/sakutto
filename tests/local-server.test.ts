@@ -525,6 +525,29 @@ describe('local server completions', () => {
     ).rejects.toMatchObject({ code: 'server-model-missing' });
   });
 
+  it('reports an Ollama browser-origin rejection as a setup error', async () => {
+    const fake = await startFakeServer((_request, response) => {
+      response.writeHead(403, { 'Content-Type': 'text/plain' });
+      response.end('forbidden');
+    });
+    servers.push(fake);
+
+    await expect(
+      completeOnServer(
+        config(fake.url),
+        {
+          prompt: 'x',
+          maxTokens: 8,
+          signal: new AbortController().signal,
+          onToken: () => undefined,
+        },
+        fetch,
+        false,
+        { url: fake.url, pending: Promise.resolve('ollama-generate') },
+      ),
+    ).rejects.toMatchObject({ code: 'server-ollama-origins' });
+  });
+
   it('rejects an Ollama stream that stops because of length', async () => {
     const fake = await startFakeServer((request, response) => {
       if (request.url === '/api/version') {

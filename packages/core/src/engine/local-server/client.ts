@@ -532,6 +532,13 @@ export async function completeOnServer(
       if (!useOllama && looksLikeMissingCompletions(response.status, payload)) {
         throw completionsMissingError(detail);
       }
+      if (useOllama && response.status === 403) {
+        throw new EngineError(
+          'server-ollama-origins',
+          'Ollama rejected the browser extension origin. Allow extension origins in OLLAMA_ORIGINS and restart Ollama.',
+          { detail },
+        );
+      }
       throw serverHttpError(response.status, payload);
     }
 

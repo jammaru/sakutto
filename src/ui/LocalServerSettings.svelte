@@ -156,6 +156,7 @@
     if (error.code === 'server-unavailable') return t('localServerUnreachable');
     if (error.code === 'server-timeout') return t('localServerTimeout');
     if (error.code === 'server-model-missing') return t('localServerModelMissing');
+    if (error.code === 'server-ollama-origins') return t('localServerOllamaOrigins');
     return t('localServerTestFail');
   }
 

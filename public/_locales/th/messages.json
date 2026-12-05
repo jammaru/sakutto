@@ -1396,6 +1396,9 @@
   "localServerModelMissing": {
     "message": "เซิร์ฟเวอร์ไม่มีโมเดลที่ตรงกัน โหลดโมเดลหรือเลือกในการตั้งค่า"
   },
+  "localServerOllamaOrigins": {
+    "message": "Ollama ปฏิเสธ origin ของส่วนขยายเบราว์เซอร์นี้ อนุญาต origin ของส่วนขยายใน OLLAMA_ORIGINS (เช่น chrome-extension://* หรือ moz-extension://*) แล้วรีสตาร์ท Ollama ก่อนทดสอบอีกครั้ง"
+  },
   "localServerTimeout": {
     "message": "เซิร์ฟเวอร์ในเครื่องหมดเวลา คงข้อความต้นฉบับไว้"
   },

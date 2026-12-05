@@ -1400,6 +1400,9 @@
   "localServerModelMissing": {
     "message": "Der Server hat kein passendes Modell. Laden Sie eines oder wählen Sie es in den Einstellungen."
   },
+  "localServerOllamaOrigins": {
+    "message": "Ollama hat den Origin dieser Browsererweiterung abgelehnt. Erlauben Sie Erweiterungs-Origins in OLLAMA_ORIGINS (z. B. chrome-extension://* oder moz-extension://*), starten Sie Ollama neu und testen Sie erneut."
+  },
   "localServerTimeout": {
     "message": "Der lokale Server hat das Zeitlimit überschritten. Der Originaltext blieb."
   },
