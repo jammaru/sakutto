@@ -54,6 +54,8 @@ export type CaptionTranslationResult = string | null | { readonly aborted: true 
  */
 export class CaptionTranslator {
   private readonly cache = new Map<string, CacheEntry>();
+  /** Source shown when numeric restoration fails; deliberately separate from the cache. */
+  private readonly fallbacks = new Map<string, string>();
   private readonly inflight = new Map<string, Promise<CaptionTranslationResult>>();
   private readonly inflightPriorities = new Map<string, number>();
   private readonly controllers = new Map<string, AbortController>();
@@ -75,6 +77,14 @@ export class CaptionTranslator {
     return this.cache.get(this.cacheKey(text, options))?.translation;
   }
 
+  /**
+   * A non-cached source fallback for a translation the engine could not trust.
+   * VOD display can show it without making English look like a cached translation.
+   */
+  getFallback(text: string, options: CaptionTranslateOptions): string | undefined {
+    return this.fallbacks.get(this.cacheKey(text, options));
+  }
+
   hasInflight(text: string, options: CaptionTranslateOptions): boolean {
     return this.inflight.has(this.cacheKey(text, options));
   }
@@ -82,6 +92,7 @@ export class CaptionTranslator {
   clear(): void {
     this.seek();
     this.cache.clear();
+    this.fallbacks.clear();
   }
 
   seek(): void {
@@ -264,8 +275,10 @@ export class CaptionTranslator {
       if (restored === null) {
         // Hostile numeric output is never cached. Showing the exact source here is a
         // safe fallback, but caching it would make English look like a translation
-        // forever; leave the cache empty so a later attempt can still succeed.
-        return signal.aborted ? null : source;
+        // forever; keep it in a display-only map so a later attempt can still succeed.
+        if (signal.aborted) return null;
+        this.fallbacks.set(this.cacheKey(source, options), source);
+        return source;
       }
       translated = restored;
     }
@@ -273,7 +286,9 @@ export class CaptionTranslator {
       return null;
     }
     if (signal.aborted) return null;
-    this.cache.set(this.cacheKey(source, options), { translation: translated });
+    const key = this.cacheKey(source, options);
+    this.fallbacks.delete(key);
+    this.cache.set(key, { translation: translated });
     return translated;
   }
 }

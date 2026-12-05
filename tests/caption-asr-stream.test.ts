@@ -89,7 +89,7 @@ describe('AsrChunkStream', () => {
     expect(h.cancelled).toEqual(['Alpha beta']);
   });
 
-  it('retires an in-flight delta when a new sentence starts instead of reusing its sequence', async () => {
+  it('defers an unrelated window without punctuation instead of retiring in-flight work', async () => {
     const h = harness();
     h.stream.observe('Alpha beta');
     h.finish(0, 'Alpha beta');
@@ -97,21 +97,26 @@ describe('AsrChunkStream', () => {
     expect(h.lines).toEqual(['Alpha beta']);
 
     h.stream.observe('Alpha beta gamma'); // seq 1, in flight
-    h.stream.observe('Delta epsilon'); // new sentence: seq 1 must be retired
-    expect(h.cancelled).toEqual([' gamma']);
+    h.stream.observe('Delta epsilon'); // unrelated window, no terminal punctuation
+    expect(h.cancelled).toEqual([]);
 
-    h.finish(1, ' gamma'); // the stale result cannot paint the new sentence
+    h.finish(1, 'gamma');
     await flush();
-    expect(h.lines).toEqual(['Alpha beta']);
+    expect(h.lines).toEqual(['Alpha beta', 'Alpha beta gamma']);
 
-    h.finish(2, 'Delta epsilon'); // fresh, monotonic sequence
+    h.finish(2, 'Delta epsilon'); // fresh, monotonic sequence after the deferred window
     await flush();
-    expect(h.lines).toEqual(['Alpha beta', 'Delta epsilon']);
+    expect(h.lines).toEqual(['Alpha beta', 'Alpha beta gamma', 'Delta epsilon']);
 
     h.stream.observe('Delta epsilon zeta'); // seq 3
     h.finish(3, 'zeta');
     await flush();
-    expect(h.lines).toEqual(['Alpha beta', 'Delta epsilon', 'Delta epsilon zeta']);
+    expect(h.lines).toEqual([
+      'Alpha beta',
+      'Alpha beta gamma',
+      'Delta epsilon',
+      'Delta epsilon zeta',
+    ]);
   });
 
   it('finishes an ended sentence before starting the next one', async () => {
@@ -129,22 +134,37 @@ describe('AsrChunkStream', () => {
     expect(h.lines).toEqual(['Alpha beta.', 'Gamma delta.']);
   });
 
-  it('drops queued deltas from the old sentence without reusing their sequences', async () => {
+  it('finishes queued old-window deltas before replaying an unrelated window', async () => {
     const h = harness();
     h.stream.observe('I had'); // seq 0, in flight
     h.stream.observe('I had some'); // seq 1, queued behind seq 0
-    h.stream.observe('A new sentence'); // stale work retired
-    expect(h.cancelled).toEqual(['I had']);
+    h.stream.observe('A new sentence'); // no punctuation, but still deferred
+    expect(h.cancelled).toEqual([]);
 
     h.finish(0, 'I had');
     await flush();
-    expect(h.lines).toEqual([]);
+    expect(h.lines).toEqual(['I had']);
     h.finish(1, 'some');
     await flush();
-    expect(h.lines).toEqual([]);
+    expect(h.lines).toEqual(['I had', 'I had some']);
     h.finish(2, 'A new sentence');
     await flush();
-    expect(h.lines).toEqual(['A new sentence']);
+    expect(h.lines).toEqual(['I had', 'I had some', 'A new sentence']);
+  });
+
+  it('keeps a translated window visible while an unrelated pending window resolves', async () => {
+    const h = harness();
+    h.stream.observe('First window without punctuation');
+    h.stream.observe('Second window without punctuation');
+    expect(h.cancelled).toEqual([]);
+
+    h.finish(0, 'First translated');
+    await flush();
+    expect(h.lines).toEqual(['First translated']);
+
+    h.finish(1, 'Second translated');
+    await flush();
+    expect(h.lines).toEqual(['First translated', 'Second translated']);
   });
 
   function targetHarness(target: string, outputs: readonly string[]) {

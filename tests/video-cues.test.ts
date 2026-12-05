@@ -50,7 +50,6 @@ import {
   TimedtextFetchGuard,
   TIMEDTEXT_MAX_ATTEMPTS,
   TIMEDTEXT_PROOF_WAIT_MS,
-  withTimedtextProofOfOrigin,
 } from '@/captions/timedtext';
 
 const VTT = `WEBVTT
@@ -884,12 +883,6 @@ describe('timedtext proof-of-origin', () => {
     expect(timedtextNeedsProofOfOrigin('https://www.youtube.com/api/timedtext?v=fixture')).toBe(
       false,
     );
-    expect(
-      withTimedtextProofOfOrigin(
-        tokenless,
-        'https://www.youtube.com/api/timedtext?v=fixture&pot=proof&c=WEB&cver=2.2024',
-      ),
-    ).toContain('pot=proof');
   });
 
   it('fetches a tokenless URL only after copying the player proof parameters', async () => {
@@ -915,6 +908,58 @@ describe('timedtext proof-of-origin', () => {
     } finally {
       timing.mockRestore();
       vi.unstubAllGlobals();
+      Reflect.deleteProperty(globalThis, stateKey);
+    }
+  });
+
+  it('ignores a newer c/cver-only entry and uses an older pot entry', async () => {
+    Reflect.deleteProperty(globalThis, stateKey);
+    const fetchMock = vi.fn(async () => ({
+      ok: true,
+      text: async () => JSON.stringify({ events: [] }),
+    }));
+    vi.stubGlobal('fetch', fetchMock);
+    const timing = vi.spyOn(performance, 'getEntriesByType').mockReturnValue([
+      {
+        name: 'https://www.youtube.com/api/timedtext?v=fixture&lang=en&pot=older&c=WEB&cver=1',
+      } as PerformanceResourceTiming,
+      {
+        name: 'https://www.youtube.com/api/timedtext?v=fixture&lang=en&c=WEB&cver=2',
+      } as PerformanceResourceTiming,
+    ]);
+    try {
+      const body = await pageFetchTimedtext(tokenless);
+      expect(body).toContain('events');
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      const requested = new URL(String((fetchMock.mock.calls[0] as unknown[] | undefined)?.[0]));
+      expect(requested.searchParams.get('pot')).toBe('older');
+      expect(requested.searchParams.get('cver')).toBe('1');
+    } finally {
+      timing.mockRestore();
+      vi.unstubAllGlobals();
+      Reflect.deleteProperty(globalThis, stateKey);
+    }
+  });
+
+  it('does not fetch from c/cver-only entries without pot', async () => {
+    Reflect.deleteProperty(globalThis, stateKey);
+    vi.useFakeTimers();
+    const fetchMock = vi.fn(async () => ({ ok: true, text: async () => '{}' }));
+    vi.stubGlobal('fetch', fetchMock);
+    const timing = vi.spyOn(performance, 'getEntriesByType').mockReturnValue([
+      {
+        name: 'https://www.youtube.com/api/timedtext?v=fixture&lang=en&c=WEB&cver=2',
+      } as PerformanceResourceTiming,
+    ]);
+    try {
+      const pending = pageFetchTimedtext(tokenless);
+      await vi.advanceTimersByTimeAsync(TIMEDTEXT_PROOF_WAIT_MS + 100);
+      await expect(pending).resolves.toBe('');
+      expect(fetchMock).not.toHaveBeenCalled();
+    } finally {
+      timing.mockRestore();
+      vi.unstubAllGlobals();
+      vi.useRealTimers();
       Reflect.deleteProperty(globalThis, stateKey);
     }
   });

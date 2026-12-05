@@ -56,7 +56,12 @@ import {
   type CaptionLayoutRect,
   type CaptionOverlayLabels,
 } from './overlay';
-import { readTimedtext, TimedtextFetchGuard, timedtextNeedsProofOfOrigin } from './timedtext';
+import {
+  readTimedtext,
+  TimedtextFetchGuard,
+  timedtextNeedsProofOfOrigin,
+  type TimedtextFetchResult,
+} from './timedtext';
 import { cleanCaptionSource, isBareSoundWord, isSoundTagOnly } from './text-cleanup';
 import { captionDebug } from './debug';
 import {
@@ -133,7 +138,7 @@ export interface CaptionSessionOptions {
   engine: PageEngine;
   labels: CaptionOverlayLabels;
   preferences: CaptionSessionPreferences;
-  readTrack?: (url: string) => Promise<string>;
+  readTrack?: (url: string) => Promise<string | TimedtextFetchResult>;
   readPlayerResponse?: () => Promise<unknown>;
   now?: () => number;
   onDisplayToggle?: () => void;
@@ -196,7 +201,7 @@ export class VideoCaptionSession {
   private readonly doc: Document;
   private readonly overlay: CaptionOverlay;
   private readonly translator: CaptionTranslator;
-  private readonly readTrack: (url: string) => Promise<string>;
+  private readonly readTrack: (url: string) => Promise<string | TimedtextFetchResult>;
   private readonly readPlayerResponse: () => Promise<unknown>;
   private readonly now: () => number;
   private readonly timedtextGuard = new TimedtextFetchGuard();
@@ -838,7 +843,7 @@ export class VideoCaptionSession {
     visited.add(url);
     let body: string;
     try {
-      body = await this.readTrack(url);
+      body = captionTrackBody(await this.readTrack(url));
     } catch (error) {
       captionDebug('x-fetch', { url, error: String(error) });
       return null;
@@ -879,7 +884,7 @@ export class VideoCaptionSession {
   ): Promise<Omit<LoadedTrack, 'key'> | null> {
     for (const url of listVideoTrackUrls(video)) {
       try {
-        const body = await this.readTrack(url);
+        const body = captionTrackBody(await this.readTrack(url));
         const cues = finalizeCaptionCues(parseWebVtt(body), durationMs);
         if (cues.length > 0) {
           return { cues, restoreModes: html5?.restoreModes ?? [] };
@@ -1195,12 +1200,24 @@ export class VideoCaptionSession {
     return context ? { ...options, context } : options;
   }
 
-  private readVodDisplay(cue: CaptionCue): { original: string; translation: string } | null {
+  private readVodDisplay(cue: CaptionCue): {
+    original: string;
+    translation: string;
+    fallback?: boolean | undefined;
+  } | null {
     const original = this.originalForCue(cue);
     if (!original || this.vodPrefetch?.hasFailed(cue.id)) return null;
-    const cached = this.translator.getCached(original, this.optionsForVodCue(cue));
-    if (cached !== undefined) this.emitVodRequest('cache-hit', cue.id, original, 'paint');
-    return { original, translation: cached ?? '' };
+    const options = this.optionsForVodCue(cue);
+    const cached = this.translator.getCached(original, options);
+    if (cached !== undefined) {
+      this.emitVodRequest('cache-hit', cue.id, original, 'paint');
+      return { original, translation: cached };
+    }
+    const fallback = this.translator.getFallback(original, options);
+    if (fallback !== undefined) {
+      return { original, translation: fallback, fallback: true };
+    }
+    return { original, translation: '' };
   }
 
   private async paintVodJson3(): Promise<void> {
@@ -2050,7 +2067,8 @@ export class VideoCaptionSession {
     asr: boolean,
     live: boolean,
   ): Promise<{ cues: CaptionCue[]; timeline?: VodTimeline | undefined }> {
-    const json3 = await this.readTrack(withTimedtextFormat(baseUrl, 'json3'));
+    const json3Read = await this.readTrack(withTimedtextFormat(baseUrl, 'json3'));
+    const json3 = captionTrackBody(json3Read);
     const parsedCues = parseTimedtextPayload(json3, 'json3', language);
     let rawJson3: unknown;
     try {
@@ -2062,11 +2080,17 @@ export class VideoCaptionSession {
     if (timeline) return { cues: timeline.cues, timeline };
     const fromJson = buildSentenceUnitsFromTrack(parsedCues, live ? undefined : rawJson3);
     if (fromJson.length > 0) return { cues: fromJson };
-    // Without the player token both json3 and VTT are empty. Do not spend a second
-    // bounded wait on VTT; the empty-track poll retries once the token exists.
-    if (timedtextNeedsProofOfOrigin(baseUrl)) return { cues: [] };
-    const vtt = await this.readTrack(withTimedtextFormat(baseUrl, 'vtt'));
-    return { cues: buildSentenceUnitsFromTrack(parseTimedtextPayload(vtt, 'vtt', language)) };
+    // The page world adds `pot` to its GET, so the original URL can still be tokenless
+    // here. Only skip VTT when that read says no token was available; otherwise the
+    // same proof can fetch the VTT fallback even when json3 had no usable cues.
+    const proof = captionTrackProof(json3Read);
+    if (proof === false) return { cues: [] };
+    const vttRead = await this.readTrack(withTimedtextFormat(baseUrl, 'vtt'));
+    return {
+      cues: buildSentenceUnitsFromTrack(
+        parseTimedtextPayload(captionTrackBody(vttRead), 'vtt', language),
+      ),
+    };
   }
 
   private translateOptions(language?: string): CaptionTranslateOptions {
@@ -2138,6 +2162,16 @@ function loadHtml5Track(
     return { cues: [], language: selected.language || undefined, restoreModes };
   }
   return { cues, language: selected.language || undefined, restoreModes };
+}
+
+/** Custom readers still return a bare body; the default reader adds proof metadata. */
+function captionTrackBody(read: string | TimedtextFetchResult): string {
+  return typeof read === 'string' ? read : read.body;
+}
+
+/** Unknown (a custom bare-body reader) keeps the VTT fallback available. */
+function captionTrackProof(read: string | TimedtextFetchResult): boolean | undefined {
+  return typeof read === 'string' ? undefined : read.proof;
 }
 
 function sameCaptionPosition(

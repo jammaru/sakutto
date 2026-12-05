@@ -448,10 +448,12 @@ describe('caption translator', () => {
         'Opus 5.5.',
       );
       expect(translator.getCached('Opus 5.5.', options)).toBeUndefined();
+      expect(translator.getFallback('Opus 5.5.', options)).toBe('Opus 5.5.');
       await expect(translator.translateCue(cue('Opus 5.5.'), options, 2)).resolves.toBe(
         'Opus 5.5.',
       );
       expect(translator.getCached('Opus 5.5.', options)).toBeUndefined();
+      expect(translator.getFallback('Opus 5.5.', options)).toBe('Opus 5.5.');
       expect(calls).toBe(2);
     },
   );

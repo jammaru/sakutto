@@ -797,6 +797,101 @@ describe('two-line realtime captions', () => {
     }
   });
 
+  it('keeps a translated rolling ASR window visible without terminal punctuation', async () => {
+    document.body.innerHTML = `
+      <div id="movie_player" class="html5-video-player">
+        <video id="player" class="html5-main-video"></video>
+        <div class="ytp-caption-window-container" lang="en">
+          <span class="ytp-caption-segment"></span>
+        </div>
+      </div>
+      <script>
+        var ytInitialPlayerResponse = {
+          "videoDetails": { "videoId": "vodasrpunctuationless", "defaultAudioLanguage": "en" },
+          "captions": {
+            "playerCaptionsTracklistRenderer": {
+              "captionTracks": [{
+                "baseUrl": "/youtube-timedtext-en-asr.json?lang=en&kind=asr",
+                "languageCode": "en",
+                "kind": "asr",
+                "name": { "simpleText": "English (auto-generated)" }
+              }]
+            }
+          }
+        };
+      </script>`;
+    const video = document.querySelector('video') as HTMLVideoElement;
+    stubMedia(video, { paused: false, currentTime: 0.4, duration: 30 });
+    const started: string[] = [];
+    let releaseFirst!: () => void;
+    let releaseSecond!: () => void;
+    const firstGate = new Promise<void>((resolve) => {
+      releaseFirst = resolve;
+    });
+    const secondGate = new Promise<void>((resolve) => {
+      releaseSecond = resolve;
+    });
+    const engine: PageEngine = {
+      async *translate(segments, options) {
+        const text = segments[0]?.text ?? '';
+        started.push(text);
+        if (text === 'The station opens at dawn') await firstGate;
+        if (text === 'A red train waits') await secondGate;
+        for (const segment of segments) {
+          yield {
+            id: segment.id,
+            final: fakeTranslateText(segment.text, options.tgt),
+            engine: 'plamo' as const,
+          };
+        }
+      },
+    };
+    const session = new VideoCaptionSession(document, {
+      engine,
+      labels,
+      preferences: captionPreferences(),
+      readTrack: async () => '',
+    });
+    session.start();
+    const host = document.querySelector('sakutto-captions') as HTMLElement;
+    const segment = document.querySelector('.ytp-caption-segment') as HTMLElement;
+    const firstTranslation = fakeTranslateText('The station opens at dawn', 'ja');
+    try {
+      segment.textContent = 'The station opens at dawn';
+      video.dispatchEvent(new Event('timeupdate', { bubbles: true }));
+      window.dispatchEvent(new Event('timeupdate', { bubbles: true }));
+      await vi.waitFor(() => expect(started).toContain('The station opens at dawn'));
+
+      segment.textContent = 'A red train waits';
+      video.dispatchEvent(new Event('timeupdate', { bubbles: true }));
+      window.dispatchEvent(new Event('timeupdate', { bubbles: true }));
+      await sleep(20);
+      expect(started).not.toContain('A red train waits');
+
+      releaseFirst();
+      await vi.waitFor(() => {
+        expect(host.getAttribute('data-sakutto-caption')).toBe(firstTranslation);
+      });
+      const visible: boolean[] = [];
+      for (let sample = 0; sample < 4; sample += 1) {
+        await sleep(25);
+        visible.push(host.getAttribute('data-sakutto-caption') === firstTranslation);
+      }
+      expect(visible.filter(Boolean).length / visible.length).toBeGreaterThanOrEqual(0.75);
+
+      releaseSecond();
+      await vi.waitFor(() => {
+        expect(host.getAttribute('data-sakutto-caption')).toBe(
+          fakeTranslateText('A red train waits', 'ja'),
+        );
+      });
+    } finally {
+      releaseFirst();
+      releaseSecond();
+      session.stop();
+    }
+  });
+
   it('does not let an older timed cue overwrite a newer DOM live caption', async () => {
     document.body.innerHTML = youtubeMarkup('twolineownership', true);
     const video = document.querySelector('video') as HTMLVideoElement;
@@ -1136,6 +1231,64 @@ describe('pre-timed caption scheduling', () => {
         );
       });
       expect(failedAttempts).toBe(1);
+    } finally {
+      session.stop();
+    }
+  });
+
+  it('shows later dialogue after a numeric restoration fallback', async () => {
+    document.body.innerHTML = youtubeMarkup('vodjsonnumeric');
+    const video = document.querySelector('video') as HTMLVideoElement;
+    stubMedia(video, { paused: false, currentTime: 0.4, duration: 30 });
+    const attempts: string[] = [];
+    const session = new VideoCaptionSession(document, {
+      engine: {
+        async *translate(segments, options) {
+          const text = segments[0]?.text ?? '';
+          attempts.push(text);
+          for (const segment of segments) {
+            yield {
+              id: segment.id,
+              final: text.includes('⟦N:')
+                ? 'Opus 55.'
+                : fakeTranslateText(segment.text, options.tgt),
+              engine: 'plamo' as const,
+            };
+          }
+        },
+      },
+      labels,
+      preferences: captionPreferences(),
+      readTrack: async () =>
+        JSON.stringify({
+          events: [
+            {
+              tStartMs: 0,
+              dDurationMs: 1000,
+              segs: [{ utf8: 'Opus 5.5.', tOffsetMs: 0 }],
+            },
+            {
+              tStartMs: 2000,
+              dDurationMs: 1000,
+              segs: [{ utf8: 'Later dialogue.', tOffsetMs: 0 }],
+            },
+          ],
+        }),
+    });
+    session.start();
+    const host = document.querySelector('sakutto-captions') as HTMLElement;
+    try {
+      await vi.waitFor(() => {
+        expect(host.getAttribute('data-sakutto-original')).toBe('Opus 5.5.');
+      });
+      expect(attempts.some((text) => text.includes('⟦N:'))).toBe(true);
+      video.currentTime = 2.2;
+      video.dispatchEvent(new Event('timeupdate', { bubbles: true }));
+      await vi.waitFor(() => {
+        expect(host.getAttribute('data-sakutto-caption')).toBe(
+          fakeTranslateText('Later dialogue.', 'ja'),
+        );
+      });
     } finally {
       session.stop();
     }

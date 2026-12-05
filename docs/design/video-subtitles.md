@@ -77,10 +77,12 @@ paints native ja auto-captions.
 not POST InnerTube. It reads the player's live `getPlayerResponse()` in the page world
 (often the `baseUrl` already has `pot=`). For an `exp=xpe` URL without a token, the page
 world waits briefly for the player's timedtext request (performance timing, or a wrapped
-`fetch` / `XHR`), then adds `pot`, `c`, and `cver`; it does not spend a GET while the token
+`fetch` / `XHR`), then adds `pot`, `c`, and `cver`; only a URL with `pot` counts as proof
+(plain `c` / `cver` entries are ignored), and it does not spend a GET while the token
 is still missing. Token-bearing URLs keep the three-attempt per-video+track budget
-(exponential backoff; never on DOM mutations), and `fmt=vtt` is tried only when
-`json3` is empty. If the token does not arrive, VOD falls through to the DOM caption path
+(exponential backoff; never on DOM mutations), and `fmt=vtt` is tried when `json3` is
+empty, including when the page world supplied the token for a still-tokenless URL. If
+no token could be obtained, VOD skips the VTT wait and falls through to the DOM caption path
 with `AsrChunkStream` for recorded auto-captions. The native caption window stays in the
 DOM so the player keeps updating it; CSS only hides it from view. Empty-track polling
 keeps reading the player response: a later response can publish a fresh `pot=` URL, and a
@@ -276,7 +278,9 @@ A typical caption is 8–15 English words (~12–25 output tokens in Japanese).
 - VOD numeric lexemes are replaced by caption-safe opaque markers before translation, restored
   in exact source order/spelling, and validated before caching. Missing, duplicated, reordered,
   or altered markers/numbers reject the engine result and use the exact source as a safe
-  fallback. An upstream ASR `55` is not guessed to be `5.5` without independent evidence.
+  display fallback. That fallback is never cached as a translation, and VOD display can
+  advance to later dialogue without leaving the cue pending. An upstream ASR `55` is not
+  guessed to be `5.5` without independent evidence.
 - Translation type is at least native YouTube caption size: native `.ytp-caption-segment`
   computed `font-size` when present, else ~5% of player height. Overlay width is 94% of
   the player (theater / fullscreen included). The original line is smaller (~0.68em).

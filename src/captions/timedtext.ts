@@ -5,7 +5,6 @@ export const TIMEDTEXT_MAX_ATTEMPTS = 3;
 export const TIMEDTEXT_BACKOFF_MS = [1_000, 4_000] as const;
 /** How long the page world waits for the player to publish timedtext proof-of-origin. */
 export const TIMEDTEXT_PROOF_WAIT_MS = 1_000;
-const TIMEDTEXT_PROOF_PARAMS = ['pot', 'c', 'cver'] as const;
 
 /**
  * YouTube marks caption URLs with `exp=xpe` and expects a proof-of-origin token
@@ -18,21 +17,6 @@ export function timedtextNeedsProofOfOrigin(rawUrl: string): boolean {
     return url.searchParams.get('exp') === 'xpe' && !url.searchParams.get('pot');
   } catch {
     return false;
-  }
-}
-
-/** Copy proof-of-origin parameters from a player-issued timedtext URL onto ours. */
-export function withTimedtextProofOfOrigin(rawUrl: string, proofUrl: string): string {
-  try {
-    const url = new URL(rawUrl, 'https://www.youtube.com/');
-    const proof = new URL(proofUrl, 'https://www.youtube.com/');
-    for (const name of TIMEDTEXT_PROOF_PARAMS) {
-      const value = proof.searchParams.get(name);
-      if (value) url.searchParams.set(name, value);
-    }
-    return url.toString();
-  } catch {
-    return rawUrl;
   }
 }
 
@@ -85,6 +69,20 @@ export class TimedtextFetchGuard {
   }
 }
 
+/** Result of a page-world timedtext read, including whether proof-of-origin was available. */
+export interface TimedtextFetchResult {
+  /** Response body; empty when the token was missing, the GET failed, or the body was empty. */
+  body: string;
+  /** True when `pot` was available (or the URL did not need one), so a VTT retry is possible. */
+  proof: boolean;
+}
+
+export function isTimedtextFetchResult(value: unknown): value is TimedtextFetchResult {
+  if (value === null || typeof value !== 'object') return false;
+  const result = value as { body?: unknown; proof?: unknown };
+  return typeof result.body === 'string' && typeof result.proof === 'boolean';
+}
+
 /**
  * Same-origin GET of a caption URL the player already embedded on the page.
  * No body: this is not a request that carries page text to a server.
@@ -95,9 +93,24 @@ export class TimedtextFetchGuard {
  * A player-issued `exp=xpe` URL without `pot` is not fetched yet. The page world
  * watches performance entries and the player's fetch/XHR calls for the token, waits a
  * bounded time, then adds `pot` / `c` / `cver` before the GET. This function is
- * serialized by `scripting.executeScript`, so its helpers stay inside it.
+ * serialized by `scripting.executeScript`, so its helpers stay inside it; the wait
+ * duration is an argument rather than a module constant for the same reason.
+ *
+ * With `withProof`, the return value also says whether the token was available. The
+ * session needs that to distinguish "json3 had no cues" from "no token, so VTT would
+ * also fail" before trying the VTT fallback.
  */
-export async function pageFetchTimedtext(url: string): Promise<string> {
+export async function pageFetchTimedtext(url: string): Promise<string>;
+export async function pageFetchTimedtext(
+  url: string,
+  proofWaitMs: number,
+  withProof: true,
+): Promise<TimedtextFetchResult>;
+export async function pageFetchTimedtext(
+  url: string,
+  proofWaitMs = 1_000,
+  withProof = false,
+): Promise<string | TimedtextFetchResult> {
   const page = globalThis as unknown as {
     location?: { href?: string };
     fetch?: typeof fetch;
@@ -109,12 +122,14 @@ export async function pageFetchTimedtext(url: string): Promise<string> {
     hooked?: boolean;
     last?: { href: string; params: Array<[string, string]> } | undefined;
   };
+  const result = (body: string, proof: boolean): string | TimedtextFetchResult =>
+    withProof ? { body, proof } : body;
 
   let target: URL;
   try {
     target = new URL(url, page.location?.href ?? 'https://www.youtube.com/');
   } catch {
-    return '';
+    return result('', false);
   }
 
   const sameVideo = (candidate: URL): boolean => {
@@ -135,12 +150,14 @@ export async function pageFetchTimedtext(url: string): Promise<string> {
               : '';
       if (!raw.includes('/api/timedtext')) return null;
       const candidate = new URL(raw, page.location?.href ?? 'https://www.youtube.com/');
+      // Client hints are not proof by themselves. Ignoring a newer entry without
+      // `pot` lets `findProof` continue to an older player request that has it.
+      if (!sameVideo(candidate) || !candidate.searchParams.get('pot')) return null;
       const params: Array<[string, string]> = [];
       for (const name of proofNames) {
         const proof = candidate.searchParams.get(name);
         if (proof) params.push([name, proof]);
       }
-      if (params.length === 0) return null;
       state.last = { href: candidate.href, params };
       return new URLSearchParams(params);
     } catch {
@@ -162,7 +179,7 @@ export async function pageFetchTimedtext(url: string): Promise<string> {
     }
     if (state.last) {
       const last = remember(state.last.href);
-      if (last && sameVideo(new URL(state.last.href, page.location?.href))) return last;
+      if (last) return last;
     }
     return null;
   };
@@ -202,23 +219,24 @@ export async function pageFetchTimedtext(url: string): Promise<string> {
     let proof = findProof();
     if (!proof) {
       installHooks();
-      const deadline = Date.now() + 1_000;
+      const waitMs = Number.isFinite(proofWaitMs) && proofWaitMs >= 0 ? proofWaitMs : 1_000;
+      const deadline = Date.now() + waitMs;
       while (!proof && Date.now() < deadline) {
         await new Promise((resolve) => setTimeout(resolve, 50));
         proof = findProof();
       }
     }
-    if (!proof) return '';
+    if (!proof) return result('', false);
     for (const [name, value] of proof) target.searchParams.set(name, value);
   }
 
   try {
     const urlToFetch = target.toString();
     const response = await fetch(urlToFetch, { credentials: 'same-origin' });
-    if (!response.ok) return '';
-    return response.text();
+    if (!response.ok) return result('', true);
+    return result(await response.text(), true);
   } catch {
-    return '';
+    return result('', true);
   }
 }
 
@@ -241,15 +259,16 @@ export function resolveSameOriginCaptionUrl(pageUrl: string, captionUrl: string)
   }
 }
 
-export async function readTimedtext(url: string): Promise<string> {
+export async function readTimedtext(url: string): Promise<TimedtextFetchResult> {
+  const needsProof = timedtextNeedsProofOfOrigin(url);
   // A tokenless exp=xpe URL returns an empty 200 from every origin. Let the page
   // world wait for the player's proof-of-origin instead of spending attempts here.
-  if (!timedtextNeedsProofOfOrigin(url)) {
+  if (!needsProof) {
     try {
       const response = await fetch(url, { credentials: 'same-origin' });
       if (response.ok) {
         const body = await response.text();
-        if (body.length > 0) return body;
+        if (body.length > 0) return { body, proof: true };
       }
     } catch {
       // Isolated-world fetch is treated as the extension origin.
@@ -262,8 +281,14 @@ export async function readTimedtext(url: string): Promise<string> {
       type: 'captions:timedtext',
       url: absolute,
     });
-    return typeof response === 'string' ? response : '';
+    if (isTimedtextFetchResult(response)) return response;
+    // Older page-world responses only carried the body. A non-empty body proves the
+    // GET itself succeeded; otherwise fall back to whether this URL needed a token.
+    if (typeof response === 'string') {
+      return { body: response, proof: response.length > 0 || !needsProof };
+    }
   } catch {
-    return '';
+    // Fall through to the empty result below.
   }
+  return { body: '', proof: false };
 }

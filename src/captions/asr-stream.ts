@@ -31,9 +31,6 @@ interface PendingDelta {
 export const ASR_DELTA_MAX_LAG_MS = 2_000;
 /** Scripts that join incremental clauses without an ASCII space. */
 const CJK_SCRIPT = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u;
-/** A visible line that already ended is finished even if its last delta is in flight. */
-const SENTENCE_END_RE = /[.!?。！？…]\s*$/u;
-
 export class AsrChunkStream {
   private readonly callbacks: AsrStreamCallbacks;
   private readonly maxLagMs: number;
@@ -48,7 +45,7 @@ export class AsrChunkStream {
   private nextSequence = 0;
   private nextCommit = 0;
   private generation = 0;
-  /** New sentence seen while the previous finished sentence is still translating. */
+  /** New window seen while the previous finished window is still translating. */
   private deferredWindow: string | null = null;
 
   constructor(callbacks: AsrStreamCallbacks, maxLagMs = ASR_DELTA_MAX_LAG_MS) {
@@ -64,19 +61,15 @@ export class AsrChunkStream {
       return false;
     }
     if (this.deferredWindow !== null) {
-      // The previous finished sentence is still translating; keep only its latest
-      // replacement so the new sentence starts after that work is committed.
+      // The previous finished window is still translating; keep only its latest
+      // replacement so the new window starts after that work is committed.
       this.deferredWindow = text;
       return true;
     }
     const { delta, continued } = rollingCaptionDelta(this.rawWindow, text);
-    if (
-      !continued &&
-      SENTENCE_END_RE.test(this.rawWindow) &&
-      (this.inFlight.size > 0 || this.pending.length > 0)
-    ) {
-      // Do not drop the last delta of a sentence that already ended on screen. Let
-      // its queued/in-flight work finish first; the next window is replayed after it.
+    if (!continued && (this.inFlight.size > 0 || this.pending.length > 0)) {
+      // Recorded ASR often has no terminal punctuation. An unrelated next window must
+      // not retire work whose translation is still pending; let it finish first.
       this.deferredWindow = text;
       return true;
     }
@@ -100,7 +93,7 @@ export class AsrChunkStream {
     this.pump();
   }
 
-  /** Replay the sentence that arrived while the previous one was still finishing. */
+  /** Replay the window that arrived while the previous one was still finishing. */
   private flushDeferred(): void {
     const deferred = this.deferredWindow;
     if (deferred === null || this.inFlight.size > 0 || this.pending.length > 0) return;
