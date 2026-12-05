@@ -1397,7 +1397,12 @@
     "message": "Máy chủ không có mô hình phù hợp. Tải mô hình hoặc chọn trong Cài đặt."
   },
   "localServerOllamaOrigins": {
-    "message": "Ollama đã từ chối origin của tiện ích trình duyệt này. Hãy cho phép origin tiện ích trong OLLAMA_ORIGINS (ví dụ chrome-extension://* hoặc moz-extension://*), khởi động lại Ollama rồi thử lại."
+    "message": "Ollama đã từ chối origin của tiện ích trình duyệt này. Đặt OLLAMA_ORIGINS=$ORIGIN$, khởi động lại Ollama rồi thử lại.",
+    "placeholders": {
+      "origin": {
+        "content": "$1"
+      }
+    }
   },
   "localServerTimeout": {
     "message": "Máy chủ cục bộ hết thời gian. Đã giữ nguyên bản."

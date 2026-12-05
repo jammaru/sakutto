@@ -1397,7 +1397,12 @@
     "message": "El servidor no tiene un modelo coincidente. Carga un modelo o elige uno en Ajustes."
   },
   "localServerOllamaOrigins": {
-    "message": "Ollama rechazó el origen de esta extensión del navegador. Permite orígenes de extensiones en OLLAMA_ORIGINS (por ejemplo chrome-extension://* o moz-extension://*), reinicia Ollama y prueba de nuevo."
+    "message": "Ollama rechazó el origen de esta extensión del navegador. Define OLLAMA_ORIGINS=$ORIGIN$, reinicia Ollama y prueba de nuevo.",
+    "placeholders": {
+      "origin": {
+        "content": "$1"
+      }
+    }
   },
   "localServerTimeout": {
     "message": "El servidor local agotó el tiempo. Se conservó el texto original."

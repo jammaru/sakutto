@@ -1405,7 +1405,12 @@
     "message": "サーバーに該当するモデルがありません。モデルを読み込むか、設定で選んでください。"
   },
   "localServerOllamaOrigins": {
-    "message": "Ollama がこのブラウザ拡張の Origin を拒否しました。OLLAMA_ORIGINS で拡張機能の Origin（例: chrome-extension://*、moz-extension://*）を許可して Ollama を再起動し、もう一度試してください。"
+    "message": "Ollama がこのブラウザ拡張の Origin を拒否しました。OLLAMA_ORIGINS=$ORIGIN$ に設定して Ollama を再起動し、もう一度試してください。",
+    "placeholders": {
+      "origin": {
+        "content": "$1"
+      }
+    }
   },
   "localServerTimeout": {
     "message": "ローカルサーバーが時間切れになりました。原文のままにしています。"

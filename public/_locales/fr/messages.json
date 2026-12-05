@@ -1397,7 +1397,12 @@
     "message": "Le serveur n’a pas de modèle correspondant. Chargez un modèle ou choisissez-en un dans les paramètres."
   },
   "localServerOllamaOrigins": {
-    "message": "Ollama a rejeté l'origine de cette extension de navigateur. Autorisez les origines d'extension dans OLLAMA_ORIGINS (par exemple chrome-extension://* ou moz-extension://*), redémarrez Ollama, puis réessayez."
+    "message": "Ollama a rejeté l'origine de cette extension de navigateur. Définissez OLLAMA_ORIGINS=$ORIGIN$, redémarrez Ollama, puis réessayez.",
+    "placeholders": {
+      "origin": {
+        "content": "$1"
+      }
+    }
   },
   "localServerTimeout": {
     "message": "Le serveur local a expiré. Le texte d’origine a été conservé."

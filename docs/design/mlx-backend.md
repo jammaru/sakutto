@@ -83,9 +83,11 @@ Servers that already speak this dialect:
 - [Ollama](https://ollama.com/) — server at `http://127.0.0.1:11434` by default. It can
   run the same pinned PLaMo GGUF. Sakutto uses `/api/generate` in raw mode rather than
   Ollama's templated OpenAI compatibility route. Browser extension origins are not in
-  Ollama's default origin allowlist: users must set `OLLAMA_ORIGINS` to include
-  `chrome-extension://*` (and the equivalent extension schemes they use) or `/api/generate`
-  is rejected with 403 even though `/api/version` and `/v1/models` may answer.
+  Ollama's default origin allowlist: users must set `OLLAMA_ORIGINS` to the exact extension origin shown by Sakutto (or the
+  stable Chrome Web Store extension origin) or `/api/generate` is rejected with 403 even
+  though `/api/version` and `/v1/models` may answer. A wildcard such as
+  `chrome-extension://*` works, but also allows every other installed extension and is not
+  the recommended copy.
 
 **Install burden:** the user installs Python + mlx-lm (or LM Studio's GUI), downloads a
 PLaMo MLX-4bit repo from Hugging Face, and starts a server. Heavier than "click Download

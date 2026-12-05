@@ -1397,7 +1397,12 @@
     "message": "Server tidak punya model yang cocok. Muat model atau pilih di Pengaturan."
   },
   "localServerOllamaOrigins": {
-    "message": "Ollama menolak origin ekstensi browser ini. Izinkan origin ekstensi di OLLAMA_ORIGINS (misalnya chrome-extension://* atau moz-extension://*), mulai ulang Ollama, lalu uji lagi."
+    "message": "Ollama menolak origin ekstensi browser ini. Setel OLLAMA_ORIGINS=$ORIGIN$, mulai ulang Ollama, lalu uji lagi.",
+    "placeholders": {
+      "origin": {
+        "content": "$1"
+      }
+    }
   },
   "localServerTimeout": {
     "message": "Server lokal kehabisan waktu. Teks asli dipertahankan."

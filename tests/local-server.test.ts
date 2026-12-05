@@ -443,6 +443,29 @@ describe('local server completions', () => {
     expect(paths).toEqual(['/api/version', '/api/generate', '/api/generate']);
   });
 
+  it('applies loopback redirect rejection to Ollama transport detection', async () => {
+    const redirects: Array<string | undefined> = [];
+    const fetchImpl = (async (_input: RequestInfo | URL, init?: RequestInit) => {
+      redirects.push(init?.redirect);
+      return new Response(JSON.stringify({ version: '0.40.21' }), { status: 200 });
+    }) as typeof fetch;
+
+    await completeOnServer(
+      config('http://127.0.0.1:11434/v1'),
+      {
+        prompt: 'x',
+        maxTokens: 8,
+        signal: new AbortController().signal,
+        onToken: () => undefined,
+      },
+      fetchImpl,
+      true,
+      createLocalServerTransportState(),
+    ).catch(() => undefined);
+
+    expect(redirects[0]).toBe('error');
+  });
+
   it('detects Ollama once and sends raw PFML3 to /api/generate', async () => {
     const prompt = buildTranslationPrompt({ text: 'Hello.', src: 'en', tgt: 'ja', form: 'polite' });
     const fake = await startFakeServer((request, response) => {
@@ -683,6 +706,24 @@ describe('local server completions', () => {
     await expect(
       testLocalServer(config(fake.url, { model: 'plamo-translate' })),
     ).resolves.toMatchObject({ ok: true });
+  });
+
+  it('uses the first listed model for the probe when the model field is empty', async () => {
+    const fake = await startFakeServer((request, response) => {
+      if ((request.url ?? '').includes('/models')) {
+        writeModels(response, ['plamo-translate:latest']);
+        return;
+      }
+      response.writeHead(200, { 'Content-Type': 'application/json' });
+      response.end(jsonStop('こんにちは'));
+    });
+    servers.push(fake);
+
+    await expect(testLocalServer(config(fake.url, { model: '' }))).resolves.toMatchObject({
+      ok: true,
+    });
+    const completion = fake.recorded.find((entry) => entry.url === '/v1/completions');
+    expect(completion?.body?.model).toBe('plamo-translate:latest');
   });
 
   it('treats an empty /v1/models list as unlisted, not as a missing model, and still probes completions', async () => {

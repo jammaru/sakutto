@@ -1,6 +1,7 @@
 <script lang="ts">
   import { testLocalServer, type LocalServerModel } from '@/engine/local-server/client';
   import {
+    currentExtensionOrigin,
     requestServerPermission,
     resolveEngineSourceSwitch,
     syncEngineSourceRadios,
@@ -156,7 +157,9 @@
     if (error.code === 'server-unavailable') return t('localServerUnreachable');
     if (error.code === 'server-timeout') return t('localServerTimeout');
     if (error.code === 'server-model-missing') return t('localServerModelMissing');
-    if (error.code === 'server-ollama-origins') return t('localServerOllamaOrigins');
+    if (error.code === 'server-ollama-origins') {
+      return t('localServerOllamaOrigins', [currentExtensionOrigin()]);
+    }
     return t('localServerTestFail');
   }
 

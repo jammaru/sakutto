@@ -1397,7 +1397,12 @@
     "message": "伺服器沒有符合的模型。請載入模型或在設定中選擇。"
   },
   "localServerOllamaOrigins": {
-    "message": "Ollama 拒絕了此瀏覽器擴充功能的 Origin。請在 OLLAMA_ORIGINS 中允許擴充功能 Origin（例如 chrome-extension://* 或 moz-extension://*），重新啟動 Ollama 後再試。"
+    "message": "Ollama 拒絕了此瀏覽器擴充功能的 Origin。請設定 OLLAMA_ORIGINS=$ORIGIN$，重新啟動 Ollama 後再試。",
+    "placeholders": {
+      "origin": {
+        "content": "$1"
+      }
+    }
   },
   "localServerTimeout": {
     "message": "本機伺服器逾時。已保留原文。"

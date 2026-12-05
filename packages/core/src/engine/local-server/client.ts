@@ -312,10 +312,15 @@ async function detectServerTransport(
   parsed: ParsedServerUrl,
   deadline: Deadline,
   fetchImpl: LocalServerFetch,
+  rejectLoopbackRedirects: boolean,
 ): Promise<LocalServerTransport> {
   const response = await fetchServer(
     `${ollamaApiRoot(parsed)}/api/version`,
-    { method: 'GET', headers: headers(config.apiKey) },
+    {
+      method: 'GET',
+      headers: headers(config.apiKey),
+      ...(rejectLoopbackRedirects && !config.allowRemote ? { redirect: 'error' } : {}),
+    },
     deadline,
     fetchImpl,
   );
@@ -331,11 +336,18 @@ async function serverTransport(
   parsed: ParsedServerUrl,
   deadline: Deadline,
   fetchImpl: LocalServerFetch,
+  rejectLoopbackRedirects: boolean,
   state?: LocalServerTransportState,
 ): Promise<LocalServerTransport> {
   if (state?.pending && state.url === parsed.href) return state.pending;
   if (parsed.port !== '11434') return 'openai-completions';
-  const detect = detectServerTransport(config, parsed, deadline, fetchImpl).catch((error) => {
+  const detect = detectServerTransport(
+    config,
+    parsed,
+    deadline,
+    fetchImpl,
+    rejectLoopbackRedirects,
+  ).catch((error) => {
     if (state?.url === parsed.href && state.pending === detect) delete state.pending;
     throw error;
   });
@@ -510,7 +522,14 @@ export async function completeOnServer(
   const deadline = startDeadline(config.timeoutMs, request.signal);
 
   try {
-    const transport = await serverTransport(config, parsed, deadline, fetchImpl, transportState);
+    const transport = await serverTransport(
+      config,
+      parsed,
+      deadline,
+      fetchImpl,
+      rejectLoopbackRedirects,
+      transportState,
+    );
     const useOllama = transport === 'ollama-generate';
     const response = await fetchServer(
       useOllama ? `${ollamaApiRoot(parsed)}/api/generate` : parsed.completionsUrl,
@@ -639,8 +658,10 @@ export async function testLocalServer(
         ),
       };
     }
+    const probeConfig =
+      config.model.length === 0 && models[0] ? { ...config, model: models[0].id } : config;
     await completeOnServer(
-      config,
+      probeConfig,
       connectionProbeRequest(new AbortController().signal),
       fetchImpl,
       false,
