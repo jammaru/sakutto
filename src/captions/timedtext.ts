@@ -117,10 +117,11 @@ export async function pageFetchTimedtext(
     XMLHttpRequest?: { prototype?: { open?: (...args: unknown[]) => unknown } };
   };
   const proofNames = ['pot', 'c', 'cver'] as const;
+  const proofLimit = 8;
   const stateKey = '__sakuttoTimedtextProofState';
   const state = ((page as unknown as Record<string, unknown>)[stateKey] ??= {}) as {
     hooked?: boolean;
-    last?: { href: string; params: Array<[string, string]> } | undefined;
+    proofs?: Array<{ href: string; params: Array<[string, string]> }>;
   };
   const result = (body: string, proof: boolean): string | TimedtextFetchResult =>
     withProof ? { body, proof } : body;
@@ -150,15 +151,20 @@ export async function pageFetchTimedtext(
               : '';
       if (!raw.includes('/api/timedtext')) return null;
       const candidate = new URL(raw, page.location?.href ?? 'https://www.youtube.com/');
-      // Client hints are not proof by themselves. Ignoring a newer entry without
-      // `pot` lets `findProof` continue to an older player request that has it.
-      if (!sameVideo(candidate) || !candidate.searchParams.get('pot')) return null;
+      // Hooks outlive SPA navigation, so record every `pot` request on this origin.
+      // Client hints are not proof by themselves. findProof filters the list by the
+      // current target's video id at lookup time.
+      if (candidate.origin !== target.origin || !candidate.searchParams.get('pot')) return null;
       const params: Array<[string, string]> = [];
       for (const name of proofNames) {
         const proof = candidate.searchParams.get(name);
         if (proof) params.push([name, proof]);
       }
-      state.last = { href: candidate.href, params };
+      const proofs = (state.proofs ??= []);
+      const existing = proofs.findIndex((entry) => entry.href === candidate.href);
+      if (existing >= 0) proofs.splice(existing, 1);
+      proofs.push({ href: candidate.href, params });
+      if (proofs.length > proofLimit) proofs.splice(0, proofs.length - proofLimit);
       return new URLSearchParams(params);
     } catch {
       return null;
@@ -177,9 +183,12 @@ export async function pageFetchTimedtext(
     } catch {
       // Resource timing is not available in every page context.
     }
-    if (state.last) {
-      const last = remember(state.last.href);
-      if (last) return last;
+    const proofs = state.proofs;
+    if (!proofs) return null;
+    for (let index = proofs.length - 1; index >= 0; index -= 1) {
+      const entry = proofs[index];
+      if (!entry || !sameVideo(new URL(entry.href, page.location?.href))) continue;
+      return new URLSearchParams(entry.params);
     }
     return null;
   };

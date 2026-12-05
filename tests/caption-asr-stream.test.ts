@@ -33,14 +33,17 @@ describe('AsrChunkStream', () => {
   function harness() {
     const lines: string[] = [];
     const cancelled: string[] = [];
+    const translated: string[] = [];
     let playhead = 0;
     const resolvers = new Map<number, (value: string) => void>();
     const stream = new AsrChunkStream({
       spaceDelimited: () => true,
       now: () => 0,
       playheadMs: () => playhead,
-      translate: (_delta, _context, sequence) =>
-        new Promise<string>((resolve) => resolvers.set(sequence, resolve)),
+      translate: (delta, _context, sequence) => {
+        translated.push(delta);
+        return new Promise<string>((resolve) => resolvers.set(sequence, resolve));
+      },
       cancel: (delta) => cancelled.push(delta),
       onLine: (_source, translation) => lines.push(translation),
     });
@@ -48,6 +51,7 @@ describe('AsrChunkStream', () => {
       stream,
       lines,
       cancelled,
+      translated,
       finish(sequence: number, text: string): void {
         resolvers.get(sequence)?.(text);
       },
@@ -117,6 +121,24 @@ describe('AsrChunkStream', () => {
       'Delta epsilon',
       'Delta epsilon zeta',
     ]);
+  });
+
+  it('accumulates every roll of a deferred window instead of keeping only its tail', async () => {
+    const h = harness();
+    h.stream.observe('Alpha beta'); // seq 0, in flight
+    h.stream.observe('Gamma delta'); // unrelated window, deferred
+    h.stream.observe('delta epsilon'); // rolled: Gamma has scrolled out
+    h.stream.observe('epsilon zeta'); // rolled again before the first translation resolves
+    expect(h.cancelled).toEqual([]);
+
+    h.finish(0, 'Alpha beta');
+    await flush();
+    expect(h.lines).toEqual(['Alpha beta']);
+    expect(h.translated).toEqual(['Alpha beta', 'Gamma delta epsilon zeta']);
+
+    h.finish(1, 'Gamma delta epsilon zeta');
+    await flush();
+    expect(h.lines).toEqual(['Alpha beta', 'Gamma delta epsilon zeta']);
   });
 
   it('finishes an ended sentence before starting the next one', async () => {

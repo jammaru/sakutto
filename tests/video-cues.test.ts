@@ -941,6 +941,50 @@ describe('timedtext proof-of-origin', () => {
     }
   });
 
+  it('finds proof for a second video after hooks were installed for the first', async () => {
+    Reflect.deleteProperty(globalThis, stateKey);
+    vi.useFakeTimers();
+    const fetchMock = vi.fn(async () => ({
+      ok: true,
+      text: async () => JSON.stringify({ events: [] }),
+    }));
+    vi.stubGlobal('fetch', fetchMock);
+    const timing = vi.spyOn(performance, 'getEntriesByType').mockReturnValue([]);
+    try {
+      const first = pageFetchTimedtext(
+        'https://www.youtube.com/api/timedtext?v=first&lang=en&exp=xpe',
+      );
+      await vi.advanceTimersByTimeAsync(TIMEDTEXT_PROOF_WAIT_MS + 100);
+      await expect(first).resolves.toBe('');
+
+      // The page hooks stay installed across SPA navigation. Both player requests are
+      // observed while the first target was the one that installed them.
+      await globalThis.fetch(
+        'https://www.youtube.com/api/timedtext?v=first&lang=en&pot=proof-first&c=WEB&cver=1',
+      );
+      await globalThis.fetch(
+        'https://www.youtube.com/api/timedtext?v=second&lang=en&pot=proof-second&c=WEB&cver=2',
+      );
+      vi.useRealTimers();
+      fetchMock.mockClear();
+
+      const body = await pageFetchTimedtext(
+        'https://www.youtube.com/api/timedtext?v=second&lang=en&exp=xpe',
+      );
+      expect(body).toContain('events');
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      const requested = new URL(String((fetchMock.mock.calls[0] as unknown[] | undefined)?.[0]));
+      expect(requested.searchParams.get('v')).toBe('second');
+      expect(requested.searchParams.get('pot')).toBe('proof-second');
+      expect(requested.searchParams.get('cver')).toBe('2');
+    } finally {
+      timing.mockRestore();
+      vi.unstubAllGlobals();
+      vi.useRealTimers();
+      Reflect.deleteProperty(globalThis, stateKey);
+    }
+  });
+
   it('does not fetch from c/cver-only entries without pot', async () => {
     Reflect.deleteProperty(globalThis, stateKey);
     vi.useFakeTimers();
