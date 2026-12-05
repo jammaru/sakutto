@@ -3386,6 +3386,60 @@ A red train waits at platform two.
     }
   });
 
+  it('switches from DOM fallback to json3 when the player token appears later', async () => {
+    const { view, doc, video, poll } = await youtubeTestWindow('latexpe0001', true);
+    video.currentTime = 0.4;
+    let token = false;
+    const urls: string[] = [];
+    const session = new VideoCaptionSession(doc as unknown as Document, {
+      engine,
+      labels,
+      preferences: captionPreferences(),
+      readPlayerResponse: async () =>
+        youtubePlayerResponse('latexpe0001', '/youtube-timedtext.json?v=latexpe0001&exp=xpe'),
+      readTrack: async (url) => {
+        urls.push(url);
+        return token
+          ? JSON.stringify({
+              events: [
+                {
+                  tStartMs: 0,
+                  dDurationMs: 4000,
+                  segs: [{ utf8: 'The station opens at dawn.', tOffsetMs: 0 }],
+                },
+              ],
+            })
+          : '';
+      },
+    });
+    try {
+      session.start();
+      await vi.waitFor(() => expect(urls).toHaveLength(1));
+      token = true;
+      poll.run();
+      await vi.waitFor(() => {
+        const loaded = (session as unknown as { loaded: { source?: string } | null }).loaded;
+        expect(loaded?.source).toBe('vod-json3');
+      });
+      const loadedFetches = urls.length;
+      poll.run();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(urls).toHaveLength(loadedFetches);
+      (video as unknown as { dispatchEvent(event: unknown): boolean }).dispatchEvent(
+        new view.Event('timeupdate', { bubbles: true }),
+      );
+      await vi.waitFor(() => {
+        expect(doc.querySelector('sakutto-captions')?.getAttribute('data-sakutto-original')).toBe(
+          'The station opens at dawn.',
+        );
+      });
+    } finally {
+      session.stop();
+      poll.restore();
+      view.close();
+    }
+  });
+
   it('keeps an exhausted timedtext URL capped while polling for player updates', async () => {
     const { view, doc, poll } = await youtubeTestWindow('emptycap001', true);
     let now = 0;

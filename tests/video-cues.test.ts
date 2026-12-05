@@ -2,7 +2,7 @@
 
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   alignCaptionCuesToMedia,
   collapseGrowingCaptionCues,
@@ -43,10 +43,14 @@ import {
 } from '@/captions/engine';
 import { pickCaptionTrack, revealTrackCues } from '@/captions/html5';
 import {
+  pageFetchTimedtext,
   resolveCaptionFetchUrl,
   resolveSameOriginCaptionUrl,
+  timedtextNeedsProofOfOrigin,
   TimedtextFetchGuard,
   TIMEDTEXT_MAX_ATTEMPTS,
+  TIMEDTEXT_PROOF_WAIT_MS,
+  withTimedtextProofOfOrigin,
 } from '@/captions/timedtext';
 
 const VTT = `WEBVTT
@@ -867,5 +871,70 @@ describe('timedtext fetch guard', () => {
     guard.fail(key, 5_000);
     expect(guard.allow(key, 60_000)).toBe(false);
     expect(TIMEDTEXT_MAX_ATTEMPTS).toBe(3);
+  });
+});
+
+describe('timedtext proof-of-origin', () => {
+  const stateKey = '__sakuttoTimedtextProofState';
+  const tokenless = 'https://www.youtube.com/api/timedtext?v=fixture&lang=en&exp=xpe&fmt=json3';
+
+  it('recognizes exp=xpe URLs that still need the player token', () => {
+    expect(timedtextNeedsProofOfOrigin(tokenless)).toBe(true);
+    expect(timedtextNeedsProofOfOrigin(`${tokenless}&pot=proof`)).toBe(false);
+    expect(timedtextNeedsProofOfOrigin('https://www.youtube.com/api/timedtext?v=fixture')).toBe(
+      false,
+    );
+    expect(
+      withTimedtextProofOfOrigin(
+        tokenless,
+        'https://www.youtube.com/api/timedtext?v=fixture&pot=proof&c=WEB&cver=2.2024',
+      ),
+    ).toContain('pot=proof');
+  });
+
+  it('fetches a tokenless URL only after copying the player proof parameters', async () => {
+    Reflect.deleteProperty(globalThis, stateKey);
+    const fetchMock = vi.fn(async () => ({
+      ok: true,
+      text: async () => JSON.stringify({ events: [] }),
+    }));
+    vi.stubGlobal('fetch', fetchMock);
+    const timing = vi.spyOn(performance, 'getEntriesByType').mockReturnValue([
+      {
+        name: 'https://www.youtube.com/api/timedtext?v=fixture&lang=en&pot=proof&c=WEB&cver=2.2024',
+      } as PerformanceResourceTiming,
+    ]);
+    try {
+      const body = await pageFetchTimedtext(tokenless);
+      expect(body).toContain('events');
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      const requested = new URL(String((fetchMock.mock.calls[0] as unknown[] | undefined)?.[0]));
+      expect(requested.searchParams.get('pot')).toBe('proof');
+      expect(requested.searchParams.get('c')).toBe('WEB');
+      expect(requested.searchParams.get('cver')).toBe('2.2024');
+    } finally {
+      timing.mockRestore();
+      vi.unstubAllGlobals();
+      Reflect.deleteProperty(globalThis, stateKey);
+    }
+  });
+
+  it('returns empty without a GET when the player never publishes the token', async () => {
+    Reflect.deleteProperty(globalThis, stateKey);
+    vi.useFakeTimers();
+    const fetchMock = vi.fn(async () => ({ ok: true, text: async () => '{}' }));
+    vi.stubGlobal('fetch', fetchMock);
+    const timing = vi.spyOn(performance, 'getEntriesByType').mockReturnValue([]);
+    try {
+      const pending = pageFetchTimedtext(tokenless);
+      await vi.advanceTimersByTimeAsync(TIMEDTEXT_PROOF_WAIT_MS + 100);
+      await expect(pending).resolves.toBe('');
+      expect(fetchMock).not.toHaveBeenCalled();
+    } finally {
+      timing.mockRestore();
+      vi.unstubAllGlobals();
+      vi.useRealTimers();
+      Reflect.deleteProperty(globalThis, stateKey);
+    }
   });
 });

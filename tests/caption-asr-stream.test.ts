@@ -114,6 +114,21 @@ describe('AsrChunkStream', () => {
     expect(h.lines).toEqual(['Alpha beta', 'Delta epsilon', 'Delta epsilon zeta']);
   });
 
+  it('finishes an ended sentence before starting the next one', async () => {
+    const h = harness();
+    h.stream.observe('Alpha beta.');
+    h.stream.observe('Gamma delta.'); // arrived while the ended sentence is in flight
+    expect(h.cancelled).toEqual([]);
+
+    h.finish(0, 'Alpha beta.');
+    await flush();
+    expect(h.lines).toEqual(['Alpha beta.']);
+
+    h.finish(1, 'Gamma delta.');
+    await flush();
+    expect(h.lines).toEqual(['Alpha beta.', 'Gamma delta.']);
+  });
+
   it('drops queued deltas from the old sentence without reusing their sequences', async () => {
     const h = harness();
     h.stream.observe('I had'); // seq 0, in flight

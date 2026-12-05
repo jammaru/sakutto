@@ -56,7 +56,7 @@ import {
   type CaptionLayoutRect,
   type CaptionOverlayLabels,
 } from './overlay';
-import { readTimedtext, TimedtextFetchGuard } from './timedtext';
+import { readTimedtext, TimedtextFetchGuard, timedtextNeedsProofOfOrigin } from './timedtext';
 import { cleanCaptionSource, isBareSoundWord, isSoundTagOnly } from './text-cleanup';
 import { captionDebug } from './debug';
 import {
@@ -252,6 +252,8 @@ export class VideoCaptionSession {
   private boundTrackList: TextTrackList | null = null;
   private emptyTrackAttempts = 0;
   private youtubeEmptyTrackAttempts = 0;
+  /** A selected YouTube timedtext URL still needs its player proof-of-origin token. */
+  private youtubeTimedtextNeedsProof = false;
   private placeSettleTimer: number | null = null;
   private seekPaintTimer: number | null = null;
   /** A seek's translation generation stays open from `seeking` until `seeked`. */
@@ -618,6 +620,7 @@ export class VideoCaptionSession {
     this.lastLayout = null;
     this.emptyTrackAttempts = 0;
     this.youtubeEmptyTrackAttempts = 0;
+    this.youtubeTimedtextNeedsProof = false;
     this.seekGenerationOpen = false;
     this.lastSeekTimeMs = Number.NaN;
     this.overlay.hide();
@@ -714,12 +717,17 @@ export class VideoCaptionSession {
       captionSourceIsTargetLanguage(selected.languageCode, undefined, this.prefs.targetLanguage)
     ) {
       this.useDomCaptions = false;
+      this.youtubeTimedtextNeedsProof = false;
       return { cues: [], language: selected.languageCode, asr: selected.asr, live };
     }
 
     const fetchKey = `${youtubeVideoId(this.doc.defaultView?.location.href ?? '') ?? 'yt'}:${selected.baseUrl}`;
+    const needsProof = timedtextNeedsProofOfOrigin(selected.baseUrl);
+    this.youtubeTimedtextNeedsProof = needsProof;
     if (!stillCurrent()) return null;
-    if (!live) {
+    // A tokenless exp=xpe URL needs the page-world wait, not three empty GET attempts.
+    // The bounded empty-track poll keeps looking until the player publishes the token.
+    if (!live && !needsProof) {
       const now = this.now();
       if (!this.timedtextGuard.allow(fetchKey, now) || !this.timedtextGuard.begin(fetchKey)) {
         return {
@@ -746,6 +754,7 @@ export class VideoCaptionSession {
       if (cues.length > 0) {
         if (!live) this.timedtextGuard.succeed(fetchKey);
         this.useDomCaptions = live;
+        this.youtubeTimedtextNeedsProof = false;
         return {
           cues,
           language: selected.languageCode,
@@ -755,7 +764,7 @@ export class VideoCaptionSession {
           timeline: loaded.timeline,
         };
       }
-      if (!live) this.timedtextGuard.fail(fetchKey, this.now());
+      if (!live && !needsProof) this.timedtextGuard.fail(fetchKey, this.now());
       this.useDomCaptions = true;
       return { cues: [], language: selected.languageCode, asr: selected.asr, live };
     } catch {
@@ -763,7 +772,7 @@ export class VideoCaptionSession {
         this.timedtextGuard.reset(fetchKey);
         return null;
       }
-      if (!live) this.timedtextGuard.fail(fetchKey, this.now());
+      if (!live && !needsProof) this.timedtextGuard.fail(fetchKey, this.now());
       this.useDomCaptions = true;
       return { cues: [], language: selected.languageCode, asr: selected.asr, live };
     }
@@ -905,8 +914,10 @@ export class VideoCaptionSession {
           translateCue: (cue, options, priority) => {
             const generation = this.translator.translateGeneration();
             this.emitVodRequest('start', cue.id, cue.text, 'translate', priority);
-            return this.translator.translateCue(cue, options, priority).then((translated) => {
-              const aborted = translated === null && this.translator.abortedSince(generation);
+            return this.translator.translateCueResult(cue, options, priority).then((translated) => {
+              const preempted = typeof translated === 'object' && translated !== null;
+              const aborted =
+                preempted || (translated === null && this.translator.abortedSince(generation));
               this.emitVodRequest(
                 'finish',
                 cue.id,
@@ -1044,6 +1055,21 @@ export class VideoCaptionSession {
 
   /** Native YouTube/X captions only when the overlay has nothing for this playhead. */
   private showNative(reason: string): void {
+    const holdActive = this.holdActiveAt(this.playheadMs());
+    const captionStillVisible = this.readSourceCaptionDom().length > 0;
+    // Once a real gap or silence ends the hold, retire the ASR window so the same
+    // chunk can be requested and painted again when it returns.
+    if (this.loaded?.asr === true && !holdActive && !captionStillVisible) {
+      this.asrStream?.reset();
+      this.liveCaptionVisible = false;
+      this.liveSource = '';
+      this.liveUtterance = '';
+      this.liveCommittedSource = '';
+      this.liveLastChangeAt = 0;
+      this.liveTailRevision += 1;
+      this.cancelLiveTailJob();
+      this.cancelProvisionalTranslation();
+    }
     this.clearHold();
     this.ignorePlayerMutations = true;
     this.overlay.hide();
@@ -1321,11 +1347,26 @@ export class VideoCaptionSession {
     }
     const now = this.now();
     const previousSource = this.liveSource;
+    const wasVisible = this.liveCaptionVisible;
     this.liveCaptionVisible = true;
     this.extendHold(this.playheadMs());
-    if (this.liveMode && this.loaded?.asr === true) {
-      // Rolling live ASR is streamed one stable delta at a time. Keeping the earlier
-      // coverage avoids tail-only fragments and re-decoding the same growing prefix.
+    // Turning YouTube captions on makes the player request timedtext and reveal its
+    // proof-of-origin token. Restart the empty-track budget so the session can move
+    // from this DOM fallback to the json3 path without waiting for a navigation.
+    if (
+      !wasVisible &&
+      !this.liveMode &&
+      this.useDomCaptions &&
+      this.youtubeTimedtextNeedsProof &&
+      (this.loaded?.cues.length ?? 0) === 0
+    ) {
+      this.youtubeEmptyTrackAttempts = 0;
+    }
+    if (this.loaded?.asr === true) {
+      // Rolling ASR (live and recorded) is streamed one stable delta at a time.
+      // Keeping the earlier coverage avoids tail-only fragments and re-decoding the
+      // same growing prefix, and each translated delta stays visible while the next
+      // one is still being decoded.
       this.liveSource = text;
       this.liveLastChangeAt = now;
       this.liveTailRevision += 1;
@@ -1620,16 +1661,23 @@ export class VideoCaptionSession {
    * startProvisionalLiveTranslation and is never looked up or painted again.
    */
   private clearLiveSource(): void {
-    this.asrStream?.reset();
-    this.liveCaptionVisible = false;
+    // A blank between rolling ASR chunks is usually just the next word not painted yet.
+    // Keep the translated line and its in-flight delta until the hold expires or the
+    // caption actually stays gone, so a finished sentence is not dropped.
+    const keepAsrPending =
+      this.loaded?.asr === true && this.liveCaptionVisible && this.hold !== null;
+    if (!keepAsrPending) {
+      this.asrStream?.reset();
+      this.liveCaptionVisible = false;
+      this.liveTailRevision += 1;
+      this.cancelLiveTailJob();
+      this.cancelProvisionalTranslation();
+    }
     this.liveSource = '';
     this.liveUtterance = '';
     this.liveLastChangeAt = 0;
     this.liveCommittedSource = '';
-    this.liveTailRevision += 1;
     this.clearHoldTimer();
-    this.cancelLiveTailJob();
-    this.cancelProvisionalTranslation();
   }
 
   private resetLiveCaptions(): void {
@@ -2014,6 +2062,9 @@ export class VideoCaptionSession {
     if (timeline) return { cues: timeline.cues, timeline };
     const fromJson = buildSentenceUnitsFromTrack(parsedCues, live ? undefined : rawJson3);
     if (fromJson.length > 0) return { cues: fromJson };
+    // Without the player token both json3 and VTT are empty. Do not spend a second
+    // bounded wait on VTT; the empty-track poll retries once the token exists.
+    if (timedtextNeedsProofOfOrigin(baseUrl)) return { cues: [] };
     const vtt = await this.readTrack(withTimedtextFormat(baseUrl, 'vtt'));
     return { cues: buildSentenceUnitsFromTrack(parseTimedtextPayload(vtt, 'vtt', language)) };
   }

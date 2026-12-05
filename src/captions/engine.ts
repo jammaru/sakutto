@@ -1,4 +1,5 @@
 import type { PageEngine } from '@/dom/session';
+import { isAbortError } from '@sakutto/core/engine/errors';
 import { isBrokenTranslation } from '@sakutto/core/engine/text/degenerate';
 import { hasTranslatableText, isInvisibleRunawayOutput } from '@sakutto/core/engine/text/sanitize';
 import type { Formality, GlossaryEntry, TranslationChunk } from '@sakutto/core/engine/types';
@@ -44,13 +45,16 @@ interface CacheEntry {
   translation: string;
 }
 
+/** A preempted engine run is not a terminal failure; the cue may be submitted again. */
+export type CaptionTranslationResult = string | null | { readonly aborted: true };
+
 /**
  * Translates caption lines through the shared page engine. Failed or degenerate output
  * is not cached and the caller shows the original cue instead.
  */
 export class CaptionTranslator {
   private readonly cache = new Map<string, CacheEntry>();
-  private readonly inflight = new Map<string, Promise<string | null>>();
+  private readonly inflight = new Map<string, Promise<CaptionTranslationResult>>();
   private readonly inflightPriorities = new Map<string, number>();
   private readonly controllers = new Map<string, AbortController>();
   private seekGeneration = 0;
@@ -102,6 +106,20 @@ export class CaptionTranslator {
     options: CaptionTranslateOptions,
     priority: number,
   ): Promise<string | null> {
+    const result = await this.translateCueResult(cue, options, priority);
+    return typeof result === 'string' ? result : null;
+  }
+
+  /**
+   * Same request/coalescing as {@link translateCue}, but preserves a preemption as
+   * `{ aborted: true }`. The VOD scheduler can then retry the cue instead of marking
+   * it terminally failed and leaving English on screen until a seek.
+   */
+  async translateCueResult(
+    cue: CaptionCue,
+    options: CaptionTranslateOptions,
+    priority: number,
+  ): Promise<CaptionTranslationResult> {
     // Normalise exactly once: the key, the prompt and the cached entry all use
     // this same source string, even when ingestion has not cleaned it yet.
     const source = cleanCaptionSource(cue.text, options.asr === true);
@@ -205,7 +223,7 @@ export class CaptionTranslator {
     options: CaptionTranslateOptions,
     priority: number,
     signal: AbortSignal,
-  ): Promise<string | null> {
+  ): Promise<CaptionTranslationResult> {
     // `source` was normalised once by translateCue; never clean it a second time.
     if (signal.aborted || !hasTranslatableText(source)) return null;
     let output = '';
@@ -230,7 +248,11 @@ export class CaptionTranslator {
         output = next.text;
         if (next.error) failed = true;
       }
-    } catch {
+    } catch (error) {
+      // The engine aborts our controller when a playhead request preempts ordinary
+      // work. That is recoverable: report it separately from a real failure so the
+      // VOD scheduler can submit the cue again.
+      if (!signal.aborted && isAbortError(error)) return { aborted: true };
       return null;
     }
     // Safety net for engines that echo structural tokens or tags in their output.
@@ -240,11 +262,9 @@ export class CaptionTranslator {
     if (options.preserveNumbers === true && numericLexemes(source).length > 0) {
       const restored = restoreCaptionNumerics(cleaned, source);
       if (restored === null) {
-        // Hostile numeric output is never cached or displayed. The exact source is a
-        // safe fallback and prevents a corrupt result from being requested repeatedly.
-        if (!signal.aborted) {
-          this.cache.set(this.cacheKey(source, options), { translation: source });
-        }
+        // Hostile numeric output is never cached. Showing the exact source here is a
+        // safe fallback, but caching it would make English look like a translation
+        // forever; leave the cache empty so a later attempt can still succeed.
         return signal.aborted ? null : source;
       }
       translated = restored;
