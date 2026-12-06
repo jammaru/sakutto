@@ -302,14 +302,69 @@ Reusable parts of Sakutto are published on npm as separate `@sakutto/*` packages
 | [`@sakutto/ocr`](https://www.npmjs.com/package/@sakutto/ocr)                       | Pure PP-OCRv6 pipeline and ONNX Runtime Web adapter for Sakutto.                                                                |
 | [`@sakutto/pdf`](https://www.npmjs.com/package/@sakutto/pdf)                       | Pure PDF layout and text fitting helpers extracted from Sakutto's PDF reader.                                                   |
 
-| Use case                              | Install                                                                  |
-| ------------------------------------- | ------------------------------------------------------------------------ |
-| Browser translation with PLaMo        | `npm install @sakutto/core @sakutto/models @sakutto/runtime-wllama`      |
-| Browser OCR with PP-OCRv6             | `npm install @sakutto/core @sakutto/models @sakutto/ocr onnxruntime-web` |
-| OpenAI-compatible local server client | `npm install @sakutto/core`                                              |
-| PDF layout and text fitting helpers   | `npm install @sakutto/pdf`                                               |
+### Install
 
-See the [npm SDK documentation](https://sakutto.jammaru.com/en/docs/sdk/) and the runnable [examples](examples/) for browser and Node.js setups. The package code is MIT-licensed, but model weights are not included; PLaMo remains under the PLaMo Community License, which users must review and accept before a model download.
+The libraries are ESM-only. Use Node.js 20.3 or later for dependency installation and builds. They are for applications that reuse Sakutto's components; extension users do not need to install them.
+
+| Use case                              | Install                                                                         |
+| ------------------------------------- | ------------------------------------------------------------------------------- |
+| Browser translation with PLaMo        | `npm install @sakutto/core @sakutto/models @sakutto/runtime-wllama`             |
+| Browser OCR with PP-OCRv6             | `npm install @sakutto/core @sakutto/models @sakutto/ocr onnxruntime-web@1.31.1` |
+| OpenAI-compatible local server client | `npm install @sakutto/core`                                                     |
+| PDF layout and text fitting helpers   | `npm install @sakutto/pdf`                                                      |
+
+With pnpm or yarn, use the same package list after `pnpm add` or `yarn add`.
+
+### Translate in a browser
+
+```ts
+import { createTranslator } from '@sakutto/core';
+import { createModelManager, DEFAULT_MODEL_ID } from '@sakutto/models';
+import { openOpfsModelStore } from '@sakutto/models/browser';
+import { createWllamaRuntime } from '@sakutto/runtime-wllama';
+
+const store = await openOpfsModelStore('my-app');
+const models = createModelManager({ store });
+
+// Call this only after the user accepts the PLaMo Community License.
+await models.download(DEFAULT_MODEL_ID, { acceptLicense: 'plamo-community' });
+
+const runtime = await createWllamaRuntime(await models.open());
+try {
+  const translator = createTranslator({ runtime });
+  console.log(await translator.translateText('こんにちは', { src: 'ja', tgt: 'en' }));
+} finally {
+  await runtime.dispose();
+}
+```
+
+Browser inference also needs the runtime files served from the application origin: copy `@sakutto/runtime-wllama`'s `dist/assets` to `/vendor/wllama/` (or pass `assetBase`), and enable COOP/COEP headers for threaded WASM. OCR additionally uses `onnxruntime-web` assets and the OCR dictionary from the same origin. The complete asset-copying script and runnable app are in [examples/web-vite](examples/web-vite/).
+
+### Use a local inference server
+
+For Node.js or server-side use with an OpenAI-compatible raw `/v1/completions` endpoint, only `@sakutto/core` is needed:
+
+```ts
+import { createLocalServerTranslator } from '@sakutto/core/server';
+
+const translator = createLocalServerTranslator(
+  {
+    baseUrl: 'http://127.0.0.1:8080/v1',
+    model: 'pfnet/plamo-3-translate-0.8b',
+    apiKey: '',
+    timeoutMs: 120_000,
+    allowRemote: false,
+    parallel: 8,
+  },
+  { src: 'ja', tgt: 'en' },
+);
+
+console.log(await translator.translateText('こんにちは'));
+```
+
+Keep `allowRemote: false` unless the server is trusted: input text is sent to the configured endpoint. A complete loopback JSON server is in [examples/node-server](examples/node-server/).
+
+See the [npm SDK documentation](https://sakutto.jammaru.com/en/docs/sdk/) and the runnable [examples](examples/) for the full browser and Node.js setups. The package code is MIT-licensed, but model weights are not included; PLaMo remains under the PLaMo Community License, which users must review and accept before a model download.
 
 Each package has its own README under [`packages/`](packages/) (`packages/<name>/README.md`); the design rationale is in [`docs/design/core-library.md`](docs/design/core-library.md). All five packages share one semver and are versioned independently from the extension with Changesets, then released from a `libs-v*` tag; see [`docs/RELEASING.md`](docs/RELEASING.md).
 

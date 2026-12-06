@@ -304,14 +304,69 @@ Sakutto の再利用できる部分は `@sakutto/*` パッケージとして npm
 | [`@sakutto/ocr`](https://www.npmjs.com/package/@sakutto/ocr)                       | 純粋な PP-OCRv6 パイプラインと ONNX Runtime Web アダプター。                                                                      |
 | [`@sakutto/pdf`](https://www.npmjs.com/package/@sakutto/pdf)                       | Sakutto の PDF リーダーから切り出した、純粋な PDF レイアウトとテキストフィットのヘルパー。                                        |
 
-| 用途                                      | インストール                                                             |
-| ----------------------------------------- | ------------------------------------------------------------------------ |
-| ブラウザで PLaMo 翻訳                     | `npm install @sakutto/core @sakutto/models @sakutto/runtime-wllama`      |
-| ブラウザで PP-OCRv6 OCR                   | `npm install @sakutto/core @sakutto/models @sakutto/ocr onnxruntime-web` |
-| OpenAI 互換ローカルサーバーのクライアント | `npm install @sakutto/core`                                              |
-| PDF レイアウトとテキストフィット          | `npm install @sakutto/pdf`                                               |
+### インストール
 
-[npm SDK ドキュメント](https://sakutto.jammaru.com/docs/sdk/) と、ブラウザと Node.js 向けの動く例 [examples](examples/) を参照してください。パッケージのコードは MIT ライセンスですが、モデルの重みは含まれていません。PLaMo は PLaMo Community License で配布され、モデルをダウンロードする前に利用者がライセンスを確認して同意する必要があります。
+ライブラリは ESM-only です。依存関係のインストールとビルドには Node.js 20.3 以上を使ってください。これらは Sakutto のコンポーネントを再利用するアプリケーション向けで、拡張機能を使うだけならインストールは不要です。
+
+| 用途                                      | インストール                                                                    |
+| ----------------------------------------- | ------------------------------------------------------------------------------- |
+| ブラウザで PLaMo 翻訳                     | `npm install @sakutto/core @sakutto/models @sakutto/runtime-wllama`             |
+| ブラウザで PP-OCRv6 OCR                   | `npm install @sakutto/core @sakutto/models @sakutto/ocr onnxruntime-web@1.31.1` |
+| OpenAI 互換ローカルサーバーのクライアント | `npm install @sakutto/core`                                                     |
+| PDF レイアウトとテキストフィット          | `npm install @sakutto/pdf`                                                      |
+
+pnpm や yarn では、同じパッケージ一覧を `pnpm add` または `yarn add` の後ろに指定します。
+
+### ブラウザで翻訳する
+
+```ts
+import { createTranslator } from '@sakutto/core';
+import { createModelManager, DEFAULT_MODEL_ID } from '@sakutto/models';
+import { openOpfsModelStore } from '@sakutto/models/browser';
+import { createWllamaRuntime } from '@sakutto/runtime-wllama';
+
+const store = await openOpfsModelStore('my-app');
+const models = createModelManager({ store });
+
+// ユーザーが PLaMo Community License に同意した後だけ呼び出します。
+await models.download(DEFAULT_MODEL_ID, { acceptLicense: 'plamo-community' });
+
+const runtime = await createWllamaRuntime(await models.open());
+try {
+  const translator = createTranslator({ runtime });
+  console.log(await translator.translateText('こんにちは', { src: 'ja', tgt: 'en' }));
+} finally {
+  await runtime.dispose();
+}
+```
+
+ブラウザ推論では、ランタイムファイルをアプリケーションと同じオリジンから配信する必要もあります。`@sakutto/runtime-wllama` の `dist/assets` を `/vendor/wllama/` にコピーする（または `assetBase` を渡す）ことに加え、マルチスレッド WASM では COOP/COEP ヘッダーを有効にします。OCR ではさらに `onnxruntime-web` のアセットと OCR 辞書を同一オリジンから配信します。完全なアセットコピースクリプトと実行できるアプリは [examples/web-vite](examples/web-vite/) にあります。
+
+### ローカル推論サーバーを使う
+
+Node.js やサーバーサイドから OpenAI 互換の raw `/v1/completions` エンドポイントを使う場合は `@sakutto/core` だけで動きます。
+
+```ts
+import { createLocalServerTranslator } from '@sakutto/core/server';
+
+const translator = createLocalServerTranslator(
+  {
+    baseUrl: 'http://127.0.0.1:8080/v1',
+    model: 'pfnet/plamo-3-translate-0.8b',
+    apiKey: '',
+    timeoutMs: 120_000,
+    allowRemote: false,
+    parallel: 8,
+  },
+  { src: 'ja', tgt: 'en' },
+);
+
+console.log(await translator.translateText('こんにちは'));
+```
+
+入力テキストは設定したエンドポイントへ送信されるため、サーバーを信頼できない限り `allowRemote: false` のままにしてください。完全な loopback JSON サーバーは [examples/node-server](examples/node-server/) にあります。
+
+ブラウザと Node.js 向けの完全なセットアップは [npm SDK ドキュメント](https://sakutto.jammaru.com/docs/sdk/) と動く例 [examples](examples/) を参照してください。パッケージのコードは MIT ライセンスですが、モデルの重みは含まれていません。PLaMo は PLaMo Community License で配布され、モデルをダウンロードする前に利用者がライセンスを確認して同意する必要があります。
 
 各パッケージの README は [`packages/`](packages/) 配下（`packages/<name>/README.md`）にあり、設計の背景は [`docs/design/core-library.md`](docs/design/core-library.md) にあります。5 つのパッケージは同じ semver で、拡張機能とは別に Changesets で管理し、`libs-v*` タグからリリースします。手順は [`docs/RELEASING.md`](docs/RELEASING.md) にあります。
 
