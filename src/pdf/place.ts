@@ -291,8 +291,16 @@ export function fitTranslation(
   if (available <= Math.max(fit.width + WIDTH_SLACK, block.box.width + COVER_LINE_PAD_X)) {
     return fit;
   }
-  const wider = fitAt(available, true);
-  if (!wider.fits || wider.fontSize < MIN_FONT_SIZE) return fit;
+  let wider = fitAt(available, true);
+  let compactWider = false;
+  if (!wider.fits && target === 'ja') {
+    const compact = fitAt(available, true, true);
+    if (compact.fits) {
+      wider = compact;
+      compactWider = true;
+    }
+  }
+  if (!wider.fits || (!compactWider && wider.fontSize < MIN_FONT_SIZE)) return fit;
   const ink = measure(wider.lines[0] ?? '', wider.fontSize) / HINTING_WRAP;
   if (ink > available) return fit;
   // Keep the cover tight to the translated ink so it leaves the rest of the cell visible.

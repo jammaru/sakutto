@@ -649,13 +649,19 @@ export class PdfSession {
     this.pump();
   }
 
-  private enqueue(state: BlockState, page: number, bypassCache = false, attempts = 0): void {
+  private enqueue(
+    state: BlockState,
+    page: number,
+    bypassCache = false,
+    attempts = 0,
+    conciseTableLabel = false,
+  ): void {
     if (state.state === 'running' || state.state === 'queued') return;
     this.nextJob += 1;
     state.state = 'queued';
     state.attempts = attempts;
     this.queue.enqueue(
-      { state, id: this.nextJob, page, bypassCache, attempts },
+      { state, id: this.nextJob, page, bypassCache, attempts, conciseTableLabel },
       this.priorityOf(state.block, page),
     );
   }
@@ -723,7 +729,7 @@ export class PdfSession {
   private retry(job: Job): boolean {
     if (job.attempts >= MAX_PDF_ATTEMPTS) return false;
     job.state.state = 'idle';
-    this.enqueue(job.state, job.page, true, job.attempts + 1);
+    this.enqueue(job.state, job.page, true, job.attempts + 1, job.conciseTableLabel === true);
     return true;
   }
 
@@ -806,6 +812,12 @@ export class PdfSession {
       for await (const chunk of this.engine.translate(segments, {
         tgt: this.target,
         form: this.form,
+        ...(job.conciseTableLabel === true
+          ? {
+              context:
+                'A narrow table cell. Prefer concise established technical terms and compact noun phrases while preserving the technical meaning.',
+            }
+          : {}),
         priority: pdfEnginePriority(this.priorityOf(state.block, job.page)),
         signal,
         eager: job.page === this.focus,
@@ -921,8 +933,20 @@ export class PdfSession {
       return;
     }
     this.layout(state, job.page);
-    if (hasDeliverableTranslation(state)) state.state = 'done';
-    else this.failBlock(state);
+    if (
+      state.block.tableCell === true &&
+      job.conciseTableLabel !== true &&
+      job.attempts < MAX_PDF_ATTEMPTS &&
+      state.translation.trim().length > 0 &&
+      !state.paint
+    ) {
+      state.state = 'idle';
+      this.enqueue(state, job.page, true, job.attempts + 1, true);
+    } else if (hasDeliverableTranslation(state)) {
+      state.state = 'done';
+    } else {
+      this.failBlock(state);
+    }
   }
 
   /** Recomputes the layout the renderer draws for a block. */
@@ -1040,6 +1064,8 @@ interface Job {
   bypassCache: boolean;
   /** Number of automatic retries after an engine error or a lost placeholder. */
   attempts: number;
+  /** Retry a table label with a concise-label context after its normal translation cannot fit. */
+  conciseTableLabel?: boolean | undefined;
 }
 
 function pieceIndex(id: string): number {
