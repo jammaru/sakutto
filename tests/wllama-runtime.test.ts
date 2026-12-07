@@ -101,6 +101,16 @@ describe('wllama runtime load', () => {
     );
   });
 
+  it('carries the selection staged-refill capability into the runtime', async () => {
+    native.log = ['load_tensors: offloaded 29/29 layers to GPU'];
+
+    const refill = await createWllamaRuntime(new Blob(), { ...gpu, stagedRefills: true });
+    expect(refill.stagedRefills).toBe(true);
+
+    const plain = await createWllamaRuntime(new Blob(), gpu);
+    expect(plain.stagedRefills).toBeUndefined();
+  });
+
   it('gives up a WebGPU load that never settles and terminates the worker', async () => {
     vi.useFakeTimers();
     try {

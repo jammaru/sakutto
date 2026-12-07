@@ -529,6 +529,7 @@ export class EngineHost {
       webgpu: capabilities.webgpu === 'ready',
       hardwareConcurrency: capabilities.hardwareConcurrency,
       fastBatches: capabilities.gpuFastBatches === true,
+      stagedRefills: capabilities.gpuStagedRefills === true,
       sharedMemory: capabilities.crossOriginIsolated,
     };
     const stored = browser.storage?.local ? await loadSettings().catch(() => null) : null;

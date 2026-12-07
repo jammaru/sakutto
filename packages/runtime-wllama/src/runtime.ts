@@ -305,6 +305,7 @@ export async function loadWllamaRuntime(
     backend: selection.backend,
     threads: selection.nThreads,
     parallel: selection.nParallel,
+    ...(selection.stagedRefills === true ? { stagedRefills: true } : {}),
     ...(tokenize ? { tokenize } : {}),
     async complete(request: CompletionRequest): Promise<CompletionResult> {
       let hitMaxTokens = false;

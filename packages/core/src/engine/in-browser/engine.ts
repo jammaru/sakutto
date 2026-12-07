@@ -55,7 +55,9 @@ export interface SakuttoTranslationEngineOptions {
 /** A local server batches by itself, and one slot has nothing to start together. */
 function schedulerMode(runtime: LlamaRuntime): SchedulerMode {
   if (runtime.backend === 'local-server' || runtime.parallel <= 1) return 'pool';
-  return refillsFreeSlots(runtime.backend, runtime.parallel) ? 'staged' : 'wave';
+  return refillsFreeSlots(runtime.backend, runtime.parallel, runtime.stagedRefills === true)
+    ? 'staged'
+    : 'wave';
 }
 
 function throwIfAborted(signal: AbortSignal): void {

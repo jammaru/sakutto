@@ -110,6 +110,29 @@ describe('WebGPU probe', () => {
     },
   );
 
+  it.each([
+    ['nvidia', undefined, true],
+    ['amd', 'rdna3', false],
+    ['intel', 'gen-12', true],
+    ['apple', 'metal-3', true],
+    ['', undefined, true],
+    ['', 'gfx1103', false],
+  ])(
+    'reports staged refills for vendor "%s" and architecture "%s" as %s',
+    async (vendor, architecture, want) => {
+      vi.stubGlobal('navigator', {
+        gpu: {
+          requestAdapter: vi.fn(async () => ({
+            info: { vendor, ...(architecture ? { architecture } : {}) },
+          })),
+        },
+        hardwareConcurrency: 8,
+      });
+
+      expect((await probeCapabilities()).gpuStagedRefills).toBe(want);
+    },
+  );
+
   it('asks once when a hardware WebGL context exists', async () => {
     const requestAdapter = vi.fn(async () => ({
       name: 'adapter',
@@ -171,6 +194,50 @@ describe('WebGPU probe', () => {
       }),
     ).toMatchObject({ backend: 'webgpu', tier: 'g' });
   });
+
+  it.each([
+    ['apple', 'metal-3', true],
+    ['amd', 'rdna3', false],
+  ])(
+    'reads staged refill support for %s/%s from the quiet frame as %s',
+    async (vendor, architecture, want) => {
+      vi.stubGlobal('navigator', {
+        gpu: { requestAdapter: vi.fn(async () => null) },
+        hardwareConcurrency: 8,
+      });
+      vi.stubGlobal('chrome', {
+        runtime: {
+          id: 'extid',
+          getURL: (path: string) => `chrome-extension://extid/${path}`,
+        },
+      });
+
+      const pending = probeCapabilities();
+      const frame = await vi.waitFor(() => {
+        const node = document.querySelector('iframe');
+        if (!(node instanceof HTMLIFrameElement) || !node.contentWindow) {
+          throw new Error('waiting for the probe frame');
+        }
+        return node;
+      });
+      window.dispatchEvent(
+        new MessageEvent('message', {
+          origin: window.location.origin,
+          source: frame.contentWindow,
+          data: {
+            source: 'sakutto-gpu-probe',
+            present: true,
+            vendor,
+            architecture,
+            shaderF16: true,
+            maxBufferSize: null,
+          },
+        }),
+      );
+
+      expect((await pending).gpuStagedRefills).toBe(want);
+    },
+  );
 
   it('falls through when the quiet frame finds an adapter without shader-f16', async () => {
     const requestAdapter = vi.fn(async () => ({

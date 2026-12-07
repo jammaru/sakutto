@@ -509,12 +509,14 @@ describe('SakuttoTranslationEngine', () => {
 
     expect(rest.some((chunk) => chunk.final !== undefined)).toBe(false);
   });
-  it('refills free slots at sixteen WebGPU slots and keeps the waves at four', async () => {
+  it('keeps sixteen-slot refills and gates four-slot refills on adapter support', async () => {
     type Request = Parameters<FakeRuntime['complete']>[0];
     class HeldRuntime extends FakeRuntime {
       readonly open: Array<{ token: () => void; end: () => void }> = [];
+      readonly sources: string[] = [];
       override complete(request: Request): Promise<void> {
         this.requests.push(request);
+        this.sources.push(promptSource(request.prompt));
         return new Promise<void>((resolve) => {
           this.open.push({ token: () => request.onToken('訳'), end: resolve });
         });
@@ -529,8 +531,9 @@ describe('SakuttoTranslationEngine', () => {
     const begin = (
       parallel: number,
       requests: ReadonlyArray<readonly string[]>,
+      stagedRefills = false,
     ): { runtime: HeldRuntime; finish: () => Promise<void> } => {
-      const runtime = new HeldRuntime(() => '', parallel, 'webgpu');
+      const runtime = new HeldRuntime(() => '', parallel, 'webgpu', stagedRefills);
       const engine = new SakuttoTranslationEngine(runtime);
       const work = requests.map((texts, request) =>
         collectChunks(
@@ -618,6 +621,35 @@ describe('SakuttoTranslationEngine', () => {
       await settle();
       expect(narrow.runtime.requests).toHaveLength(5);
       await narrow.finish();
+
+      // A non-AMD four-slot adapter opts in: one long job and three short ones fill the
+      // slots, and the finished short jobs hand their slots on while the long one still runs.
+      const refill = begin(
+        4,
+        [
+          ['L'.repeat(500)],
+          ['short one'],
+          ['short two'],
+          ['short three'],
+          ['next one'],
+          ['next two'],
+          ['next three'],
+        ],
+        true,
+      );
+      await settle();
+      expect(refill.runtime.requests).toHaveLength(1);
+      refill.runtime.open[0]?.token();
+      await settle();
+      expect(refill.runtime.requests).toHaveLength(4);
+      for (const job of refill.runtime.open.slice(1)) job.token();
+      await settle();
+      expect(refill.runtime.requests).toHaveLength(4);
+      for (const job of refill.runtime.open.slice(1, 4)) job.end();
+      await settle();
+      expect(refill.runtime.requests).toHaveLength(7);
+      expect(refill.runtime.sources.slice(4)).toEqual(['next one', 'next two', 'next three']);
+      await refill.finish();
     } finally {
       vi.useRealTimers();
     }

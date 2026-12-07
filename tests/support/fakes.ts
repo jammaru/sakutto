@@ -132,6 +132,7 @@ export class FakeRuntime implements LlamaRuntime {
   readonly backend: BackendKind;
   readonly threads = 8;
   readonly parallel: number;
+  readonly stagedRefills?: boolean;
   readonly requests: CompletionRequest[] = [];
   handler: (prompt: string) => string;
   /** When true, stop at maxTokens and report a length finish, like a collapsed kernel. */
@@ -141,10 +142,12 @@ export class FakeRuntime implements LlamaRuntime {
     handler: (prompt: string) => string,
     parallel = 1,
     backend: BackendKind = 'cpu-wasm',
+    stagedRefills = false,
   ) {
     this.handler = handler;
     this.parallel = parallel;
     this.backend = backend;
+    if (stagedRefills) this.stagedRefills = true;
   }
 
   async complete(request: CompletionRequest): Promise<CompletionResult | void> {

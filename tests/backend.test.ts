@@ -56,13 +56,35 @@ describe('backend selection', () => {
     expect(selectionForTier('g', { webgpu: false, hardwareConcurrency: 16 }).nThreads).toBe(1);
   });
 
-  it('refills free slots only at the WebGPU width it was measured at', () => {
+  it('refills free slots at measured widths and at an opted-in four-slot width', () => {
     expect(refillsFreeSlots('webgpu', 16)).toBe(true);
     expect(refillsFreeSlots('webgpu', 32)).toBe(false);
     expect(refillsFreeSlots('webgpu', 4)).toBe(false);
-    expect(refillsFreeSlots('webgpu', 1)).toBe(false);
-    expect(refillsFreeSlots('cpu-wasm', 16)).toBe(false);
-    expect(refillsFreeSlots('local-server', 16)).toBe(false);
+    expect(refillsFreeSlots('webgpu', 4, true)).toBe(true);
+    expect(refillsFreeSlots('webgpu', 1, true)).toBe(false);
+    expect(refillsFreeSlots('cpu-wasm', 16, true)).toBe(false);
+    expect(refillsFreeSlots('cpu-wasm', 4, true)).toBe(false);
+    expect(refillsFreeSlots('local-server', 16, true)).toBe(false);
+  });
+
+  it('carries staged refill support through a WebGPU selection and its step-down', () => {
+    const plain = selectBackend({
+      webgpu: true,
+      hardwareConcurrency: 8,
+      stagedRefills: true,
+    });
+    expect(plain).toMatchObject({ nParallel: 4, stagedRefills: true });
+
+    const wide = selectBackend({
+      webgpu: true,
+      hardwareConcurrency: 8,
+      fastBatches: true,
+      stagedRefills: true,
+    });
+    expect(lighterSelection(wide)).toMatchObject({ nParallel: 4, stagedRefills: true });
+    expect(
+      selectBackend({ webgpu: true, hardwareConcurrency: 8, stagedRefills: false }),
+    ).not.toHaveProperty('stagedRefills');
   });
 
   it('gives each GPU sequence 1024 tokens of context', () => {

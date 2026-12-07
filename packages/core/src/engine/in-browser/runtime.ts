@@ -16,6 +16,8 @@ export interface LlamaRuntime {
   readonly backend: BackendKind;
   readonly threads: number;
   readonly parallel: number;
+  /** WebGPU only: this runtime may refill free slots while other sequences generate. */
+  readonly stagedRefills?: boolean;
   complete(request: CompletionRequest): Promise<CompletionResult | void>;
   tokenize?(text: string): Promise<number>;
   dispose(): Promise<void>;

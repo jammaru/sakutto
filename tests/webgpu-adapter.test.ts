@@ -10,6 +10,7 @@ import {
   infoFromAdapter,
   requestAdapterWithPreferences,
   supportsFastBatches,
+  supportsStagedRefills,
 } from '@/shared/webgpu-adapter';
 
 afterEach(() => {
@@ -20,6 +21,7 @@ afterEach(() => {
 function adapter(
   overrides: {
     vendor?: string;
+    architecture?: string;
     features?: string[];
     limits?: Record<string, number>;
     subgroupMinSize?: number;
@@ -39,7 +41,7 @@ function adapter(
     },
     info: {
       vendor: overrides.vendor ?? 'amd',
-      architecture: 'rdna3',
+      architecture: overrides.architecture ?? 'rdna3',
       description: 'AMD Radeon RX 7800 XT',
       subgroupMinSize: overrides.subgroupMinSize ?? 32,
       subgroupMaxSize: overrides.subgroupMaxSize ?? 64,
@@ -112,6 +114,25 @@ describe('WebGPU adapter selection', () => {
     expect(infoFromAdapter(adapter({ vendor: 'amd' }), true).fastBatches).toBe(false);
     expect(infoFromAdapter(adapter({ vendor: 'nvidia' }), true).fastBatches).toBe(true);
     expect(infoFromAdapter(adapter({ vendor: 'intel' }), true).fastBatches).toBe(false);
+  });
+
+  it('keeps staged refills off the AMD wave64-safe path only', () => {
+    expect(supportsStagedRefills('apple', 'metal-3')).toBe(true);
+    expect(supportsStagedRefills('intel', 'gen-12')).toBe(true);
+    expect(supportsStagedRefills('nvidia', 'turing')).toBe(true);
+    expect(supportsStagedRefills('amd', 'rdna3')).toBe(false);
+    expect(supportsStagedRefills('ati')).toBe(false);
+    expect(supportsStagedRefills('unknown', 'gfx1103')).toBe(false);
+    expect(supportsStagedRefills('unknown')).toBe(true);
+    expect(supportsStagedRefills(null)).toBe(true);
+
+    expect(infoFromAdapter(null, true).stagedRefills).toBe(false);
+    expect(
+      infoFromAdapter(adapter({ vendor: 'intel', architecture: 'gen-12' }), true).stagedRefills,
+    ).toBe(true);
+    expect(
+      infoFromAdapter(adapter({ vendor: 'amd', architecture: 'rdna3' }), true).stagedRefills,
+    ).toBe(false);
   });
 
   it('does not invent a subgroup size when the adapter reports 0', () => {

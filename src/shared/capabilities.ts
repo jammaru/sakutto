@@ -10,6 +10,7 @@ import {
   infoFromAdapter,
   requestAdapterWithPreferences,
   supportsFastBatches,
+  supportsStagedRefills,
   wgslDotProduct,
   type NavigatorGpu,
   type WebGpuAdapterInfo,
@@ -24,6 +25,8 @@ export interface EngineCapabilities {
   hardwareConcurrency: number;
   /** The GPU can run a wide batch through ggml's fast integer shaders. */
   gpuFastBatches?: boolean;
+  /** The GPU stays outside the AMD wave64-safe path and may refill four WebGPU slots. */
+  gpuStagedRefills?: boolean;
 }
 
 const WEBGPU_STATUSES: ReadonlySet<string> = new Set<WebGpuStatus>([
@@ -44,7 +47,8 @@ export function isEngineCapabilities(value: unknown): value is EngineCapabilitie
     typeof value.webgpu === 'string' &&
     WEBGPU_STATUSES.has(value.webgpu) &&
     typeof value.hardwareConcurrency === 'number' &&
-    (value.gpuFastBatches === undefined || typeof value.gpuFastBatches === 'boolean')
+    (value.gpuFastBatches === undefined || typeof value.gpuFastBatches === 'boolean') &&
+    (value.gpuStagedRefills === undefined || typeof value.gpuStagedRefills === 'boolean')
   );
 }
 
@@ -270,6 +274,7 @@ function requestAdapterInQuietFrame(): Promise<WebGpuAdapterInfo | null> {
           diagnostic.vendor,
           (data as { dotProduct?: unknown }).dotProduct === true,
         ),
+        stagedRefills: present && supportsStagedRefills(diagnostic.vendor, diagnostic.architecture),
         diagnostic,
       });
     };
@@ -307,15 +312,20 @@ export function probeCapabilities(): Promise<EngineCapabilities> {
   if (probeTask) return probeTask;
 
   const task: Promise<EngineCapabilities> = Promise.resolve()
-    .then(async () => ({
-      crossOriginIsolated: globalThis.crossOriginIsolated === true,
-      webgpu: await probeWebGpu(),
-      hardwareConcurrency: navigator.hardwareConcurrency,
-      gpuFastBatches: await probeWebGpuAdapter().then(
-        (info) => info.fastBatches,
-        () => false,
-      ),
-    }))
+    .then(async () => {
+      const webgpu = await probeWebGpu();
+      const adapter = await probeWebGpuAdapter().then(
+        (info) => info,
+        () => null,
+      );
+      return {
+        crossOriginIsolated: globalThis.crossOriginIsolated === true,
+        webgpu,
+        hardwareConcurrency: navigator.hardwareConcurrency,
+        gpuFastBatches: adapter?.fastBatches === true,
+        gpuStagedRefills: adapter?.stagedRefills === true,
+      };
+    })
     .catch((error: unknown) => {
       if (probeTask === task) probeTask = null;
       throw error;

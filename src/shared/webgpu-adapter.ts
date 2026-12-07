@@ -9,6 +9,7 @@ export interface WebGpuAdapterInfo {
   present: boolean;
   maxBufferSize: number | null;
   fastBatches: boolean;
+  stagedRefills: boolean;
   diagnostic: GpuDiagnostic;
 }
 
@@ -113,6 +114,15 @@ export function amdWave64SafePath(vendor: unknown, architecture?: unknown): bool
   return typeof architecture === 'string' && AMD_ARCHITECTURE_PATTERN.test(architecture.trim());
 }
 
+/**
+ * Whether a four-slot WebGPU load may refill free slots. This mirrors the wasm gate:
+ * only the hardware recognized as AMD wave64 keeps the conservative waves, while the
+ * non-AMD and unknown adapters that already use the fast kernels may refill them.
+ */
+export function supportsStagedRefills(vendor: unknown, architecture?: unknown): boolean {
+  return !amdWave64SafePath(vendor, architecture);
+}
+
 function featureNames(features: AdapterSnapshot['features']): string[] {
   if (!features) return [];
   try {
@@ -197,6 +207,7 @@ export function infoFromAdapter(
     present: adapter !== null,
     maxBufferSize: diagnostic.maxBufferSize,
     fastBatches: supportsFastBatches(vendor, dotProduct),
+    stagedRefills: adapter !== null && supportsStagedRefills(vendor, diagnostic.architecture),
     diagnostic,
   };
 }

@@ -43,12 +43,18 @@ const WEBGPU_THREADS = 1;
  * (docs/BUILDING.md), a prompt that joins costs the others about one step. A wave left the
  * slots of its shorter jobs empty until its longest job had finished.
  *
- * Measured on an RTX 4090 only. It goes with the sixteen slots, which `supportsFastBatches`
- * gives to NVIDIA GPUs with the integer shaders. Four slots have not been measured this way
- * and keep their waves.
+ * Sixteen slots are the measured NVIDIA fast width and always use it. Four slots use it when
+ * the adapter stays off the AMD wave64-safe kernels; that safe path keeps its waves.
  */
-export function refillsFreeSlots(backend: BackendKind, parallel: number): boolean {
-  return backend === 'webgpu' && parallel === WEBGPU_SLOTS_FAST;
+export function refillsFreeSlots(
+  backend: BackendKind,
+  parallel: number,
+  stagedRefills = false,
+): boolean {
+  return (
+    backend === 'webgpu' &&
+    (parallel === WEBGPU_SLOTS_FAST || (parallel === WEBGPU_SLOTS_PLAIN && stagedRefills))
+  );
 }
 
 export interface BackendProbe {
@@ -56,6 +62,11 @@ export interface BackendProbe {
   hardwareConcurrency: number;
   /** The GPU has been measured at the full width. Any other GPU gets the narrower one. */
   fastBatches?: boolean;
+  /**
+   * WebGPU only: the adapter stays off the AMD wave64-safe kernels, so a four-slot
+   * load may refill free slots.
+   */
+  stagedRefills?: boolean;
   /**
    * SharedArrayBuffer / wasm threads. Firefox extension pages are never
    * `crossOriginIsolated`, so this is false there and CPU is one thread. There is no safe
@@ -79,6 +90,8 @@ export interface BackendSelection {
    * so a fallback to the CPU cannot read the size of the machine from it.
    */
   cpuThreads?: number;
+  /** WebGPU only: carries the probe's staged-refill capability into the runtime. */
+  stagedRefills?: boolean;
 }
 
 function clampThreads(requested: number, hardwareConcurrency: number): number {
@@ -131,6 +144,7 @@ export function selectBackend(probe: BackendProbe): BackendSelection {
         cpuThreads: clampThreads(8, probe.hardwareConcurrency),
         nParallel: slots,
         nCtx: WEBGPU_CONTEXT_PER_SLOT * slots,
+        ...(probe.stagedRefills === true ? { stagedRefills: true } : {}),
       },
       probe,
     );
