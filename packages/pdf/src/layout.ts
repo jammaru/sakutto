@@ -1412,10 +1412,9 @@ function appendRegionBlocks(
       const line = cell[0];
       const next = row[cellIndex + 1]?.[0];
       if (!line || cell.length !== 1) continue;
-      let right: number;
+      let right = next ? next.box.x : Infinity;
       let aligned = false;
       if (next) {
-        right = next.box.x;
         // A missing cell must not make this column claim the space of the next column over.
         // Check nearby rows with the same left edge to confirm where the adjacent column starts.
         for (const other of nearbyRows) {
@@ -1428,11 +1427,11 @@ function appendRegionBlocks(
           right = Math.min(right, neighbour.box.x);
           aligned = true;
         }
-      } else {
-        // A row-group label is vertically centred beside several detail rows, so its own
-        // baseline often has no adjacent cell. The repeated start of the nearest detail
-        // column is still a hard boundary for it.
-        right = Infinity;
+      }
+      if (!aligned) {
+        // A sparse row-group column (its header or a vertically centred group label) often has
+        // no matching left edge on adjacent rows. The repeated start of the nearest detail
+        // column to its right is still a hard boundary for it.
         const starts: number[] = [];
         for (const other of nearbyRows) {
           if (other === row) continue;
@@ -1446,7 +1445,7 @@ function appendRegionBlocks(
         for (const start of starts) {
           const repeats = starts.filter((candidate) => Math.abs(candidate - start) <= 1.5);
           if (repeats.length < 2) continue;
-          right = Math.min(...repeats);
+          right = Math.min(right, ...repeats);
           aligned = true;
           break;
         }

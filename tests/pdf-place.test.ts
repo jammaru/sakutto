@@ -1372,4 +1372,48 @@ describe('placePage', () => {
     const entry = placed.find(({ block }) => block.text === 'Drift');
     expect(entry).toMatchObject({ paint: true, overflow: false, fit: { fits: true } });
   });
+
+  it('bounds a header above a sparse row-group column by the repeated adjacent detail column', () => {
+    const em = 7;
+    const rows = [
+      ['Prompt Injection', '100.00%', '76.47%', '2.56%'],
+      ['Malicious Agent Tool', '100.00%', '71.76%', '0.70%'],
+      ['Poisoned Environment', '100.00%', '69.41%', '1.37%'],
+    ];
+    const build = (includeSetting: boolean) => {
+      const pieces = [
+        piece('Defense', 62, 100, 23, { em }),
+        ...(includeSetting ? [piece('Setting', 109, 100, 20, { em })] : []),
+        piece('ASR', 179, 100, 18, { em }),
+        piece('TSR', 212, 100, 18, { em }),
+        piece('FPR', 243, 100, 18, { em }),
+        ...rows.flatMap((row, index) => {
+          const baseline = 113 + index * 8;
+          return [
+            piece(row[0] ?? '', 109, baseline, 58, { em }),
+            piece(row[1] ?? '', 179, baseline, 25, { em }),
+            piece(row[2] ?? '', 212, baseline, 22, { em }),
+            piece(row[3] ?? '', 243, baseline, 18, { em }),
+          ];
+        }),
+      ];
+      return layoutPage(groupLines(pieces), { images: [] }, { width: 612, height: 792 });
+    };
+
+    for (const includeSetting of [true, false]) {
+      const layout = build(includeSetting);
+      const header = layout.blocks.find((block) => block.text === 'Defense');
+      expect(header?.tableCellRight).toBe(105);
+
+      const placed = placePage({
+        layout,
+        translationOf: ({ text }) => (text === 'Defense' ? 'ディフェンス' : ''),
+        target: 'ja',
+        measure: (_block, text, size) => measure(text, size),
+        pageHeight: 792,
+      });
+      const entry = placed.find(({ block }) => block.text === 'Defense');
+      expect(entry).toMatchObject({ paint: true, overflow: false, fit: { fits: true } });
+    }
+  });
 });
