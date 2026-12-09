@@ -281,8 +281,8 @@ importers:
         specifier: workspace:*
         version: link:../models
       warpocr:
-        specifier: ^0.1.0
-        version: 0.1.0
+        specifier: ^0.1.2
+        version: 0.1.2
 
   packages/pdf: {}
 
@@ -2879,8 +2879,8 @@ packages:
       jsdom:
         optional: true
 
-  warpocr@0.1.0:
-    resolution: {integrity: sha512-vwCNO0auaYc+Jdqd271Q+VzZ7x5KdcXGA+1RvggdVpNNQuTgVwI2FPj/rvximVqZ4etSMaP4kxexxpQpeHc0ng==}
+  warpocr@0.1.2:
+    resolution: {integrity: sha512-zJrcuCN1T3m6QiLLd8fxgt/8342Chz/Lr1hkCDm2mkHvTbnj9SRR6fLiabEXpD0ZBDeDlFU8gbmkFdR7D7fzIw==}
     engines: {node: '>=20.0.0'}
 
   watchpack@2.6.4:
@@ -5503,7 +5503,7 @@ snapshots:
     transitivePeerDependencies:
       - msw
 
-  warpocr@0.1.0: {}
+  warpocr@0.1.2: {}
 
   watchpack@2.6.4:
     dependencies:

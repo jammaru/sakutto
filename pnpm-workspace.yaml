@@ -13,7 +13,7 @@ allowBuilds:
 # minimatch 3 (glob / addons-linter) is left alone. The 11.x API that eslint
 # actually calls (Minimatch + .match) is unchanged.
 minimumReleaseAgeExclude:
-  - warpocr@0.1.0
+  - warpocr
 
 overrides:
   'minimatch@>=7.0.0 <11.0.1': '>=11.0.1 <12'

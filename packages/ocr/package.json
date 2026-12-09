@@ -56,7 +56,7 @@
   "dependencies": {
     "@sakutto/core": "workspace:*",
     "@sakutto/models": "workspace:*",
-    "warpocr": "^0.1.0"
+    "warpocr": "^0.1.2"
   },
   "repository": {
     "type": "git",
