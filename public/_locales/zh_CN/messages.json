@@ -296,6 +296,12 @@
   "selectionCopyFailed": {
     "message": "无法复制译文。请选择该内容并自行复制。"
   },
+  "selectionReplaceLabel": {
+    "message": "在页面内显示所选翻译"
+  },
+  "selectionReplaceHelp": {
+    "message": "用译文替换所选文本，而不是打开弹窗。点击别处可恢复原文。"
+  },
   "close": {
     "message": "关闭"
   },

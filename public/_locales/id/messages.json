@@ -296,6 +296,12 @@
   "selectionCopyFailed": {
     "message": "Tidak dapat menyalin terjemahannya. Pilih dan salin sendiri."
   },
+  "selectionReplaceLabel": {
+    "message": "Tampilkan terjemahan pilihan di tempat"
+  },
+  "selectionReplaceHelp": {
+    "message": "Mengganti teks yang dipilih dengan terjemahan alih-alih membuka popup. Mengklik di tempat lain memulihkan teks asli."
+  },
   "close": {
     "message": "Tutup"
   },
