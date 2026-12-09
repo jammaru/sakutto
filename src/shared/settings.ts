@@ -285,6 +285,8 @@ export interface Settings {
   translationPopupSize: number;
   /** Chosen selection-popup width in em at 100% scale; `0` means automatic width. */
   translationPopupWidth: number;
+  /** Show a selection translation over the highlighted text instead of in the popup. */
+  selectionReplace: boolean;
   /** Width of the anchored image-translation popup, in em at 100% scale. */
   imagePopupWidth: number;
   /**
@@ -390,6 +392,7 @@ export type SettingsPatch = Partial<
     | 'display'
     | 'translationPopupSize'
     | 'translationPopupWidth'
+    | 'selectionReplace'
     | 'imagePopupWidth'
     | 'showPageBar'
     | 'plainTextLineBreaks'
@@ -436,6 +439,7 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = Object.freeze({
   display: 'replace',
   translationPopupSize: TRANSLATION_POPUP_SIZE_DEFAULT,
   translationPopupWidth: TRANSLATION_POPUP_WIDTH_AUTO,
+  selectionReplace: false,
   imagePopupWidth: TRANSLATION_POPUP_WIDTH_AUTO,
   showPageBar: true,
   plainTextLineBreaks: 'none',
@@ -508,6 +512,7 @@ export function normalizeSettings(value: unknown, uiLanguage: string): Settings 
     display: value.display === 'bilingual' ? 'bilingual' : 'replace',
     translationPopupSize: normalizeTranslationPopupSize(value.translationPopupSize),
     translationPopupWidth: normalizeTranslationPopupWidth(value.translationPopupWidth),
+    selectionReplace: value.selectionReplace === true,
     imagePopupWidth: normalizeTranslationPopupWidth(value.imagePopupWidth),
     showPageBar: value.showPageBar !== false,
     plainTextLineBreaks: normalizePlainTextLineBreaks(value.plainTextLineBreaks),

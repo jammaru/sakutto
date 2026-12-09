@@ -296,6 +296,12 @@
   "selectionCopyFailed": {
     "message": "コピーできませんでした。訳文を選んでコピーしてください。"
   },
+  "selectionReplaceLabel": {
+    "message": "選択した訳文をページ上に表示"
+  },
+  "selectionReplaceHelp": {
+    "message": "ポップアップの代わりに、選択した原文を訳文で置き換えます。別の場所をクリックすると原文に戻ります。"
+  },
   "close": {
     "message": "閉じる"
   },

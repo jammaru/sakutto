@@ -37,6 +37,7 @@ function stored(overrides: Partial<Settings> = {}): Settings {
     display: 'replace',
     translationPopupSize: 100,
     translationPopupWidth: 0,
+    selectionReplace: false,
     imagePopupWidth: 0,
     showPageBar: true,
     plainTextLineBreaks: 'none',
