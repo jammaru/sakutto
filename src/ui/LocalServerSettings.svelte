@@ -47,14 +47,18 @@
     return true;
   }
 
+  function restoreSavedEngineSource(): void {
+    syncEngineSourceRadios(settings.engineSource, {
+      builtin: builtinRadio,
+      local: localRadio,
+    });
+  }
+
   async function applySource(source: EngineSource, ack = false): Promise<void> {
     const result = await resolveEngineSourceSwitch(source, settings, { ack });
     if (result.denied) {
       permissionDenied = true;
-      syncEngineSourceRadios(settings.engineSource, {
-        builtin: builtinRadio,
-        local: localRadio,
-      });
+      restoreSavedEngineSource();
       return;
     }
     permissionDenied = false;
@@ -66,6 +70,7 @@
     testOk = false;
     testError = null;
     if (source === 'local-server' && !settings.localServerExperimentalAck) {
+      restoreSavedEngineSource();
       confirmOpen = true;
       return;
     }
@@ -74,6 +79,7 @@
 
   function keepBuiltIn(): void {
     confirmOpen = false;
+    restoreSavedEngineSource();
   }
 
   function useLocalServer(): void {
@@ -221,12 +227,7 @@
         name="sakutto-engine-source"
         value="local-server"
         checked={local}
-        onchange={(event) => {
-          if (!settings.localServerExperimentalAck && settings.engineSource !== 'local-server') {
-            (event.currentTarget as HTMLInputElement).checked = false;
-          }
-          chooseSource('local-server');
-        }}
+        onchange={() => chooseSource('local-server')}
       />
       <span class="setting-text">
         <span class="setting-label">{t('engineSourceLocalServer')}</span>

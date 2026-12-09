@@ -527,7 +527,7 @@ describe('local server settings', () => {
     const beforeSwitch = applyBody.slice(0, applyBody.indexOf('await resolveEngineSourceSwitch'));
     expect(beforeSwitch).not.toMatch(/\bawait\b/);
     expect(applyBody).toContain('result.denied');
-    expect(applyBody).toContain('syncEngineSourceRadios(settings.engineSource');
+    expect(applyBody).toContain('restoreSavedEngineSource()');
     expect(panel).toContain('bind:this={builtinRadio}');
     expect(panel).toContain('bind:this={localRadio}');
 
@@ -536,6 +536,28 @@ describe('local server settings', () => {
     const confirmBody = panel.slice(confirmStart, confirmEnd);
     expect(confirmBody).toContain("void applySource('local-server', true)");
     expect(confirmBody).not.toMatch(/\bawait\b/);
+  });
+
+  it('restores the saved engine radio while the experimental confirm is pending and when it is cancelled', () => {
+    const chooseStart = panel.indexOf('function chooseSource');
+    const chooseEnd = panel.indexOf('function keepBuiltIn');
+    const chooseBody = panel.slice(chooseStart, chooseEnd);
+    expect(chooseBody).toContain('confirmOpen = true');
+    expect(chooseBody).toContain('restoreSavedEngineSource()');
+    expect(chooseBody).not.toContain('.checked = false');
+
+    const keepStart = panel.indexOf('function keepBuiltIn');
+    const keepEnd = panel.indexOf('async function changeUrl');
+    const keepBody = panel.slice(keepStart, keepEnd);
+    expect(keepBody).toContain('confirmOpen = false');
+    expect(keepBody).toContain('restoreSavedEngineSource()');
+
+    const restoreStart = panel.indexOf('function restoreSavedEngineSource');
+    const restoreEnd = panel.indexOf('function chooseSource');
+    const restoreBody = panel.slice(restoreStart, restoreEnd);
+    expect(restoreBody).toContain('syncEngineSourceRadios(settings.engineSource');
+    expect(restoreBody).toContain('builtin: builtinRadio');
+    expect(restoreBody).toContain('local: localRadio');
   });
 
   it('shows a permission denial on the engine radio when the switch did not stick', () => {
