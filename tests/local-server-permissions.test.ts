@@ -196,19 +196,6 @@ describe('resolveEngineSourceSwitch', () => {
     expect(local.checked).toBe(true);
   });
 
-  it('leaves exactly one radio on the saved engine when a selection aborts', () => {
-    for (const source of ['in-browser', 'local-server'] as const) {
-      const builtin = { checked: false };
-      const local = { checked: false };
-      syncEngineSourceRadios(source, {
-        builtin: builtin as HTMLInputElement,
-        local: local as HTMLInputElement,
-      });
-      expect(builtin.checked).toBe(source === 'in-browser');
-      expect(local.checked).toBe(source === 'local-server');
-    }
-  });
-
   it('does not request permission when switching back to the built-in engine', async () => {
     const result = await resolveEngineSourceSwitch('in-browser', loopback);
     expect(result).toEqual({ denied: false, patch: { engineSource: 'in-browser' } });

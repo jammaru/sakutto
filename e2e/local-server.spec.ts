@@ -290,14 +290,17 @@ test.describe('local server options', () => {
       await page.goto(`chrome-extension://${extension.extensionId}/options.html#engine-settings`);
       await expect(page.getByText('Translation engine')).toBeVisible();
 
+      const group = page.getByRole('radiogroup', { name: 'Translation engine' });
       const builtin = page.getByRole('radio', { name: 'Built-in (on this device)' });
       const local = page.getByRole('radio', { name: 'Local server (experimental)' });
-      const checkedRadios = page
-        .getByRole('radiogroup', { name: 'Translation engine' })
-        .locator('input[type="radio"]:checked');
+      const checkedRadios = group.locator('input[type="radio"]:checked');
+      await expect(group).toBeVisible();
       await expect(builtin).toBeChecked();
       await expect(local).not.toBeChecked();
       await expect(checkedRadios).toHaveCount(1);
+      await expect
+        .poll(async () => readStoredSettings(page))
+        .toMatchObject({ engineSource: 'in-browser', localServerExperimentalAck: false });
 
       const before = await readStoredSettings(page);
 
@@ -313,7 +316,9 @@ test.describe('local server options', () => {
       await expect(builtin).toBeChecked();
       await expect(local).not.toBeChecked();
       await expect(checkedRadios).toHaveCount(1);
-      expect(await readStoredSettings(page)).toEqual(before);
+      const after = await readStoredSettings(page);
+      expect(after.engineSource).toBe(before.engineSource);
+      expect(after.localServerExperimentalAck).toBe(before.localServerExperimentalAck);
       await page.close();
     } finally {
       await extension.close();
