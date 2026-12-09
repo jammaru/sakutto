@@ -149,7 +149,7 @@ const licenses = {
     'emscripten-LICENSE.txt',
     'dawn-LICENSE.txt',
   ],
-  ocr: ['onnxruntime-LICENSE.txt', 'onnxruntime-ThirdPartyNotices.txt', 'PaddleOCR-Apache-2.0.txt'],
+  ocr: ['warpocr-LICENSE.txt', 'PaddleOCR-Apache-2.0.txt'],
 };
 for (const name of names) {
   const folder = join(packageRoot, name);

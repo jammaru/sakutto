@@ -314,12 +314,12 @@ Sakutto の再利用できる部分は `@sakutto/*` パッケージとして npm
 | [`@sakutto/ocr`](https://www.npmjs.com/package/@sakutto/ocr)                       | 純粋な PP-OCRv6 パイプラインと ONNX Runtime Web アダプター。                                                                      |
 | [`@sakutto/pdf`](https://www.npmjs.com/package/@sakutto/pdf)                       | Sakutto の PDF リーダーから切り出した、純粋な PDF レイアウトとテキストフィットのヘルパー。                                        |
 
-| 用途                                      | インストール                                                             |
-| ----------------------------------------- | ------------------------------------------------------------------------ |
-| ブラウザで PLaMo 翻訳                     | `npm install @sakutto/core @sakutto/models @sakutto/runtime-wllama`      |
-| ブラウザで PP-OCRv6 OCR                   | `npm install @sakutto/core @sakutto/models @sakutto/ocr onnxruntime-web` |
-| OpenAI 互換ローカルサーバーのクライアント | `npm install @sakutto/core`                                              |
-| PDF レイアウトとテキストフィット          | `npm install @sakutto/pdf`                                               |
+| 用途                                      | インストール                                                        |
+| ----------------------------------------- | ------------------------------------------------------------------- |
+| ブラウザで PLaMo 翻訳                     | `npm install @sakutto/core @sakutto/models @sakutto/runtime-wllama` |
+| ブラウザで PP-OCRv6 OCR                   | `npm install @sakutto/core @sakutto/models @sakutto/ocr`            |
+| OpenAI 互換ローカルサーバーのクライアント | `npm install @sakutto/core`                                         |
+| PDF レイアウトとテキストフィット          | `npm install @sakutto/pdf`                                          |
 
 [npm SDK ドキュメント](https://sakutto.jammaru.com/docs/sdk/) と、ブラウザと Node.js 向けの動く例 [examples](examples/) を参照してください。パッケージのコードは MIT ライセンスですが、モデルの重みは含まれていません。PLaMo は PLaMo Community License で配布され、モデルをダウンロードする前に利用者がライセンスを確認して同意する必要があります。
 

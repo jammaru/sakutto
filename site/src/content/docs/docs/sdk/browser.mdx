@@ -24,15 +24,15 @@ import { Aside, Steps } from '@astrojs/starlight/components';
 npm install @sakutto/core @sakutto/models @sakutto/runtime-wllama
 ```
 
-OCR も使う場合は `@sakutto/ocr` と peer dependency の `onnxruntime-web` を追加します。
+OCR も使う場合は `@sakutto/ocr` を追加します。ゼロ依存の WarpOCR エンジンが通常の dependency として同梱されるので、peer dependency は不要です。
 
 ```sh
-npm install @sakutto/ocr onnxruntime-web
+npm install @sakutto/ocr
 ```
 
 ## 2. worker / WASM / 辞書を自分のオリジンへ置く
 
-wllama と ONNX Runtime Web の実行ファイルは CDN から読み込まず、アプリと同じオリジンから配信します。リポジトリの [`examples/web-vite/prepare-assets.mjs`](https://github.com/jammaru/sakutto/blob/main/examples/web-vite/prepare-assets.mjs) は、必要なファイルを `public/` にコピーする完全な例です。
+wllama の実行ファイルは CDN から読み込まず、アプリと同じオリジンから配信します。OCR エンジンは WarpOCR が WebGPU / WASM-SIMD カーネルを JavaScript バンドルに埋め込むので、配信する runtime ファイルはありません。リポジトリの [`examples/web-vite/prepare-assets.mjs`](https://github.com/jammaru/sakutto/blob/main/examples/web-vite/prepare-assets.mjs) は、必要なファイルを `public/` にコピーする完全な例です。
 
 ```js
 import { cp, mkdir } from 'node:fs/promises';
@@ -48,7 +48,7 @@ await cp(
 );
 ```
 
-OCR を使う場合は、同じ example にある `pp-ocrv6-chars.txt` と `onnxruntime-web` の WASM ファイルのコピー手順も入れてください。OCR 実行時の既定パスは `/ocr/ort/` です。別パスに置く場合は `assetBase` を指定します。
+OCR を使う場合は、同じ example にある `pp-ocrv6-chars.txt` の辞書だけをコピーしてください。
 
 ## 3. cross-origin isolation を有効にする
 

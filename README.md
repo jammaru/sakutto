@@ -312,12 +312,12 @@ Reusable parts of Sakutto are published on npm as separate `@sakutto/*` packages
 | [`@sakutto/ocr`](https://www.npmjs.com/package/@sakutto/ocr)                       | Pure PP-OCRv6 pipeline and ONNX Runtime Web adapter for Sakutto.                                                                |
 | [`@sakutto/pdf`](https://www.npmjs.com/package/@sakutto/pdf)                       | Pure PDF layout and text fitting helpers extracted from Sakutto's PDF reader.                                                   |
 
-| Use case                              | Install                                                                  |
-| ------------------------------------- | ------------------------------------------------------------------------ |
-| Browser translation with PLaMo        | `npm install @sakutto/core @sakutto/models @sakutto/runtime-wllama`      |
-| Browser OCR with PP-OCRv6             | `npm install @sakutto/core @sakutto/models @sakutto/ocr onnxruntime-web` |
-| OpenAI-compatible local server client | `npm install @sakutto/core`                                              |
-| PDF layout and text fitting helpers   | `npm install @sakutto/pdf`                                               |
+| Use case                              | Install                                                             |
+| ------------------------------------- | ------------------------------------------------------------------- |
+| Browser translation with PLaMo        | `npm install @sakutto/core @sakutto/models @sakutto/runtime-wllama` |
+| Browser OCR with PP-OCRv6             | `npm install @sakutto/core @sakutto/models @sakutto/ocr`            |
+| OpenAI-compatible local server client | `npm install @sakutto/core`                                         |
+| PDF layout and text fitting helpers   | `npm install @sakutto/pdf`                                          |
 
 See the [npm SDK documentation](https://sakutto.jammaru.com/en/docs/sdk/) and the runnable [examples](examples/) for browser and Node.js setups. The package code is MIT-licensed, but model weights are not included; PLaMo remains under the PLaMo Community License, which users must review and accept before a model download.
 

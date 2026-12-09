@@ -190,9 +190,6 @@ importers:
       '@sakutto/runtime-wllama':
         specifier: workspace:*
         version: link:packages/runtime-wllama
-      onnxruntime-web:
-        specifier: 1.31.1
-        version: 1.31.1
       pdf-lib:
         specifier: 1.17.1
         version: 1.17.1
@@ -233,6 +230,9 @@ importers:
       happy-dom:
         specifier: ^21.0.4
         version: 21.0.4
+      onnxruntime-web:
+        specifier: 1.31.1
+        version: 1.31.1
       prettier:
         specifier: ^3.10.2
         version: 3.10.2
@@ -280,9 +280,9 @@ importers:
       '@sakutto/models':
         specifier: workspace:*
         version: link:../models
-      onnxruntime-web:
-        specifier: 1.31.1
-        version: 1.31.1
+      warpocr:
+        specifier: ^0.1.0
+        version: 0.1.0
 
   packages/pdf: {}
 
@@ -2878,6 +2878,10 @@ packages:
         optional: true
       jsdom:
         optional: true
+
+  warpocr@0.1.0:
+    resolution: {integrity: sha512-vwCNO0auaYc+Jdqd271Q+VzZ7x5KdcXGA+1RvggdVpNNQuTgVwI2FPj/rvximVqZ4etSMaP4kxexxpQpeHc0ng==}
+    engines: {node: '>=20.0.0'}
 
   watchpack@2.6.4:
     resolution: {integrity: sha512-5H3Tce2GfzWbcr9VnSqyak2whFaONw4BdmI5BDnMXold4qSlCFd64XaMQESRh2vkDKmdUkv6rUo17UvZ9f9nXw==}
@@ -5498,6 +5502,8 @@ snapshots:
       happy-dom: 21.0.4
     transitivePeerDependencies:
       - msw
+
+  warpocr@0.1.0: {}
 
   watchpack@2.6.4:
     dependencies:
