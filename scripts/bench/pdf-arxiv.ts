@@ -176,14 +176,15 @@ Valid arXiv IDs are versioned IDs in bench/pdf/arxiv/corpus.json.`);
       ? join(root, 'bench', '.cache', 'arxiv-translations.jsonl')
       : undefined);
   const exportPng = values['export-png'] === true;
-  const exportPdf = values['export-pdf'] === true || exportPng;
+  const exportPdf = values['export-pdf'] === true;
+  const exportAny = exportPdf || exportPng;
   const exportChangedOnly = values['export-changed-only'] === true;
   const beforeDir = values['before-dir'] ? resolve(values['before-dir']) : null;
   const afterDir = values['after-dir'] ? resolve(values['after-dir']) : null;
-  if (beforeDir && !exportPdf) {
+  if (beforeDir && !exportAny) {
     throw new Error('--before-dir requires --export-pdf or --export-png.');
   }
-  if (exportChangedOnly && !exportPdf) {
+  if (exportChangedOnly && !exportAny) {
     throw new Error('--export-changed-only requires --export-pdf or --export-png.');
   }
   if (afterDir && version) {
@@ -300,14 +301,14 @@ Valid arXiv IDs are versioned IDs in bench/pdf/arxiv/corpus.json.`);
   );
   let retainBuild = false;
   try {
-    const analyzer = await createAnalyzer(source, { translator, collectPlaced: exportPdf });
+    const analyzer = await createAnalyzer(source, { translator, collectPlaced: exportAny });
     const beforeAnalyzer = beforeDir
       ? await createAnalyzer(beforeDir, { translator, collectPlaced: true })
       : null;
-    const exportFontBytes = exportPdf
+    const exportFontBytes = exportAny
       ? new Uint8Array(await readFile(join(root, 'vendor', 'fonts', 'MPLUS1p-Regular.ttf')))
       : null;
-    const pdfDir = exportPdf ? join(out, 'pdfs') : null;
+    const pdfDir = exportAny ? join(out, 'pdfs') : null;
     const run: Run = {
       schema: 1,
       timestamp: new Date().toISOString(),
@@ -365,7 +366,7 @@ Valid arXiv IDs are versioned IDs in bench/pdf/arxiv/corpus.json.`);
               })()
             : null;
         const shouldExport =
-          exportPdf &&
+          exportAny &&
           pdfDir &&
           exportFontBytes &&
           analyzed.placedPages?.length &&
@@ -414,8 +415,11 @@ Valid arXiv IDs are versioned IDs in bench/pdf/arxiv/corpus.json.`);
               coverOf: analyzer.coverPaintLayout,
               title: `${paper.id} (after)`,
             });
-            await writeFile(join(pdfDir, afterName), afterPdf);
-            entry.exportedPdf = { after: `./pdfs/${afterName}` };
+            entry.exportedPdf = {};
+            if (exportPdf) {
+              await writeFile(join(pdfDir, afterName), afterPdf);
+              entry.exportedPdf.after = `./pdfs/${afterName}`;
+            }
 
             const afterPngNames: string[] = [];
             if (exportPng) {
@@ -448,8 +452,10 @@ Valid arXiv IDs are versioned IDs in bench/pdf/arxiv/corpus.json.`);
                 coverOf: beforeAnalyzer.coverPaintLayout,
                 title: `${paper.id} (before)`,
               });
-              await writeFile(join(pdfDir, beforeName), beforePdf);
-              entry.exportedPdf.before = `./pdfs/${beforeName}`;
+              if (exportPdf) {
+                await writeFile(join(pdfDir, beforeName), beforePdf);
+                entry.exportedPdf.before = `./pdfs/${beforeName}`;
+              }
 
               if (exportPng) {
                 const { renderPdfToPngs } = await import('./arxiv/render-pdf-png.ts');
@@ -478,8 +484,9 @@ Valid arXiv IDs are versioned IDs in bench/pdf/arxiv/corpus.json.`);
                   const afterChanges = afterPage.highlights?.length ?? 0;
                   return {
                     page: afterPage.pageIndex + 1,
-                    beforePdf: `./pdfs/${beforeName}`,
-                    afterPdf: `./pdfs/${afterName}`,
+                    ...(exportPdf
+                      ? { beforePdf: `./pdfs/${beforeName}`, afterPdf: `./pdfs/${afterName}` }
+                      : {}),
                     ...(beforePngNames[idx] ? { beforePng: beforePngNames[idx] } : {}),
                     ...(afterPngNames[idx] ? { afterPng: afterPngNames[idx] } : {}),
                     beforeChanges,

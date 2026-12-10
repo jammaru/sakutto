@@ -449,6 +449,30 @@ describe('arXiv baseline', () => {
     expect(diffHtml).toContain('./pdfs/2611.23990v1-before.png');
     expect(diffHtml).toContain('./pdfs/2611.23990v1-after.png');
     expect(diffHtml).toContain('./index.html');
+
+    // PNG-only mode (without --export-pdf): omit PDF links in both report and diff gallery.
+    const pngOnlyRun = fixture();
+    pngOnlyRun.papers[0]!.exportedPdf = {
+      beforePng: './pdfs/2611.23990v1-before.png',
+      afterPng: './pdfs/2611.23990v1-after.png',
+      pages: [
+        {
+          page: 1,
+          beforePng: './pdfs/2611.23990v1-before.png',
+          afterPng: './pdfs/2611.23990v1-after.png',
+          beforeChanges: 2,
+          afterChanges: 2,
+        },
+      ],
+    };
+    const pngOnlyHtml = await renderReport(pngOnlyRun);
+    expect(pngOnlyHtml).toContain('出力した比較画像（PNG）');
+    expect(pngOnlyHtml).not.toContain('修正前 PDF');
+    expect(pngOnlyHtml).not.toContain('修正後 PDF');
+    const pngOnlyDiff = renderDiffGallery(pngOnlyRun);
+    expect(pngOnlyDiff).toContain('./pdfs/2611.23990v1-before.png');
+    expect(pngOnlyDiff).not.toContain('修正前 PDF');
+    expect(pngOnlyDiff).not.toContain('修正後 PDF');
   });
 
   it('highlights only blocks that changed between before and after', () => {

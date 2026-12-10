@@ -245,8 +245,12 @@ export async function renderReport(run: Run, serve?: ServeConfig): Promise<strin
   const diffGalleryLink = diffPageCount
     ? `<p><a href="./diff.html"><strong>修正前後の画像比較ページを開く（Before / After 並列表示・${number(diffPageCount)} ページ）</strong></a></p>`
     : '';
+  const hasExportedPdfFile = run.papers.some(
+    (paper) => paper.exportedPdf?.before || paper.exportedPdf?.after,
+  );
+  const exportLabel = hasExportedPdfFile ? '翻訳済み出力' : '比較画像（PNG）';
   const exportSection = exportedRows
-    ? `<section id="exports"><h2>出力した翻訳済み PDF</h2>${diffGalleryLink}${table(['論文 ID', '分野', 'タイトル', '翻訳済み PDF'], exportedRows)}</section>`
+    ? `<section id="exports"><h2>出力した${exportLabel}</h2>${diffGalleryLink}${table(['論文 ID', '分野', 'タイトル', exportLabel], exportedRows)}</section>`
     : '';
 
   return `<!doctype html>
@@ -257,7 +261,7 @@ export async function renderReport(run: Run, serve?: ServeConfig): Promise<strin
 <header><h1>arXiv PDF 回帰検査</h1><p>検査したコード · Sakutto ${escaped(revision(run.sakutto))}</p><p>${escaped(modeSubtitle)}</p></header>
 <div class="cards"><div class="card">読み込んだ論文 PDF<strong>${number(pdfCount)} 本</strong></div><div class="card">不具合らしい現象（延べ）<strong>${number(total)} 件</strong></div></div>
 <p>1 ペア・1 行・1 ブロック・段をまたぐ描画 1 回をそれぞれ 1 件と数えます。ページ全体のしきい値は、該当ページにつき指標ごとに 1 件です。同じ場所で複数の指標に該当すると、それぞれ加算します。${escaped(edgeRule)}</p>
-<nav><a href="#details">該当ページを見る</a> · <a href="#summary">症状別の内訳</a>${exportedRows ? ' · <a href="#exports">翻訳済み PDF</a>' : ''}${diffPageCount ? ` · <a href="./diff.html">Before / After 比較（${number(diffPageCount)} ページ）</a>` : ''} · <a href="#conditions">検査条件</a></nav>
+<nav><a href="#details">該当ページを見る</a> · <a href="#summary">症状別の内訳</a>${exportedRows ? ` · <a href="#exports">${exportLabel}</a>` : ''}${diffPageCount ? ` · <a href="./diff.html">Before / After 比較（${number(diffPageCount)} ページ）</a>` : ''} · <a href="#conditions">検査条件</a></nav>
 ${exportSection}
 <section id="manual"><h2>開発中の拡張で再現を確認する</h2><ol><li>上記のコード（未コミット変更を含む場合は同じ作業ツリー）で <code>pnpm build</code> を実行します。</li><li>Chrome の <code>chrome://extensions</code> でデベロッパー モードを有効にし、「パッケージ化されていない拡張機能を読み込む」で <code>.output/chrome-mv3</code> を選びます。再ビルド後は拡張を再読み込みします。</li><li>同じ作業ツリーで <code>pnpm bench:pdf:arxiv</code> を実行し、拡張を読み込んだ Chrome でこの HTML を開きます。</li><li>一覧のページリンクを開き、Sakutto の「この PDF を翻訳」を選びます。翻訳リーダーで同じページまで移動し、検出された箇所の表示を確認します。</li>
 <li>目視で問題の箇所が分かりにくい場合は、翻訳リーダーに表示された該当ページ全体のスクリーンショットを、ダッシュボードの該当行（論文 ID・ページ番号・検出内容）と一緒にコーディングエージェントのチャットに貼り付けてください。<p>依頼例「ダッシュボードの各指摘がこの画像のどこに対応するか、赤い印と番号で示してください。各番号について、何が問題なのか、画像でもその症状が確認できるかを説明してください。」</p></li></ol></section>

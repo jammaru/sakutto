@@ -101,7 +101,7 @@ pnpm bench:pdf:arxiv --offline --ids 2609.18109v2 --page 3 --expect-pdf-sha256 f
 
 ## 6. 拡張ビルドなしで修正前後の画像（Before / After）を比較する
 
-PDF レイアウトの不具合を修正している最中に、**Chrome 拡張をビルドせずに** 修正前（赤枠）と修正後（緑枠）の翻訳済み PDF・PNG、および並列比較ページ（`diff.html`）を自動生成できる。コーディングエージェントが修正の妥当性を視覚確認したり、PR 用の証拠画像を揃えたりするときに使う。
+PDF レイアウトの不具合を修正している最中に、**Chrome 拡張をビルドせずに** 修正前（赤枠）と修正後（緑枠）の比較用 PNG 画像、および並列比較ページ（`diff.html`）を自動生成できる。コーディングエージェントが修正の妥当性を視覚確認したり、PR 用の証拠画像を揃えたりするときに使う。
 
 ### A. 特定ページの Before / After 比較（スタブ翻訳・数秒）
 
@@ -117,9 +117,9 @@ pnpm bench:pdf:arxiv --offline \
 
 生成される成果物：
 
-- `index.html`: 通常のダッシュボード（上部に `Before / After 比較` へのリンクと PDF / PNG 一覧を表示）
+- `index.html`: 通常のダッシュボード（上部に `Before / After 比較` へのリンクと PNG 一覧を表示）
 - `diff.html`: 差分が出たページだけを **左に Before（赤枠）・右に After（緑枠）** で並べた並列比較ページ
-- `pdfs/*-before.{pdf,png}` / `pdfs/*-after.{pdf,png}`: 変化したブロックだけに枠を描画した翻訳済み PDF と 2x 解像度 PNG（変化のないブロックには枠を描かない）
+- `pdfs/*-before.png` / `pdfs/*-after.png`: 変化したブロックだけに枠を描画した 2x 解像度 PNG（変化のないブロックには枠を描かない）。`--export-png` のみ指定した場合は PDF ファイルは保存しない（翻訳済み PDF ファイルも必要な場合のみ `--export-pdf` を併用する）
 
 ### B. 実モデル（PLaMo 0.8B / ローカル LLM サーバー）での Before / After 比較
 
@@ -153,7 +153,7 @@ pnpm bench:pdf:arxiv --offline \
 
 ### C. 1,069 本全論文回帰で変化ページだけ Before / After 画像を切り出す
 
-全件回帰で影響が出たページだけをまとめて視覚レビューしたい場合は、`--baseline` と `--export-changed-only` を組み合わせる。ベースラインから指標が変化したページだけを対象に前後 PDF / PNG と `diff.html` が出力される。
+全件回帰で影響が出たページだけをまとめて視覚レビューしたい場合は、`--baseline` と `--export-changed-only` を組み合わせる。ベースラインから指標が変化したページだけを対象に前後 PNG と `diff.html` が出力される。
 
 ```sh
 pnpm bench:pdf:arxiv --offline \
