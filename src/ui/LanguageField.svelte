@@ -17,16 +17,21 @@
     onChange: (language: TargetLanguage) => void;
     /** One row: the label on the left and the chosen language as a small pill on the right. */
     chip?: boolean;
+    /**
+     * Offer the Chrome-only targets. Page and text translation can fall back to the built-in
+     * translator for them; PDF translation only speaks to PLaMo, so its picker hides them.
+     */
+    chromeOnly?: boolean;
   }
 
-  let { value, uiLanguage, onChange, chip = false }: Props = $props();
+  let { value, uiLanguage, onChange, chip = false, chromeOnly = true }: Props = $props();
 
-  const languages = [
+  const languages = $derived([
     ...SUPPORTED_LANGUAGES.slice(0, 1),
     JA_EASY_TARGET,
     ...SUPPORTED_LANGUAGES.slice(1),
-    ...(hasBuiltInTranslatorUi() ? CHROME_ONLY_LANGUAGES : []),
-  ];
+    ...(chromeOnly && hasBuiltInTranslatorUi() ? CHROME_ONLY_LANGUAGES : []),
+  ]);
 
   function update(event: Event) {
     const select = event.currentTarget as HTMLSelectElement;

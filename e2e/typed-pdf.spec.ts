@@ -3,6 +3,8 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { expect, test } from '@playwright/test';
 import { loadExtension } from './extension';
+import { plantLicenseConsent } from './folder-model-helpers';
+import { resetExtensionStorage } from './page';
 
 const PDF_SOURCE = resolve('bench/pdf/paper.pdf');
 
@@ -81,6 +83,68 @@ test.describe('typed page local PDF handoff', () => {
     } finally {
       await extension.close();
       await rm(directory, { recursive: true, force: true });
+    }
+  });
+
+  test('recovers from a broken PDF with the reader file picker', async () => {
+    test.setTimeout(120_000);
+    const directory = await mkdtemp(join(tmpdir(), 'sakutto-typed-pdf-'));
+    const broken = join(directory, 'broken.pdf');
+    // The stored file passes the header check, so the typed page hands it off; pdf.js then
+    // fails to open it and the reader shows its damaged-document state.
+    await writeFile(broken, '%PDF-1.7\nthis is not a valid PDF body\n');
+    const extension = await loadExtension('en-US');
+    try {
+      const page = await extension.context.newPage();
+      await page.goto(`chrome-extension://${extension.extensionId}/typed.html`);
+      await plantLicenseConsent(page);
+      await page.getByRole('radio', { name: 'PDF', exact: true }).check();
+
+      const readerPromise = extension.context.waitForEvent('page');
+      await page.locator('#typed-pdf-file').setInputFiles(broken);
+      const reader = await readerPromise;
+      await reader.waitForURL(/\/reader\.html\?id=/u, { timeout: 15_000 });
+      await expect(reader.locator('#pages')).toHaveAttribute('data-phase', 'broken');
+      await expect(
+        reader.getByText(
+          'The document could not be opened. It may be damaged, or protected by a password.',
+        ),
+      ).toBeVisible();
+
+      const chooserPromise = reader.waitForEvent('filechooser');
+      await reader.getByRole('button', { name: 'Choose a PDF file' }).click();
+      const chooser = await chooserPromise;
+      await chooser.setFiles(PDF_SOURCE);
+
+      await expect(reader.locator('#pages')).toHaveAttribute('data-phase', 'ready');
+      await expect(reader.locator('#pages .sakutto-page').first()).toBeVisible();
+    } finally {
+      await extension.close();
+      await rm(directory, { recursive: true, force: true });
+    }
+  });
+
+  test('blocks the PDF picker for a Chrome-only target', async () => {
+    const extension = await loadExtension('en-US');
+    try {
+      await resetExtensionStorage(extension.worker, { targetLanguage: 'cs' });
+      const page = await extension.context.newPage();
+      await page.goto(`chrome-extension://${extension.extensionId}/typed.html`);
+      await page.getByRole('radio', { name: 'PDF', exact: true }).check();
+
+      const warning = page.locator('[data-sakutto="typed-pdf-chrome-only"]');
+      await expect(warning).toContainText('PLaMo');
+      await expect(warning).toContainText('Czech');
+      await expect(page.getByRole('button', { name: 'Choose a PDF file' })).toBeDisabled();
+      await expect(page.locator('#typed-pdf-file')).toBeDisabled();
+
+      const picker = page.locator('#typed-panel-pdf select');
+      await expect(picker.locator('option[value="cs"]')).toHaveCount(0);
+      await picker.selectOption('ja');
+      await expect(warning).toHaveCount(0);
+      await expect(page.getByRole('button', { name: 'Choose a PDF file' })).toBeEnabled();
+    } finally {
+      await extension.close();
     }
   });
 });
