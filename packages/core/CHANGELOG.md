@@ -1,5 +1,11 @@
 # @sakutto/core
 
+## 1.15.0
+
+### Minor Changes
+
+- cab64eb: Add plaintext piece splitting for selections so HTML-like source text cannot block translation-piece splitting, while page placeholder structure stays protected.
+
 ## 1.14.2
 
 ### Patch Changes

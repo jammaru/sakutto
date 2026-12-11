@@ -1,5 +1,12 @@
 # @sakutto/models
 
+## 1.15.0
+
+### Patch Changes
+
+- Updated dependencies [cab64eb]
+  - @sakutto/core@1.15.0
+
 ## 1.14.2
 
 ### Patch Changes

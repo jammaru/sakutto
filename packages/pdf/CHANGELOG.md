@@ -1,5 +1,12 @@
 # @sakutto/pdf
 
+## 1.15.0
+
+### Patch Changes
+
+- 26107a9: Bound headers above sparse table row-group columns using the repeated start of the adjacent detail column.
+- fb3f182: Detect two-column gutters on staggered reference pages when references appear on one side or the trailing column is short.
+
 ## 1.14.2
 
 No changes in this release.
