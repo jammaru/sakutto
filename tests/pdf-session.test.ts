@@ -22,7 +22,7 @@ import type {
   TranslationChunk,
 } from '@sakutto/core/engine/types';
 import { groupLines, lineFrom } from '@/pdf/lines';
-import { piece } from './support/pdf-pieces';
+import { measure, piece } from './support/pdf-pieces';
 
 function block(text: string, overrides: Partial<LayoutBlock> = {}): LayoutBlock {
   return {
@@ -477,6 +477,92 @@ describe('PdfSession stream handling', () => {
     expect(state?.overflow).toBe(false);
     expect(session.progress().failed).toBe(1);
     expect(session.progress().overflowed).toBe(0);
+  });
+
+  it('retries an overflowing table label with concise-label context', async () => {
+    const contexts: Array<string | undefined> = [];
+    const engine = engineOf(async function* (segments, options) {
+      contexts.push(options.context);
+      const id = segments[0]?.id ?? 'b1';
+      yield {
+        id,
+        final: options.context
+          ? '悪意あるエージェントツール'
+          : 'マヴィラス・エージェント・ツールです',
+      };
+    });
+    const session = new PdfSession({
+      engine,
+      targetLanguage: 'ja',
+      form: 'polite',
+      onChange: () => undefined,
+      measure: (text, size) => measure(text, size),
+      concurrency: 1,
+    });
+    const layout = layoutOf('Malicious Agent Tool');
+    layout.blocks[0] = {
+      ...layout.blocks[0]!,
+      box: { x: 109, y: 100, width: 62.7, height: 7 },
+      room: { x: 109, y: 100, width: 62.7, height: 7 },
+      role: 'label',
+      fontSize: 7,
+      lineHeight: 1.35,
+      tableCell: true,
+      tableCellRight: 178.9,
+      advance: 62.7,
+    };
+    layout.skipped.push({
+      ...layout.blocks[0]!,
+      text: '50.59%',
+      role: 'cell',
+      box: { x: 179, y: 100, width: 25, height: 7 },
+      room: { x: 179, y: 100, width: 25, height: 7 },
+    });
+    session.addPage(0, layout);
+    await waitFor(
+      () => session.pageBlocks(0)[0]?.state === 'done' && session.pageBlocks(0)[0]?.paint === true,
+    );
+
+    expect(contexts.length).toBe(2);
+    expect(contexts[0]).toBeUndefined();
+    expect(contexts[1]).toContain('narrow table cell');
+    expect(session.pageBlocks(0)[0]).toMatchObject({
+      translation: '悪意あるエージェントツール',
+      paint: true,
+      overflow: false,
+    });
+  });
+
+  it('does not use concise-label context when a table label already fits', async () => {
+    const contexts: Array<string | undefined> = [];
+    const engine = engineOf(async function* (segments, options) {
+      contexts.push(options.context);
+      yield { id: segments[0]?.id ?? 'b1', final: 'ドリフト' };
+    });
+    const session = new PdfSession({
+      engine,
+      targetLanguage: 'ja',
+      form: 'polite',
+      onChange: () => undefined,
+      measure: (text, size) => measure(text, size),
+      concurrency: 1,
+    });
+    const layout = layoutOf('Drift');
+    layout.blocks[0] = {
+      ...layout.blocks[0]!,
+      box: { x: 62, y: 100, width: 30, height: 7 },
+      room: { x: 62, y: 100, width: 30, height: 7 },
+      role: 'label',
+      fontSize: 7,
+      lineHeight: 1.35,
+      tableCell: true,
+      advance: 30,
+    };
+    session.addPage(0, layout);
+    await waitFor(() => session.pageBlocks(0)[0]?.state === 'done');
+
+    expect(contexts).toEqual([undefined]);
+    expect(session.pageBlocks(0)[0]).toMatchObject({ translation: 'ドリフト', paint: true });
   });
 
   it('restarts a piece when the engine says the stream so far was wrong', async () => {

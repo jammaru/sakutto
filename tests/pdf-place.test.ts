@@ -1333,6 +1333,39 @@ describe('placePage', () => {
     expect(prose).toMatchObject({ paint: true, overflow: false, drawn: occupied });
   });
 
+  it('uses compact sizing for a wider single-line table-cell retry', () => {
+    const cell: LayoutBlock = {
+      box: { x: 109, y: 100, width: 62, height: 7 },
+      room: { x: 109, y: 100, width: 62, height: 7 },
+      lines: [],
+      text: 'Malicious Agent Tool',
+      role: 'label',
+      fontSize: 7,
+      lineHeight: 1.35,
+      align: 'left',
+      bold: false,
+      italic: false,
+      column: 0,
+      advance: 62,
+      writing: 0,
+      tableCell: true,
+      tableCellRight: 179,
+    };
+
+    const fit = fitTranslation(
+      cell,
+      '悪意あるエージェントツール',
+      'ja',
+      (text, size) => measure(text, size),
+      [cell.box],
+      612,
+      792,
+    );
+
+    expect(fit).toMatchObject({ fits: true, tableCellRight: 179 });
+    expect(fit.fontSize).toBeLessThan(MIN_FONT_SIZE);
+  });
+
   it('uses the repeated detail column as the boundary for a centred table row-group label', () => {
     const em = 7;
     const rows = [
