@@ -460,7 +460,9 @@
     <img src="/icon/48.png" alt="" width="40" height="40" />
     <div class="page-title">
       <h1>{t('extensionName')}</h1>
-      <p class="muted lead">{mode === 'text' ? t('typedLead') : t('typedPdfLead')}</p>
+      {#if mode === 'text'}
+        <p class="muted lead">{t('typedLead')}</p>
+      {/if}
     </div>
   </header>
 
