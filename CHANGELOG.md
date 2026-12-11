@@ -2,6 +2,46 @@
 
 Release sections are added by `pnpm release`. Each section lists commit subjects since the previous `vX.Y.Z` tag.
 
+## [1.15.0] - 2026-12-11
+
+### Improvements
+
+- **OCR is much faster on WebGPU.** The bundled OCR engine was replaced with WarpOCR. Recognition is dramatically faster on WebGPU with equal or better accuracy, the extension package is about 45 MB smaller because large ONNX Runtime Web assets are no longer shipped, and privacy-policy wording for OCR was updated to match the new on-device engine. README, setup docs, and the public site now link to the WarpOCR project wherever OCR is described. (#334, #339)
+- **Text translation page: open local PDFs and a wider layout.** The typed translation page supports Text and PDF modes. You can drop or choose a PDF from your computer; it is stored locally and opened in the PDF reader without new host permissions. The page uses a wider workspace aligned with the settings style, with taller panes and a larger drop zone. (#340)
+- **Translation runs faster on CPU and WebGPU.** The in-browser engine uses improved WebGPU kernels and SIMD matrix math, and multi-core CPU decoding can use four parallel slots instead of one on supported tiers. (#318, thanks @sabopura)
+- **Pages feel more responsive while translating.** Visible text is prioritized, scrolling can interrupt off-screen batches, startup reuses cached GPU checks and parallelizes initialization, single-thread CPU modes defer off-screen work, and easy Japanese translations are cached correctly again. (#319, thanks @sabopura)
+- **Fewer tokens are spent on formatting noise.** Inline placeholders use compact single-token HTML tags, and footnote markers or domain suffixes at the edges of a sentence are peeled off before translation and restored afterward. (#320, thanks @sabopura)
+- **GitHub source views keep code untranslated.** On `github.com` file pages, explanatory comments are translated by default while code, settings, and commented-out lines stay in the original language. Site rules include a switch to turn this off and return to translating the whole file. (#332, thanks @fuu-6666)
+
+### Bug Fixes
+
+- **Selection translation handles HTML-like text in the selection.** Selections that contain fragments such as `<div>` or `<span>` in the copied text are split for translation instead of being sent as one oversized piece that fails with “could not translate this selection.” (#338)
+- **PDF: long table labels fit in their cells.** When a header or label is too wide even at the smallest normal font size, Sakutto retries once with a compact phrasing so the translation paints inside the cell instead of showing an overflow marker. (#325, closes #269)
+- **PDF: sparse table group headers use the right column width.** Headers above row-group columns that only span part of a table now extend to the adjacent detail column so translations such as short English labels render inside the header cell. (#326, closes #269, thanks @kiyoka)
+- **PDF: two-column gutters on reference layouts.** Gutter detection works on staggered two-column pages when numbered references appear on only one side or the trailing column is shorter than usual, without splitting hanging indents or full-width table bands. (#330, thanks @kiyoka)
+- **Settings: translation engine choice stays selected.** When you open or cancel the experimental local-server confirmation dialog, the radio buttons reflect your saved built-in versus local-server choice instead of appearing unchecked. (#335)
+
+### Thanks
+
+- @kiyoka — PDF table headers and column gutters (#326, #330)
+- @fuu-6666 — GitHub comment-only translation (#332)
+- @sabopura — engine speed, responsiveness, and placeholder compaction (#318, #319, #320)
+
+### 日本語
+
+- **WebGPU 上の OCR が大幅に速くなりました。** 同梱の OCR エンジンを WarpOCR に置き換えました。WebGPU では認識が大幅に速くなり、精度は同等かそれ以上です。ONNX Runtime Web 用の大きな資産を同梱しなくなったため、拡張機能のパッケージは約 45 MB 小さくなります。OCR に関するプライバシーポリシーの表現も、新しいオンデバイスエンジンに合わせて更新しました。README・セットアップ手順・公開サイトでは、OCR の説明がある箇所から WarpOCR プロジェクトへリンクします。(#334、#339)
+- **テキスト翻訳ページでローカル PDF を開け、レイアウトが広くなりました。** 入力欄の翻訳ページはテキストと PDF のモードがあります。パソコン上の PDF をドロップまたは選択すると、ローカルに保存され、新しいホスト権限なしで PDF リーダーで開けます。設定画面に近いスタイルの広いワークスペース、高い入力域、大きなドロップ領域を使います。(#340)
+- **CPU と WebGPU 上の翻訳が速くなりました。** ブラウザ内エンジンは WebGPU カーネルと SIMD 行列演算の改善を取り込み、対応する CPU ティアではマルチコアで最大 4 枠の並列デコードが使えます。(#318、@sabopura さんの貢献)
+- **翻訳中のページが操作しやすくなりました。** 画面内のテキストを優先し、スクロールで画面外のバッチを中断できます。起動時は GPU 検証の結果を再利用して初期化を並列化し、1 スレッド CPU では画面外の処理を後回しにします。やさしい日本語の訳もキャッシュから正しく返るようになりました。(#319、@sabopura さんの貢献)
+- **書式用のトークン消費を抑えました。** インラインのプレースホルダは 1 トークンの HTML タグに短縮し、文頭・文末の脚注番号やドメイン表記は翻訳前に外して訳後に戻します。(#320、@sabopura さんの貢献)
+- **GitHub のソース表示でコードは翻訳しません。** `github.com` のファイルページでは、説明コメントだけを既定で翻訳し、コード・設定値・コメントアウトされた行は原文のまま残します。サイトごとの設定でオフにすると、従来どおりファイル全体を翻訳対象に戻せます。(#332、@fuu-6666 さんの貢献)
+- **選択範囲の翻訳で HTML 風の文字列を正しく分割します。** コピーした本文に `<div>` や `<span>` などが含まれていても、1 つの大きな piece のまま送って失敗しにくくなりました。(#338)
+- **PDF: 長い表ラベルがセルに収まります。** 通常の最小フォントでも幅に収まらない見出しやラベルは、一度だけ簡潔な表現で翻訳し直し、オーバーフロー表示ではなくセル内に描画します。(#325、#269 を解決)
+- **PDF: 疎な行グループの表見出し幅を修正しました。** 表の一部列だけにまたがる見出しは、隣の詳細列まで幅を取るため、短い英語ラベルなどが見出しセル内に表示されます。(#326、#269 を解決、@kiyoka さんの貢献)
+- **PDF: 参考文献レイアウトの段間ガター検出を改善しました。** 片側だけに番号付き参考文献がある 2 段組や、最終段が短いページでも段間を検出し、ぶら下げインデントや全幅の表を誤って切断しにくくしました。(#330、@kiyoka さんの貢献)
+- **設定: 翻訳エンジンの選択が外れません。** 実験的ローカルサーバーの確認ダイアログを開いたりキャンセルしたりしても、内蔵とローカルサーバーのラジオは保存済みの選択を示します。(#335)
+- 謝辞: このリリースに貢献してくださった @kiyoka さん（#326、#330）、@fuu-6666 さん（#332）、@sabopura さん（#318、#319、#320）、ありがとうございました。
+
 ## [1.14.0] - 2026-12-08
 
 ### Improvements
