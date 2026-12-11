@@ -40,6 +40,8 @@ The extension package is not "MIT only." MIT applies to the original project cod
 | M PLUS 1p Regular (Google Fonts `ofl/mplus1p`)       | SIL Open Font License 1.1                                                                                                        | `OFL.txt` at `google/fonts` main, copied to `licenses/MPLUS1p-OFL.txt`; font 1,758,688 bytes, SHA-256 `2f294ad496432b1608f070d310e3aa2adcf1de4af429f4901df97ec4bd361ed1` | yes, after `pnpm font:sync`                  | notice included; embedded whole in exported PDFs, not used by the UI                          |
 | Lucide icons (`@lucide/svelte` 1.81.0)               | ISC, Copyright (c) 2026 Lucide Icons and Contributors. Icons derived from Feather are MIT, Copyright (c) 2013-present Cole Bemis | npm package `@lucide/svelte` 1.81.0 declares ISC; its `LICENSE`, which also carries the Feather MIT notice, is copied to `licenses/lucide-LICENSE.txt`                   | compiled options page                        | notice included                                                                               |
 
+WarpOCR is developed at <https://github.com/jammaru/WarpOCR>.
+
 `pnpm-lock.yaml` devDependencies (ESLint, Prettier, Vitest, Playwright, TypeScript, Vite, and the rest) are used to build and test. `scripts/verify-package.ts` rejects `node_modules/` in the zip. They are not runtime payload. Their licenses were not each opened. Anyone who runs `pnpm install` receives those packages under their own licenses.
 
 ## Downloaded at runtime, not in the zip

@@ -85,7 +85,7 @@ For PLaMo's 53 languages, every translated line comes from PLaMo. On Chrome, Chr
   <tr>
     <td colspan="2" valign="top">
       <h3>Scanned PDF and image OCR</h3>
-      <p>PP-OCRv6 recognizes horizontal and vertical Japanese and English on your device. Right-click an image and choose <strong>Translate image with Sakutto</strong> to see its translation and recognized source text in a panel. Cross-origin images use canvas/CORS when possible, with a visible-tab capture fallback granted by that click — no new image-host permission. Settings offers a fast standard OCR bundle (22.9 MB) and a larger high-accuracy bundle (138.6 MB), with resumable downloads and per-tier deletion.</p>
+      <p>PP-OCRv6 recognizes horizontal and vertical Japanese and English on your device. OCR is powered by <a href="https://github.com/jammaru/WarpOCR">WarpOCR</a>. Right-click an image and choose <strong>Translate image with Sakutto</strong> to see its translation and recognized source text in a panel. Cross-origin images use canvas/CORS when possible, with a visible-tab capture fallback granted by that click — no new image-host permission. Settings offers a fast standard OCR bundle (22.9 MB) and a larger high-accuracy bundle (138.6 MB), with resumable downloads and per-tier deletion.</p>
     </td>
   </tr>
   <tr>
@@ -168,7 +168,7 @@ No. WebGPU is recommended for speed, and Sakutto uses it when the browser and GP
 
 **How big is the model download?**
 
-The default 0.8B Q4_K_M model is about **546 MB**. The standard OCR detector/recognizer bundle is **22.9 MB**, and the high tier is **138.6 MB**. They are downloaded from Hugging Face, verified with pinned SHA-256 digests, and kept in the extension's on-device storage. Downloads can resume after an interruption, and you can delete models and the translation cache from Settings. The WarpOCR engine and the OCR dictionary are packaged locally.
+The default 0.8B Q4_K_M model is about **546 MB**. The standard OCR detector/recognizer bundle is **22.9 MB**, and the high tier is **138.6 MB**. They are downloaded from Hugging Face, verified with pinned SHA-256 digests, and kept in the extension's on-device storage. Downloads can resume after an interruption, and you can delete models and the translation cache from Settings. The [WarpOCR](https://github.com/jammaru/WarpOCR) engine and the OCR dictionary are packaged locally.
 
 **Does my text leave my device?**
 
@@ -309,7 +309,7 @@ Reusable parts of Sakutto are published on npm as separate `@sakutto/*` packages
 | [`@sakutto/core`](https://www.npmjs.com/package/@sakutto/core)                     | Runtime-independent PLaMo translation pipeline for Sakutto: prompts, batching, scheduling, caching, and a local-server runtime. |
 | [`@sakutto/models`](https://www.npmjs.com/package/@sakutto/models)                 | Verified PLaMo and PP-OCRv6 model downloads with resumable storage adapters for Sakutto.                                        |
 | [`@sakutto/runtime-wllama`](https://www.npmjs.com/package/@sakutto/runtime-wllama) | Browser runtime for running PLaMo GGUF models with Sakutto's patched wllama build.                                              |
-| [`@sakutto/ocr`](https://www.npmjs.com/package/@sakutto/ocr)                       | Pure PP-OCRv6 pipeline and WarpOCR-based browser engine for Sakutto.                                                            |
+| [`@sakutto/ocr`](https://www.npmjs.com/package/@sakutto/ocr)                       | Pure PP-OCRv6 pipeline and [WarpOCR](https://github.com/jammaru/WarpOCR)-based browser engine for Sakutto.                      |
 | [`@sakutto/pdf`](https://www.npmjs.com/package/@sakutto/pdf)                       | Pure PDF layout and text fitting helpers extracted from Sakutto's PDF reader.                                                   |
 
 | Use case                              | Install                                                             |
@@ -377,6 +377,7 @@ Thank you to everyone sponsoring Sakutto. Your support keeps development going.
 - **Project code:** MIT. See [LICENSE](LICENSE). Copyright 2026 jammaru.
 - **PLaMo 3 Translate:** PLaMo Community License. The texts are in `licenses/PLaMo-Community-License-ja.txt` and `licenses/PLaMo-Community-License-en.txt`, and the same copies are packed into the extension. Personal and academic use needs no registration. Under Article 3, commercial use is allowed only with prior registration on PFN's form (<https://forms.gle/mTL8tBLrMYXKNZD56>) and income or sales for you or your affiliates of no more than 1 billion yen in the most recent fiscal year; otherwise commercial use needs a separate commercial licence from PFN. This repository's MIT licence covers Sakutto's own code, not the model weights.
 - **pdf.js (`pdfjs-dist`):** Apache-2.0. The packaged copy is pinned in `package.json`, its files and SHA-256 hashes are recorded in `public/vendor/pdfjs/pdfjs-build.json`, and its licence is packed with the CMaps' and standard fonts' own licences.
+- **WarpOCR (`warpocr`):** MIT. The on-device OCR engine is [WarpOCR](https://github.com/jammaru/WarpOCR); see [NOTICE](NOTICE) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 - **llama.cpp, wllama, the Emscripten runtime, the Dawn WebGPU library, and Svelte:** see [NOTICE](NOTICE) and [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 - `scripts/bench/fixtures/kyoto.html` is a CC BY-SA 4.0 Wikipedia derivative. It is not covered by the MIT licence and is not part of the extension package.
 

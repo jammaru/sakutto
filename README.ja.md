@@ -85,7 +85,7 @@ PLaMo が対応する 53 言語では、訳文はすべて PLaMo が生成しま
   <tr>
     <td colspan="2" valign="top">
       <h3>スキャンPDFと画像の OCR</h3>
-      <p>PP-OCRv6 が英語と日本語の横書き・縦書きを端末内で認識します。画像を右クリックして <strong>Sakuttoで画像を翻訳</strong> を選ぶと、認識した原文と訳文をパネルに表示します。クロスオリジン画像は canvas / CORS を優先し、失敗した場合はそのクリックで許可された表示タブのキャプチャを使います。画像配信元の権限は追加しません。設定では高速な標準 OCR（22.9 MB）と大きな高精度 OCR（138.6 MB）を選べ、再開可能なダウンロードと画質ごとの削除に対応します。</p>
+      <p>PP-OCRv6 が英語と日本語の横書き・縦書きを端末内で認識します。OCRには<a href="https://github.com/jammaru/WarpOCR">WarpOCR</a>を使っています。画像を右クリックして <strong>Sakuttoで画像を翻訳</strong> を選ぶと、認識した原文と訳文をパネルに表示します。クロスオリジン画像は canvas / CORS を優先し、失敗した場合はそのクリックで許可された表示タブのキャプチャを使います。画像配信元の権限は追加しません。設定では高速な標準 OCR（22.9 MB）と大きな高精度 OCR（138.6 MB）を選べ、再開可能なダウンロードと画質ごとの削除に対応します。</p>
     </td>
   </tr>
   <tr>
@@ -168,7 +168,7 @@ Chrome が割り当てたコマンドは、入力欄にフォーカスがあっ�
 
 **モデルのダウンロードはどのくらいの大きさですか？**
 
-既定の 0.8B Q4_K_M モデルは約 **546 MB**、標準 OCR の検出・認識モデルは **22.9 MB**、高精度 OCR は **138.6 MB** です。Hugging Face から取得し、固定した SHA-256 で検証して、拡張機能の端末内ストレージに保存します。中断しても再開でき、設定画面からモデルと翻訳キャッシュを削除できます。WarpOCR エンジンと OCR の文字辞書はパッケージに同梱しています。
+既定の 0.8B Q4_K_M モデルは約 **546 MB**、標準 OCR の検出・認識モデルは **22.9 MB**、高精度 OCR は **138.6 MB** です。Hugging Face から取得し、固定した SHA-256 で検証して、拡張機能の端末内ストレージに保存します。中断しても再開でき、設定画面からモデルと翻訳キャッシュを削除できます。[WarpOCR](https://github.com/jammaru/WarpOCR) エンジンと OCR の文字辞書はパッケージに同梱しています。
 
 **テキストは端末の外へ出ますか？**
 
@@ -311,7 +311,7 @@ Sakutto の再利用できる部分は `@sakutto/*` パッケージとして npm
 | [`@sakutto/core`](https://www.npmjs.com/package/@sakutto/core)                     | ランタイムに依存しない PLaMo 翻訳パイプライン。プロンプト、バッチ処理、スケジューリング、キャッシュ、ローカルサーバーランタイム。 |
 | [`@sakutto/models`](https://www.npmjs.com/package/@sakutto/models)                 | PLaMo と PP-OCRv6 のモデルを検証してダウンロード。再開可能なストレージアダプター。                                                |
 | [`@sakutto/runtime-wllama`](https://www.npmjs.com/package/@sakutto/runtime-wllama) | Sakutto の patched wllama ビルドで PLaMo GGUF モデルを動かすブラウザランタイム。                                                  |
-| [`@sakutto/ocr`](https://www.npmjs.com/package/@sakutto/ocr)                       | 純粋な PP-OCRv6 パイプラインと WarpOCR ベースのブラウザエンジン。                                                                 |
+| [`@sakutto/ocr`](https://www.npmjs.com/package/@sakutto/ocr)                       | 純粋な PP-OCRv6 パイプラインと [WarpOCR](https://github.com/jammaru/WarpOCR) ベースのブラウザエンジン。                           |
 | [`@sakutto/pdf`](https://www.npmjs.com/package/@sakutto/pdf)                       | Sakutto の PDF リーダーから切り出した、純粋な PDF レイアウトとテキストフィットのヘルパー。                                        |
 
 | 用途                                      | インストール                                                        |
@@ -379,6 +379,7 @@ Sakutto を支援してくださっているスポンサーの皆さん、あり
 - **このリポジトリのコード:** MIT です。[LICENSE](LICENSE) を参照してください。Copyright 2026 jammaru。
 - **PLaMo 3 Translate:** PLaMo Community License です。全文は `licenses/PLaMo-Community-License-ja.txt` と `licenses/PLaMo-Community-License-en.txt` にあり、拡張パッケージにも同じ写しを同梱します。個人利用と学術利用は登録が不要です。第 3 条により、商業利用が認められるのは、PFN のフォーム（<https://forms.gle/mTL8tBLrMYXKNZD56>）への事前登録と、利用者または関係会社の直近事業年度の収入・売上が 10 億円以下であることの両方を満たす場合だけです。満たさない場合、商業利用には PFN の商業用ライセンスが必要です。このリポジトリの MIT は Sakutto 自身のコードに対するもので、モデルの重みは対象ではありません。
 - **pdf.js（`pdfjs-dist`）:** Apache-2.0 です。同梱するコピーは `package.json` で固定し、ファイルと SHA-256 は `public/vendor/pdfjs/pdfjs-build.json` に記録しています。ライセンスは CMaps と標準フォントのライセンスとともに同梱します。
+- **WarpOCR（`warpocr`）:** MIT です。端末内 OCR エンジンは [WarpOCR](https://github.com/jammaru/WarpOCR) で、[NOTICE](NOTICE) と [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) も参照してください。
 - **llama.cpp、wllama、Emscripten、Dawn の WebGPU ライブラリ、Svelte:** [NOTICE](NOTICE) と [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) を参照してください。
 - `scripts/bench/fixtures/kyoto.html` は CC BY-SA 4.0 の Wikipedia 二次的著作物です。MIT の対象ではなく、拡張パッケージにも含めません。
 
