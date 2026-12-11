@@ -96,6 +96,28 @@ describe('sentence splitting', () => {
     expect(pieces.every((piece) => piece.length <= 600)).toBe(true);
   });
 
+  it('keeps numbered wire structure around unmatched inline-looking text', () => {
+    const inner = `Keep <span> together. ${'word '.repeat(60)}`;
+    const text = `${'word '.repeat(70)}<i1>${inner}</i1>${'tail '.repeat(70)}`;
+    const pieces = chunkForTranslation(text, 600);
+
+    expect(pieces.length).toBeGreaterThan(1);
+    for (const piece of pieces) {
+      const opens = piece.match(/<i1>/g)?.length ?? 0;
+      const closes = piece.match(/<\/i1>/g)?.length ?? 0;
+      expect(opens).toBe(closes);
+    }
+  });
+
+  it('does not split through a point placeholder token', () => {
+    const text = `${'x'.repeat(597)}<i0>${'y'.repeat(100)}`;
+    const pieces = chunkForTranslation(text, 600);
+
+    expect(pieces.length).toBeGreaterThan(1);
+    expect(pieces.some((piece) => piece.includes('<i0>'))).toBe(true);
+    expect(pieces.every((piece) => piece.length <= 600)).toBe(true);
+  });
+
   it('splits Japanese paragraphs on full stops', () => {
     const text =
       'ブラウザの中で翻訳すると、本文が端末の外に出ません。' +

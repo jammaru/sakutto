@@ -43,6 +43,7 @@ const CLOSERS: ReadonlySet<string> = new Set([
 const PLACEHOLDER_TAG_NAME = String.raw`i\d+|b|i|u|s|span|strong|small|sub|sup`;
 const PLACEHOLDER_TAG_SOURCE = `<(\\/?)(${PLACEHOLDER_TAG_NAME})>`;
 const PLACEHOLDER_TAG_EXACT = new RegExp(`^${PLACEHOLDER_TAG_SOURCE}$`);
+const HTML_LIKE_TAG_EXACT = /^<\/?[A-Za-z][\w-]*\d*>$/u;
 
 function placeholderTagPattern(): RegExp {
   return new RegExp(PLACEHOLDER_TAG_SOURCE, 'g');
@@ -60,9 +61,19 @@ function structuralTagOffsets(text: string): ReadonlySet<number> {
       stack.push({ name, start: match.index });
       continue;
     }
-    const open = stack.at(-1);
-    if (open?.name !== name) continue;
-    stack.pop();
+    let openIndex = -1;
+    for (let index = stack.length - 1; index >= 0; index -= 1) {
+      if (stack[index]?.name === name) {
+        openIndex = index;
+        break;
+      }
+    }
+    if (openIndex === -1) continue;
+    const open = stack[openIndex];
+    if (!open) continue;
+    // Tags above the matching opener cannot nest correctly. Treat them as source-text noise
+    // instead of letting one unmatched inline example hide the real pair around it.
+    stack.length = openIndex;
     offsets.add(open.start);
     offsets.add(match.index);
   }
@@ -274,16 +285,20 @@ function findSplitIndex(text: string, limit: number, protectPlaceholderTags = tr
   let index = 0;
 
   while (index < text.length) {
-    if (protectPlaceholderTags && text[index] === '<') {
+    if (text[index] === '<') {
       const end = text.indexOf('>', index + 1);
       if (end !== -1 && end > index + 1) {
         const tag = text.slice(index, end + 1);
-        if (PLACEHOLDER_TAG_EXACT.test(tag) && structural.has(index)) {
-          if (tag.startsWith('</')) {
-            depth = Math.max(0, depth - 1);
-          } else {
-            depth += 1;
+        if (HTML_LIKE_TAG_EXACT.test(tag)) {
+          if (protectPlaceholderTags && PLACEHOLDER_TAG_EXACT.test(tag) && structural.has(index)) {
+            if (tag.startsWith('</')) {
+              depth = Math.max(0, depth - 1);
+            } else {
+              depth += 1;
+            }
           }
+          // Even when a tag-looking string is source text, its bytes form one token. Splitting
+          // `<i0` from `>` would make a PDF math placeholder impossible to restore.
           index = end + 1;
           continue;
         }
