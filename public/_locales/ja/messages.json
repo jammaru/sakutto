@@ -1011,6 +1011,44 @@
       }
     }
   },
+  "typedModeLabel": {
+    "message": "翻訳モード"
+  },
+  "typedModeText": {
+    "message": "テキスト"
+  },
+  "typedPdfHeading": {
+    "message": "PDFを翻訳"
+  },
+  "typedPdfLead": {
+    "message": "この端末のPDFをリーダーで開きます。PDFは端末内で読み込まれ、ページはテキストと同じPLaMoモデルで翻訳されます。"
+  },
+  "typedPdfDrop": {
+    "message": "ここにPDFをドロップするか、ファイルを選んでください。"
+  },
+  "typedPdfReading": {
+    "message": "PDFを準備しています…"
+  },
+  "typedPdfOpened": {
+    "message": "新しいリーダータブで開きました。"
+  },
+  "typedPdfNotPdf": {
+    "message": "このファイルはPDFではありません。PDFファイルを選んでください。"
+  },
+  "typedPdfStoreFailed": {
+    "message": "PDFをリーダー用に保存できませんでした。もう一度お試しください。"
+  },
+  "typedPdfOpenFailed": {
+    "message": "PDFは保存されましたが、リーダータブを開けませんでした。もう一度お試しください。"
+  },
+  "typedPdfChromeOnlyUnavailable": {
+    "message": "PDF を $LANGUAGE$ へ翻訳するには Chrome の内蔵翻訳が必要ですが、このブラウザでは利用できません。別の言語を選んでください。",
+    "placeholders": {
+      "language": {
+        "content": "$1"
+      }
+    }
+  },
   "openPdf": {
     "message": "この PDF を翻訳",
     "description": "現在のタブが表示している PDF を拡張機能のリーダーで開くボタン。"

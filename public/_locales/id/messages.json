@@ -1011,6 +1011,44 @@
       }
     }
   },
+  "typedModeLabel": {
+    "message": "Mode terjemahan"
+  },
+  "typedModeText": {
+    "message": "Teks"
+  },
+  "typedPdfHeading": {
+    "message": "Terjemahkan PDF"
+  },
+  "typedPdfLead": {
+    "message": "Buka PDF dari perangkat ini di pembaca. PDF dibaca secara lokal, dan halamannya diterjemahkan dengan model PLaMo yang sama seperti teks."
+  },
+  "typedPdfDrop": {
+    "message": "Letakkan PDF di sini, atau pilih file."
+  },
+  "typedPdfReading": {
+    "message": "Menyiapkan PDF…"
+  },
+  "typedPdfOpened": {
+    "message": "Dibuka di tab pembaca baru."
+  },
+  "typedPdfNotPdf": {
+    "message": "File ini bukan PDF. Pilih file PDF."
+  },
+  "typedPdfStoreFailed": {
+    "message": "PDF tidak dapat disimpan untuk pembaca. Coba lagi."
+  },
+  "typedPdfOpenFailed": {
+    "message": "PDF tersimpan, tetapi tab pembaca tidak dapat dibuka. Coba lagi."
+  },
+  "typedPdfChromeOnlyUnavailable": {
+    "message": "Terjemahan PDF ke $LANGUAGE$ memerlukan penerjemah bawaan Chrome, yang tidak tersedia di browser ini. Pilih bahasa lain.",
+    "placeholders": {
+      "language": {
+        "content": "$1"
+      }
+    }
+  },
   "openPdf": {
     "message": "Terjemahkan PDF ini"
   },

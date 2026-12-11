@@ -66,6 +66,8 @@
   let toolbarHeight = $state(41);
   /** Set when the background could not read a file:// PDF and offered the picker instead. */
   let fileAccessDenied = $state(false);
+  /** The onboarding tab saved consent; resume the stored document exactly once. */
+  let consentResumeStarted = false;
 
   const id = new URL(location.href).searchParams.get(PDF_ID_PARAM) ?? '';
   /**
@@ -365,6 +367,12 @@
    */
   async function openLocalFile(event: Event) {
     const input = event.currentTarget as HTMLInputElement;
+    // The picker is rendered only after consent, but a keyboard activation or a stale input
+    // from before the settings loaded must not open a PDF without the license.
+    if (!hasLicenseConsent(settings)) {
+      input.value = '';
+      return;
+    }
     const file = input.files?.[0];
     if (!file) return;
     if (file.size > MAX_PDF_BYTES) {
@@ -442,6 +450,13 @@
       reader?.setTargetLanguage(next.targetLanguage, next.form);
       reader?.setOcrTier(next.selectedOcrTier);
       reader?.setOcrDownloadLabel(ocrDownloadLabel(ocrTierOf(next.selectedOcrTier)));
+      // The license is accepted in another tab while this reader waits with a stored id.
+      // Opening the document needs consent, so resume the same id once the record arrives.
+      if (!consentResumeStarted && phase === 'no-consent' && hasLicenseConsent(next)) {
+        consentResumeStarted = true;
+        phase = 'loading';
+        void startWithEngine();
+      }
     });
 
     const onMessage = (message: unknown) => {
@@ -574,6 +589,18 @@
     </div>
   </header>
 
+  <!-- One picker for every state that offers "Choose PDF file" (missing, broken, too large).
+       Rendering it only after consent keeps it out of the keyboard order in the no-consent state. -->
+  {#if hasLicenseConsent(settings)}
+    <input
+      id="pdf-file"
+      class="visually-hidden"
+      type="file"
+      accept="application/pdf,.pdf"
+      onchange={openLocalFile}
+    />
+  {/if}
+
   {#if phase === 'no-consent'}
     <div class="notice-panel">
       <p>{t('typedNeedsConsent')}</p>
@@ -597,13 +624,6 @@
       {#if fileAccessDenied}
         <p data-sakutto="file-access-message">{t('pdfFileAccessBody')}</p>
       {/if}
-      <input
-        id="pdf-file"
-        class="visually-hidden"
-        type="file"
-        accept="application/pdf,.pdf"
-        onchange={openLocalFile}
-      />
       <button class="button" type="button" onclick={pickFile}>{t('pdfChooseFile')}</button>
     </div>
   {:else if phase === 'broken'}
@@ -614,13 +634,6 @@
   {:else if phase === 'too-large'}
     <div class="notice-panel">
       <p>{t('pdfTooLarge')}</p>
-      <input
-        id="pdf-file"
-        class="visually-hidden"
-        type="file"
-        accept="application/pdf,.pdf"
-        onchange={openLocalFile}
-      />
       <button class="button" type="button" onclick={pickFile}>{t('pdfChooseFile')}</button>
     </div>
   {:else if phase === 'loading'}

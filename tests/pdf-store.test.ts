@@ -6,6 +6,7 @@ import {
   openPdfFromUrl,
   pdfFetchUrl,
   storedPdfRecord,
+  storePdfBytes,
 } from '@/background/pdf-store';
 
 describe('PDF store records', () => {
@@ -21,6 +22,13 @@ describe('PDF store records', () => {
     expect(classifyFetchedPdf(header, MAX_PDF_BYTES + 1)).toBe('too-large');
     expect(classifyFetchedPdf(header, header.byteLength)).toBe('ok');
     expect(classifyFetchedPdf(new TextEncoder().encode('<html>'), 10)).toBe('not-pdf');
+  });
+
+  it('rejects bytes without the PDF header before writing to the store', async () => {
+    await expect(storePdfBytes(new TextEncoder().encode('<html>'), 'notes.pdf')).resolves.toEqual({
+      ok: false,
+      reason: 'not-pdf',
+    });
   });
 });
 

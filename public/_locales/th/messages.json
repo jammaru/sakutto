@@ -1011,6 +1011,44 @@
       }
     }
   },
+  "typedModeLabel": {
+    "message": "โหมดแปล"
+  },
+  "typedModeText": {
+    "message": "ข้อความ"
+  },
+  "typedPdfHeading": {
+    "message": "แปล PDF"
+  },
+  "typedPdfLead": {
+    "message": "เปิด PDF จากอุปกรณ์นี้ในโปรแกรมอ่าน PDF จะถูกอ่านในเครื่อง และหน้าเนื้อหาจะแปลด้วยโมเดล PLaMo เดียวกับข้อความ"
+  },
+  "typedPdfDrop": {
+    "message": "วาง PDF ที่นี่ หรือเลือกไฟล์"
+  },
+  "typedPdfReading": {
+    "message": "กำลังเตรียม PDF…"
+  },
+  "typedPdfOpened": {
+    "message": "เปิดในแท็บโปรแกรมอ่านใหม่แล้ว"
+  },
+  "typedPdfNotPdf": {
+    "message": "ไฟล์นี้ไม่ใช่ PDF เลือกไฟล์ PDF"
+  },
+  "typedPdfStoreFailed": {
+    "message": "บันทึก PDF สำหรับโปรแกรมอ่านไม่ได้ ลองอีกครั้ง"
+  },
+  "typedPdfOpenFailed": {
+    "message": "บันทึก PDF แล้ว แต่เปิดแท็บโปรแกรมอ่านไม่ได้ ลองอีกครั้ง"
+  },
+  "typedPdfChromeOnlyUnavailable": {
+    "message": "การแปล PDF เป็น $LANGUAGE$ ต้องใช้ตัวแปลในตัวของ Chrome ซึ่งเบราว์เซอร์นี้ไม่มี โปรดเลือกภาษาอื่น",
+    "placeholders": {
+      "language": {
+        "content": "$1"
+      }
+    }
+  },
   "openPdf": {
     "message": "แปล PDF นี้"
   },

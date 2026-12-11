@@ -1011,6 +1011,44 @@
       }
     }
   },
+  "typedModeLabel": {
+    "message": "Modo de tradução"
+  },
+  "typedModeText": {
+    "message": "Texto"
+  },
+  "typedPdfHeading": {
+    "message": "Traduzir um PDF"
+  },
+  "typedPdfLead": {
+    "message": "Abra um PDF deste dispositivo no leitor. Ele é lido localmente, e as páginas usam o mesmo modelo PLaMo que o texto."
+  },
+  "typedPdfDrop": {
+    "message": "Solte um PDF aqui ou escolha um arquivo."
+  },
+  "typedPdfReading": {
+    "message": "Preparando o PDF…"
+  },
+  "typedPdfOpened": {
+    "message": "Aberto em uma nova aba do leitor."
+  },
+  "typedPdfNotPdf": {
+    "message": "Este arquivo não é um PDF. Escolha um arquivo PDF."
+  },
+  "typedPdfStoreFailed": {
+    "message": "Não foi possível salvar o PDF para o leitor. Tente novamente."
+  },
+  "typedPdfOpenFailed": {
+    "message": "O PDF foi salvo, mas não foi possível abrir a aba do leitor. Tente novamente."
+  },
+  "typedPdfChromeOnlyUnavailable": {
+    "message": "A tradução do PDF para $LANGUAGE$ precisa do tradutor integrado do Chrome, que este navegador não oferece. Escolha outro idioma.",
+    "placeholders": {
+      "language": {
+        "content": "$1"
+      }
+    }
+  },
   "openPdf": {
     "message": "Traduzir este PDF"
   },
