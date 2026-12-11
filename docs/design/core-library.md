@@ -59,7 +59,7 @@ packages/
   core/                 翻訳パイプライン、glossary、cache、server runtime。
   models/               PLaMo/OCR asset の download・verify・store abstraction。
   runtime-wllama/       patched wllama runtime adapter。browser/worker 向け。
-  ocr/                  pure OCR pipeline と `/web` ONNX Runtime Web adapter。
+  ocr/                  pure OCR pipeline と `/web` WarpOCR adapter。
   pdf/                  pure PDF layout と text fitting。PDF viewer に依存しない。
 ```
 
@@ -184,10 +184,10 @@ asset URL 解決は注入可能にするが、外部利用者向けには `asset
 - horizontal / vertical reading order
 - `ImageDataLike` / `OcrResult` types
 
-`@sakutto/ocr/web` は ONNX Runtime Web adapter。
+`@sakutto/ocr/web` は WarpOCR adapter。
 
-- ONNX Runtime Web loading
-- detector / recognizer session creation
+- WarpOCR engine の読み込み
+- detector / recognizer model の読み込みと実行
 - WebGPU opportunistic use と WASM fallback
 - model bytes を `@sakutto/models` から読む
 
@@ -415,7 +415,7 @@ workspace link だけでなく、`pnpm pack` した tarball を別プロジェ�
 - Node ESM import できる
 - type declarations が解決できる
 - browser bundler が wasm/worker asset を解決できる
-- ONNX Runtime Web adapter が必要な asset を package 外へ漏らさない
+- OCR package が外部の WASM/JS asset を必要としない
 
 ## 11. 速度と最適化の公開方針
 

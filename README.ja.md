@@ -168,7 +168,7 @@ Chrome が割り当てたコマンドは、入力欄にフォーカスがあっ�
 
 **モデルのダウンロードはどのくらいの大きさですか？**
 
-既定の 0.8B Q4_K_M モデルは約 **546 MB**、標準 OCR の検出・認識モデルは **22.9 MB**、高精度 OCR は **138.6 MB** です。Hugging Face から取得し、固定した SHA-256 で検証して、拡張機能の端末内ストレージに保存します。中断しても再開でき、設定画面からモデルと翻訳キャッシュを削除できます。ONNX Runtime Web と OCR の文字辞書はパッケージに同梱しています。
+既定の 0.8B Q4_K_M モデルは約 **546 MB**、標準 OCR の検出・認識モデルは **22.9 MB**、高精度 OCR は **138.6 MB** です。Hugging Face から取得し、固定した SHA-256 で検証して、拡張機能の端末内ストレージに保存します。中断しても再開でき、設定画面からモデルと翻訳キャッシュを削除できます。WarpOCR エンジンと OCR の文字辞書はパッケージに同梱しています。
 
 **テキストは端末の外へ出ますか？**
 
@@ -311,7 +311,7 @@ Sakutto の再利用できる部分は `@sakutto/*` パッケージとして npm
 | [`@sakutto/core`](https://www.npmjs.com/package/@sakutto/core)                     | ランタイムに依存しない PLaMo 翻訳パイプライン。プロンプト、バッチ処理、スケジューリング、キャッシュ、ローカルサーバーランタイム。 |
 | [`@sakutto/models`](https://www.npmjs.com/package/@sakutto/models)                 | PLaMo と PP-OCRv6 のモデルを検証してダウンロード。再開可能なストレージアダプター。                                                |
 | [`@sakutto/runtime-wllama`](https://www.npmjs.com/package/@sakutto/runtime-wllama) | Sakutto の patched wllama ビルドで PLaMo GGUF モデルを動かすブラウザランタイム。                                                  |
-| [`@sakutto/ocr`](https://www.npmjs.com/package/@sakutto/ocr)                       | 純粋な PP-OCRv6 パイプラインと ONNX Runtime Web アダプター。                                                                      |
+| [`@sakutto/ocr`](https://www.npmjs.com/package/@sakutto/ocr)                       | 純粋な PP-OCRv6 パイプラインと WarpOCR ベースのブラウザエンジン。                                                                 |
 | [`@sakutto/pdf`](https://www.npmjs.com/package/@sakutto/pdf)                       | Sakutto の PDF リーダーから切り出した、純粋な PDF レイアウトとテキストフィットのヘルパー。                                        |
 
 | 用途                                      | インストール                                                        |

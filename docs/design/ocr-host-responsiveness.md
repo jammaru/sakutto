@@ -2,10 +2,10 @@
 
 ## Problem
 
-The shipped ONNX Runtime configuration runs WASM on the offscreen document's main
-thread (`numThreads = 1`, `proxy = false`). A page recognition is a
-sequence of detector/recognizer runs with no macrotask boundary, so for the whole
-~34 s standard-tier page the document cannot process extension port messages.
+The shipped OCR runtime runs its WASM kernels on the offscreen document's main
+thread. A page recognition is a sequence of detector/recognizer runs with no
+macrotask boundary, so for the whole ~34 s standard-tier page the document cannot
+process extension port messages.
 
 The service worker's status polls (`engine:status`, `ocr-status`,
 `ping`) had a 15 s / 2 s client bound. When that bound fired, the client
