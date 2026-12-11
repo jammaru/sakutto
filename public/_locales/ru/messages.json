@@ -1041,6 +1041,14 @@
   "typedPdfOpenFailed": {
     "message": "PDF сохранён, но вкладку программы чтения открыть не удалось. Повторите попытку."
   },
+  "typedPdfChromeOnlyUnavailable": {
+    "message": "Для перевода PDF на $LANGUAGE$ нужен встроенный переводчик Chrome, который недоступен в этом браузере. Выберите другой язык.",
+    "placeholders": {
+      "language": {
+        "content": "$1"
+      }
+    }
+  },
   "openPdf": {
     "message": "Перевести этот PDF"
   },

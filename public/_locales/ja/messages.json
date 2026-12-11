@@ -1041,6 +1041,14 @@
   "typedPdfOpenFailed": {
     "message": "PDFは保存されましたが、リーダータブを開けませんでした。もう一度お試しください。"
   },
+  "typedPdfChromeOnlyUnavailable": {
+    "message": "PDF を $LANGUAGE$ へ翻訳するには Chrome の内蔵翻訳が必要ですが、このブラウザでは利用できません。別の言語を選んでください。",
+    "placeholders": {
+      "language": {
+        "content": "$1"
+      }
+    }
+  },
   "openPdf": {
     "message": "この PDF を翻訳",
     "description": "現在のタブが表示している PDF を拡張機能のリーダーで開くボタン。"

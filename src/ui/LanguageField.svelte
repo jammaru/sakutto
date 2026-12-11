@@ -18,8 +18,8 @@
     /** One row: the label on the left and the chosen language as a small pill on the right. */
     chip?: boolean;
     /**
-     * Offer the Chrome-only targets. Page and text translation can fall back to the built-in
-     * translator for them; PDF translation only speaks to PLaMo, so its picker hides them.
+     * Offer the Chrome-only targets. Page, PDF and text translation can hand them to the
+     * built-in translator when it exists; a surface that cannot use it warns after selection.
      */
     chromeOnly?: boolean;
   }

@@ -1041,6 +1041,14 @@
   "typedPdfOpenFailed": {
     "message": "PDF 已儲存，但無法開啟閱讀器分頁。請再試一次。"
   },
+  "typedPdfChromeOnlyUnavailable": {
+    "message": "將 PDF 翻譯為 $LANGUAGE$ 需要 Chrome 內建翻譯，但此瀏覽器未提供。請選擇其他語言。",
+    "placeholders": {
+      "language": {
+        "content": "$1"
+      }
+    }
+  },
   "openPdf": {
     "message": "翻譯此 PDF"
   },

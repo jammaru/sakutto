@@ -1041,6 +1041,14 @@
   "typedPdfOpenFailed": {
     "message": "El PDF se guardó, pero no se pudo abrir la pestaña del lector. Inténtalo de nuevo."
   },
+  "typedPdfChromeOnlyUnavailable": {
+    "message": "La traducción de PDF a $LANGUAGE$ necesita el traductor integrado de Chrome, que este navegador no ofrece. Elige otro idioma.",
+    "placeholders": {
+      "language": {
+        "content": "$1"
+      }
+    }
+  },
   "openPdf": {
     "message": "Traducir este PDF"
   },

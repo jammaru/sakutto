@@ -1041,6 +1041,14 @@
   "typedPdfOpenFailed": {
     "message": "Le PDF a été enregistré, mais l’onglet du lecteur n’a pas pu être ouvert. Réessayez."
   },
+  "typedPdfChromeOnlyUnavailable": {
+    "message": "La traduction du PDF vers $LANGUAGE$ nécessite le traducteur intégré de Chrome, que ce navigateur ne propose pas. Choisissez une autre langue.",
+    "placeholders": {
+      "language": {
+        "content": "$1"
+      }
+    }
+  },
   "openPdf": {
     "message": "Traduire ce PDF"
   },

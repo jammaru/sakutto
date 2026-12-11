@@ -1041,6 +1041,14 @@
   "typedPdfOpenFailed": {
     "message": "PDF 已保存，但无法打开阅读器标签页。请重试。"
   },
+  "typedPdfChromeOnlyUnavailable": {
+    "message": "将 PDF 翻译为 $LANGUAGE$ 需要 Chrome 内置翻译，但此浏览器不提供。请选择其他语言。",
+    "placeholders": {
+      "language": {
+        "content": "$1"
+      }
+    }
+  },
   "openPdf": {
     "message": "翻译此 PDF"
   },

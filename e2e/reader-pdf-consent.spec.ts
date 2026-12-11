@@ -20,6 +20,8 @@ test.describe('reader stored PDF after license consent', () => {
       const id = new URL(reader.url()).searchParams.get('id') ?? '';
       expect(id).toMatch(/^[0-9a-f-]{36}$/iu);
       await expect(reader.locator('#pages')).toHaveAttribute('data-phase', 'no-consent');
+      // The hidden picker is not rendered before consent, so it cannot be reached by keyboard.
+      await expect(reader.locator('#pdf-file')).toHaveCount(0);
 
       const onboardingPromise = extension.context.waitForEvent('page');
       await reader.getByRole('button', { name: 'Review the licence and start' }).click();
@@ -33,6 +35,7 @@ test.describe('reader stored PDF after license consent', () => {
         timeout: 30_000,
       });
       await expect(reader.locator('#pages .sakutto-page').first()).toBeVisible();
+      await expect(reader.locator('#pdf-file')).toHaveCount(1);
       expect(new URL(reader.url()).searchParams.get('id')).toBe(id);
     } finally {
       await extension.close();

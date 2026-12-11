@@ -1041,6 +1041,14 @@
   "typedPdfOpenFailed": {
     "message": "O PDF foi salvo, mas não foi possível abrir a aba do leitor. Tente novamente."
   },
+  "typedPdfChromeOnlyUnavailable": {
+    "message": "A tradução do PDF para $LANGUAGE$ precisa do tradutor integrado do Chrome, que este navegador não oferece. Escolha outro idioma.",
+    "placeholders": {
+      "language": {
+        "content": "$1"
+      }
+    }
+  },
   "openPdf": {
     "message": "Traduzir este PDF"
   },

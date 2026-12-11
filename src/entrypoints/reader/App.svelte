@@ -367,6 +367,12 @@
    */
   async function openLocalFile(event: Event) {
     const input = event.currentTarget as HTMLInputElement;
+    // The picker is rendered only after consent, but a keyboard activation or a stale input
+    // from before the settings loaded must not open a PDF without the license.
+    if (!hasLicenseConsent(settings)) {
+      input.value = '';
+      return;
+    }
     const file = input.files?.[0];
     if (!file) return;
     if (file.size > MAX_PDF_BYTES) {
@@ -583,14 +589,17 @@
     </div>
   </header>
 
-  <!-- One picker for every state that offers "Choose PDF file" (missing, broken, too large). -->
-  <input
-    id="pdf-file"
-    class="visually-hidden"
-    type="file"
-    accept="application/pdf,.pdf"
-    onchange={openLocalFile}
-  />
+  <!-- One picker for every state that offers "Choose PDF file" (missing, broken, too large).
+       Rendering it only after consent keeps it out of the keyboard order in the no-consent state. -->
+  {#if hasLicenseConsent(settings)}
+    <input
+      id="pdf-file"
+      class="visually-hidden"
+      type="file"
+      accept="application/pdf,.pdf"
+      onchange={openLocalFile}
+    />
+  {/if}
 
   {#if phase === 'no-consent'}
     <div class="notice-panel">

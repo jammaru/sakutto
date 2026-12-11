@@ -1041,6 +1041,14 @@
   "typedPdfOpenFailed": {
     "message": "PDF tersimpan, tetapi tab pembaca tidak dapat dibuka. Coba lagi."
   },
+  "typedPdfChromeOnlyUnavailable": {
+    "message": "Terjemahan PDF ke $LANGUAGE$ memerlukan penerjemah bawaan Chrome, yang tidak tersedia di browser ini. Pilih bahasa lain.",
+    "placeholders": {
+      "language": {
+        "content": "$1"
+      }
+    }
+  },
   "openPdf": {
     "message": "Terjemahkan PDF ini"
   },

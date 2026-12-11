@@ -84,6 +84,18 @@ export function typedTargetNeedsChrome(targetLanguage: string): boolean {
 }
 
 /**
+ * True when a PDF cannot be handed off because its target only has Chrome's built-in
+ * translator and this build has no such path. When the path exists the reader routes the
+ * target like a page; a language pack that still needs installing is reported there.
+ */
+export function pdfTargetBlocked(
+  targetLanguage: string,
+  builtInTranslatorAvailable: boolean,
+): boolean {
+  return isChromeOnlyLanguage(targetLanguage) && !builtInTranslatorAvailable;
+}
+
+/**
  * Ctrl+Enter (⌘+Enter on a Mac) runs the translation. It is the one accelerator a
  * multi-line box needs, because plain Enter has to keep inserting line breaks.
  */

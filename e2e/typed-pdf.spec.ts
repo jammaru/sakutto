@@ -124,7 +124,8 @@ test.describe('typed page local PDF handoff', () => {
     }
   });
 
-  test('blocks the PDF picker for a Chrome-only target', async () => {
+  test('hands off a PDF for a Chrome-only target when the built-in translator exists', async () => {
+    test.setTimeout(120_000);
     const extension = await loadExtension('en-US');
     try {
       await resetExtensionStorage(extension.worker, { targetLanguage: 'cs' });
@@ -132,17 +133,21 @@ test.describe('typed page local PDF handoff', () => {
       await page.goto(`chrome-extension://${extension.extensionId}/typed.html`);
       await page.getByRole('radio', { name: 'PDF', exact: true }).check();
 
-      const warning = page.locator('[data-sakutto="typed-pdf-chrome-only"]');
-      await expect(warning).toContainText('PLaMo');
-      await expect(warning).toContainText('Czech');
-      await expect(page.getByRole('button', { name: 'Choose a PDF file' })).toBeDisabled();
-      await expect(page.locator('#typed-pdf-file')).toBeDisabled();
-
       const picker = page.locator('#typed-panel-pdf select');
-      await expect(picker.locator('option[value="cs"]')).toHaveCount(0);
-      await picker.selectOption('ja');
-      await expect(warning).toHaveCount(0);
+      await expect(picker).toHaveValue('cs');
+      await expect(picker.locator('option[value="cs"]')).toHaveCount(1);
+      await expect(page.locator('[data-sakutto="typed-pdf-chrome-only"]')).toHaveCount(0);
       await expect(page.getByRole('button', { name: 'Choose a PDF file' })).toBeEnabled();
+      await expect(page.locator('#typed-pdf-file')).toBeEnabled();
+
+      const readerPromise = extension.context.waitForEvent('page');
+      await page.locator('#typed-pdf-file').setInputFiles(PDF_SOURCE);
+      const reader = await readerPromise;
+      await reader.waitForURL(/\/reader\.html\?id=/u, { timeout: 15_000 });
+      const id = new URL(reader.url()).searchParams.get('id') ?? '';
+      expect(id).toMatch(/^[0-9a-f-]{36}$/iu);
+      await expect(page.locator('[data-sakutto="typed-pdf-opened"]')).toBeVisible();
+      await reader.close();
     } finally {
       await extension.close();
     }

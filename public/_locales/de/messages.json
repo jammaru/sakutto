@@ -1041,6 +1041,14 @@
   "typedPdfOpenFailed": {
     "message": "Die PDF wurde gespeichert, aber der Reader-Tab konnte nicht geöffnet werden. Versuche es erneut."
   },
+  "typedPdfChromeOnlyUnavailable": {
+    "message": "Für die PDF-Übersetzung nach $LANGUAGE$ wird der integrierte Übersetzer von Chrome benötigt, den dieser Browser nicht bietet. Wähle eine andere Sprache.",
+    "placeholders": {
+      "language": {
+        "content": "$1"
+      }
+    }
+  },
   "openPdf": {
     "message": "Diese PDF übersetzen"
   },

@@ -1041,6 +1041,14 @@
   "typedPdfOpenFailed": {
     "message": "The PDF was saved, but the reader tab could not be opened. Try again."
   },
+  "typedPdfChromeOnlyUnavailable": {
+    "message": "PDF translation into $LANGUAGE$ needs Chrome's built-in translator, which this browser does not provide. Choose another language.",
+    "placeholders": {
+      "language": {
+        "content": "$1"
+      }
+    }
+  },
   "openPdf": {
     "message": "Translate this PDF",
     "description": "Button that opens the PDF the current tab shows in the extension's reader."

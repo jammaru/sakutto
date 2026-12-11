@@ -1041,6 +1041,14 @@
   "typedPdfOpenFailed": {
     "message": "บันทึก PDF แล้ว แต่เปิดแท็บโปรแกรมอ่านไม่ได้ ลองอีกครั้ง"
   },
+  "typedPdfChromeOnlyUnavailable": {
+    "message": "การแปล PDF เป็น $LANGUAGE$ ต้องใช้ตัวแปลในตัวของ Chrome ซึ่งเบราว์เซอร์นี้ไม่มี โปรดเลือกภาษาอื่น",
+    "placeholders": {
+      "language": {
+        "content": "$1"
+      }
+    }
+  },
   "openPdf": {
     "message": "แปล PDF นี้"
   },

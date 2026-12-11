@@ -43,6 +43,7 @@
     copyTranslation,
     isTranslateShortcut,
     normalizeTypedInput,
+    pdfTargetBlocked,
     planTypedTranslation,
     typedReadiness,
     type TypedReadiness,
@@ -101,11 +102,12 @@
   );
   let chromeOnlyTarget = $derived(hasBuiltInTranslatorUi() && isChromeOnlyLanguage(targetLanguage));
   /**
-   * PDF translation runs only through PLaMo, so a Chrome-only target cannot work there even
-   * when the built-in translator UI exists. Block the handoff instead of opening a reader that
-   * would leave every page untranslated.
+   * A Chrome-only target reaches the reader's own routing, which asks the built-in translator
+   * for it the same way a page does. Only a build with no built-in translator has nowhere to
+   * send the PDF, so block the handoff there; a language pack the browser still needs to
+   * install is reported by the translation path after the handoff.
    */
-  let pdfChromeOnlyTarget = $derived(isChromeOnlyLanguage(targetLanguage));
+  let pdfChromeOnlyBlocked = $derived(pdfTargetBlocked(targetLanguage, hasBuiltInTranslatorUi()));
   let canTranslate = $derived(
     !translating && trimmed.length > 0 && !tooLong && !chromeOnlyTarget && readiness === 'ready',
   );
@@ -306,7 +308,7 @@
   }
 
   function openPdfPicker() {
-    if (pdfChromeOnlyTarget) return;
+    if (pdfChromeOnlyBlocked) return;
     pdfInput?.click();
   }
 
@@ -319,7 +321,7 @@
 
   function onPdfDragOver(event: DragEvent) {
     event.preventDefault();
-    if (pdfBusy || pdfChromeOnlyTarget) return;
+    if (pdfBusy || pdfChromeOnlyBlocked) return;
     if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy';
     pdfDragActive = true;
   }
@@ -339,7 +341,7 @@
   function onPdfDrop(event: DragEvent) {
     event.preventDefault();
     pdfDragActive = false;
-    if (pdfBusy || pdfChromeOnlyTarget) return;
+    if (pdfBusy || pdfChromeOnlyBlocked) return;
     const file = event.dataTransfer?.files?.[0];
     if (file) void handOffPdf(file);
   }
@@ -350,7 +352,7 @@
    * message, so a document near `MAX_PDF_BYTES` is not limited by the message size.
    */
   async function handOffPdf(file: File) {
-    if (pdfBusy || pdfChromeOnlyTarget) return;
+    if (pdfBusy || pdfChromeOnlyBlocked) return;
     pdfError = null;
     pdfOpened = false;
 
@@ -638,18 +640,13 @@
           <span class="setting-desc">{t('typedDirectionHint', [targetLabel])}</span>
         </div>
         <div class="setting-control">
-          <LanguageField
-            value={targetLanguage}
-            {uiLanguage}
-            onChange={changeTarget}
-            chromeOnly={false}
-          />
+          <LanguageField value={targetLanguage} {uiLanguage} onChange={changeTarget} />
         </div>
       </div>
 
-      {#if pdfChromeOnlyTarget}
+      {#if pdfChromeOnlyBlocked}
         <p class="error note" role="alert" data-sakutto="typed-pdf-chrome-only">
-          {t('typedChromeOnlyTarget', [targetLabel])}
+          {t('typedPdfChromeOnlyUnavailable', [targetLabel])}
         </p>
       {/if}
 
@@ -663,7 +660,7 @@
           class="pdf-drop"
           class:active={pdfDragActive}
           class:busy={pdfBusy}
-          class:blocked={pdfChromeOnlyTarget}
+          class:blocked={pdfChromeOnlyBlocked}
           role="group"
           aria-label={t('typedPdfDrop')}
           aria-busy={pdfBusy ? 'true' : 'false'}
@@ -678,14 +675,14 @@
             type="file"
             accept="application/pdf,.pdf"
             onchange={onPdfPicked}
-            disabled={pdfBusy || pdfChromeOnlyTarget}
+            disabled={pdfBusy || pdfChromeOnlyBlocked}
           />
           <p class="pdf-drop-hint">{t('typedPdfDrop')}</p>
           <button
             class="button"
             type="button"
             onclick={openPdfPicker}
-            disabled={pdfBusy || pdfChromeOnlyTarget}
+            disabled={pdfBusy || pdfChromeOnlyBlocked}
           >
             {t('pdfChooseFile')}
           </button>
