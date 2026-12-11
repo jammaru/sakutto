@@ -37,10 +37,12 @@ import {
 import { readFolderGrantPending } from '@/shared/folder-grant-pending';
 import { syncCaptionCustomContentScripts } from '@/captions/register-custom';
 import { deleteStoredPdf } from '@/background/pdf-store';
+import { openStoredPdf } from '@/background/pdf-actions';
 import {
   isPdfForgetRequest,
   isPdfInspectRequest,
   isPdfOpenRequest,
+  isPdfOpenStoredRequest,
   type PdfInspectResult,
   type PdfOpenResult,
 } from '@/shared/pdf';
@@ -450,6 +452,11 @@ export default defineBackground(() => {
         const pdf = tab ? await tabServesPdf({ id: tab.id, url: tab.url }) : false;
         sendResponse({ pdf } satisfies PdfInspectResult);
       })();
+      return true;
+    }
+
+    if (isPdfOpenStoredRequest(message)) {
+      void openStoredPdf(message.id).then(sendResponse);
       return true;
     }
 

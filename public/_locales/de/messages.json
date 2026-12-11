@@ -1011,6 +1011,36 @@
       }
     }
   },
+  "typedModeLabel": {
+    "message": "Übersetzungsmodus"
+  },
+  "typedModeText": {
+    "message": "Text"
+  },
+  "typedPdfHeading": {
+    "message": "PDF übersetzen"
+  },
+  "typedPdfLead": {
+    "message": "Öffne eine PDF von diesem Gerät im Reader. Sie wird lokal gelesen, und die Seiten werden mit demselben PLaMo-Modell wie Text übersetzt."
+  },
+  "typedPdfDrop": {
+    "message": "PDF hier ablegen oder eine Datei auswählen."
+  },
+  "typedPdfReading": {
+    "message": "PDF wird vorbereitet…"
+  },
+  "typedPdfOpened": {
+    "message": "In einem neuen Reader-Tab geöffnet."
+  },
+  "typedPdfNotPdf": {
+    "message": "Diese Datei ist keine PDF. Wähle eine PDF-Datei."
+  },
+  "typedPdfStoreFailed": {
+    "message": "Die PDF konnte nicht für den Reader gespeichert werden. Versuche es erneut."
+  },
+  "typedPdfOpenFailed": {
+    "message": "Die PDF wurde gespeichert, aber der Reader-Tab konnte nicht geöffnet werden. Versuche es erneut."
+  },
   "openPdf": {
     "message": "Diese PDF übersetzen"
   },

@@ -1011,6 +1011,36 @@
       }
     }
   },
+  "typedModeLabel": {
+    "message": "Translation mode"
+  },
+  "typedModeText": {
+    "message": "Text"
+  },
+  "typedPdfHeading": {
+    "message": "Translate a PDF"
+  },
+  "typedPdfLead": {
+    "message": "Open a PDF from this device in the reader. It is read locally, and the pages use the same PLaMo model as text."
+  },
+  "typedPdfDrop": {
+    "message": "Drop a PDF here, or choose a file."
+  },
+  "typedPdfReading": {
+    "message": "Preparing the PDF…"
+  },
+  "typedPdfOpened": {
+    "message": "Opened in a new reader tab."
+  },
+  "typedPdfNotPdf": {
+    "message": "This file is not a PDF. Choose a PDF file."
+  },
+  "typedPdfStoreFailed": {
+    "message": "The PDF could not be saved for the reader. Try again."
+  },
+  "typedPdfOpenFailed": {
+    "message": "The PDF was saved, but the reader tab could not be opened. Try again."
+  },
   "openPdf": {
     "message": "Translate this PDF",
     "description": "Button that opens the PDF the current tab shows in the extension's reader."

@@ -1011,6 +1011,36 @@
       }
     }
   },
+  "typedModeLabel": {
+    "message": "Modalità di traduzione"
+  },
+  "typedModeText": {
+    "message": "Testo"
+  },
+  "typedPdfHeading": {
+    "message": "Traduci un PDF"
+  },
+  "typedPdfLead": {
+    "message": "Apri un PDF di questo dispositivo nel lettore. Viene letto localmente e le pagine usano lo stesso modello PLaMo del testo."
+  },
+  "typedPdfDrop": {
+    "message": "Trascina qui un PDF oppure scegli un file."
+  },
+  "typedPdfReading": {
+    "message": "Preparazione del PDF…"
+  },
+  "typedPdfOpened": {
+    "message": "Aperto in una nuova scheda del lettore."
+  },
+  "typedPdfNotPdf": {
+    "message": "Questo file non è un PDF. Scegli un file PDF."
+  },
+  "typedPdfStoreFailed": {
+    "message": "Impossibile salvare il PDF per il lettore. Riprova."
+  },
+  "typedPdfOpenFailed": {
+    "message": "Il PDF è stato salvato, ma non è stato possibile aprire la scheda del lettore. Riprova."
+  },
   "openPdf": {
     "message": "Traduci questo PDF"
   },

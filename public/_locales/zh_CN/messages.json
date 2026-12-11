@@ -1011,6 +1011,36 @@
       }
     }
   },
+  "typedModeLabel": {
+    "message": "翻译模式"
+  },
+  "typedModeText": {
+    "message": "文本"
+  },
+  "typedPdfHeading": {
+    "message": "翻译 PDF"
+  },
+  "typedPdfLead": {
+    "message": "在阅读器中打开此设备上的 PDF。文件在本地读取，页面使用与文本相同的 PLaMo 模型翻译。"
+  },
+  "typedPdfDrop": {
+    "message": "将 PDF 拖到此处，或选择文件。"
+  },
+  "typedPdfReading": {
+    "message": "正在准备 PDF…"
+  },
+  "typedPdfOpened": {
+    "message": "已在新阅读器标签页中打开。"
+  },
+  "typedPdfNotPdf": {
+    "message": "此文件不是 PDF。请选择 PDF 文件。"
+  },
+  "typedPdfStoreFailed": {
+    "message": "无法为阅读器保存 PDF。请重试。"
+  },
+  "typedPdfOpenFailed": {
+    "message": "PDF 已保存，但无法打开阅读器标签页。请重试。"
+  },
   "openPdf": {
     "message": "翻译此 PDF"
   },

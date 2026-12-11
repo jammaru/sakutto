@@ -7,6 +7,8 @@ function source(path: string): string {
 
 const onboarding = source('entrypoints/onboarding/App.svelte');
 const typed = source('entrypoints/typed/App.svelte');
+const typedMain = source('entrypoints/typed/main.ts');
+const optionsMain = source('entrypoints/options/main.ts');
 const popup = source('entrypoints/popup/App.svelte');
 const modelManager = source('ui/ModelManager.svelte');
 
@@ -247,14 +249,33 @@ describe('typed translation layout', () => {
     expect(typed).toContain('typedSwap');
   });
 
-  it('never borrows the reference product’s furniture', () => {
-    // No document drop target for PDFs, Word files, or slides; no dictionary panel; no
-    // Google copy for the empty state.
-    expect(typed).not.toMatch(/type="file"/u);
-    expect(typed).not.toMatch(/drop|dragover|DataTransfer/u);
-    expect(typed).not.toMatch(/\.pdf|\.docx|\.pptx/iu);
+  it('offers PDF documents beside text without borrowing other document furniture', () => {
+    // Only PDF can be handed to the local reader; Word files, slides, and a dictionary
+    // panel stay out of this surface.
+    expect(typed).toMatch(/type="file"/u);
+    expect(typed).toContain('application/pdf,.pdf');
+    expect(typed).toMatch(/ondrop|ondragover/u);
+    expect(typed).not.toMatch(/\.docx|\.pptx/iu);
     expect(typed).not.toContain('dictionary');
     expect(typed).not.toContain('辞書');
+  });
+
+  it('switches between the text box and the PDF handoff', () => {
+    expect(typed).toContain("let mode = $state<'text' | 'pdf'>('text')");
+    expect(typed).toContain('role="radiogroup"');
+    expect(typed).toContain("hidden={mode !== 'text'}");
+    expect(typed).toContain("hidden={mode !== 'pdf'}");
+    expect(typed).toContain('handOffPdf');
+    expect(typed).toContain('storePdfBytes');
+    expect(typed).toContain('requestOpenStoredPdf');
+    expect(typed).toContain('sweepStoredPdfs');
+  });
+
+  it('shares the settings page card styles and tokens', () => {
+    expect(typedMain).toContain("'@/ui/settings.css'");
+    expect(optionsMain).toContain("'@/ui/settings.css'");
+    expect(typed).toContain('var(--opt-card-bg)');
+    expect(typed).toContain('var(--opt-card-radius)');
   });
 
   it('keeps the PLaMo engine, consent gate and ready rule in place', () => {

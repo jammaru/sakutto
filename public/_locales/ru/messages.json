@@ -1011,6 +1011,36 @@
       }
     }
   },
+  "typedModeLabel": {
+    "message": "Режим перевода"
+  },
+  "typedModeText": {
+    "message": "Текст"
+  },
+  "typedPdfHeading": {
+    "message": "Перевести PDF"
+  },
+  "typedPdfLead": {
+    "message": "Откройте PDF с этого устройства в программе чтения. Он читается локально, а страницы переводятся той же моделью PLaMo, что и текст."
+  },
+  "typedPdfDrop": {
+    "message": "Перетащите PDF сюда или выберите файл."
+  },
+  "typedPdfReading": {
+    "message": "Подготовка PDF…"
+  },
+  "typedPdfOpened": {
+    "message": "Открыто в новой вкладке программы чтения."
+  },
+  "typedPdfNotPdf": {
+    "message": "Этот файл не является PDF. Выберите файл PDF."
+  },
+  "typedPdfStoreFailed": {
+    "message": "Не удалось сохранить PDF для программы чтения. Повторите попытку."
+  },
+  "typedPdfOpenFailed": {
+    "message": "PDF сохранён, но вкладку программы чтения открыть не удалось. Повторите попытку."
+  },
   "openPdf": {
     "message": "Перевести этот PDF"
   },

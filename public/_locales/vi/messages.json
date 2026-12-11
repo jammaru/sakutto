@@ -1011,6 +1011,36 @@
       }
     }
   },
+  "typedModeLabel": {
+    "message": "Chế độ dịch"
+  },
+  "typedModeText": {
+    "message": "Văn bản"
+  },
+  "typedPdfHeading": {
+    "message": "Dịch PDF"
+  },
+  "typedPdfLead": {
+    "message": "Mở PDF từ thiết bị này trong trình đọc. PDF được đọc cục bộ và các trang dùng cùng mô hình PLaMo như văn bản."
+  },
+  "typedPdfDrop": {
+    "message": "Thả PDF vào đây hoặc chọn tệp."
+  },
+  "typedPdfReading": {
+    "message": "Đang chuẩn bị PDF…"
+  },
+  "typedPdfOpened": {
+    "message": "Đã mở trong tab trình đọc mới."
+  },
+  "typedPdfNotPdf": {
+    "message": "Tệp này không phải PDF. Hãy chọn tệp PDF."
+  },
+  "typedPdfStoreFailed": {
+    "message": "Không thể lưu PDF cho trình đọc. Hãy thử lại."
+  },
+  "typedPdfOpenFailed": {
+    "message": "Đã lưu PDF nhưng không thể mở tab trình đọc. Hãy thử lại."
+  },
   "openPdf": {
     "message": "Dịch PDF này"
   },
