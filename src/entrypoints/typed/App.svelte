@@ -728,12 +728,17 @@
     /* One hairline colour for the whole page: rules replace the boxes that used to carry
        the structure. */
     --rule: var(--opt-separator);
+    /* The typed page is a two-pane workspace, not a settings form, so it gets a wider
+       canvas than the options column. The viewport margin keeps it off the window edge. */
+    --typed-text-line-height: 1.8;
+    --typed-text-padding-top: var(--space-2);
+    --typed-pane-min-height: clamp(320px, 42vh, 460px);
     display: grid;
     align-content: start;
     gap: var(--space-4);
-    width: min(880px, 100%);
+    width: min(1200px, calc(100vw - 48px));
     margin: 0 auto;
-    padding: var(--space-6) var(--space-5) var(--space-4);
+    padding: var(--space-6) 0 var(--space-4);
   }
 
   .page-header {
@@ -898,7 +903,7 @@
     align-content: start;
     gap: var(--space-2);
     min-width: 0;
-    padding: var(--space-3) var(--space-5) var(--space-2);
+    padding: var(--space-4) var(--space-5) var(--space-3);
   }
 
   .pane.output {
@@ -952,16 +957,22 @@
     position: relative;
   }
 
+  /* The break-mark mirror copies the textarea's box, so these two values are shared. */
+  .source-box :global(.break-mirror) {
+    padding-top: var(--typed-text-padding-top);
+    line-height: var(--typed-text-line-height);
+  }
+
   textarea {
     display: block;
     width: 100%;
-    min-height: 240px;
-    padding: 4px 0 0;
+    min-height: var(--typed-pane-min-height);
+    padding: var(--typed-text-padding-top) 0 0;
     border: 0;
     background: transparent;
     color: var(--text);
     font: inherit;
-    line-height: 1.75;
+    line-height: var(--typed-text-line-height);
     resize: vertical;
   }
 
@@ -978,19 +989,19 @@
 
   .result {
     display: block;
-    min-height: 240px;
-    padding: 4px 0 0;
+    min-height: var(--typed-pane-min-height);
+    padding: var(--typed-text-padding-top) 0 0;
     color: var(--text);
-    line-height: 1.75;
+    line-height: var(--typed-text-line-height);
     white-space: pre-wrap;
     overflow-wrap: anywhere;
   }
 
   .empty {
-    min-height: 240px;
-    padding: 4px 0 0;
+    min-height: var(--typed-pane-min-height);
+    padding: var(--typed-text-padding-top) 0 0;
     font-size: 12px;
-    line-height: 1.7;
+    line-height: var(--typed-text-line-height);
   }
 
   .note {
@@ -1073,9 +1084,11 @@
 
   .pdf-drop {
     display: grid;
+    align-content: center;
     gap: var(--space-3);
     justify-items: center;
-    padding: var(--space-5);
+    min-height: clamp(200px, 28vh, 280px);
+    padding: var(--space-6);
     border: 1px dashed var(--opt-control-border);
     border-radius: var(--opt-card-radius);
     background: color-mix(in srgb, var(--surface-muted) 55%, transparent);
@@ -1122,11 +1135,11 @@
     }
 
     .pane {
-      padding: var(--space-3) var(--space-5) var(--space-2);
+      padding: var(--space-4) var(--space-5) var(--space-3);
     }
 
     .pane.output {
-      padding-top: var(--space-4);
+      padding-top: var(--space-5);
       border-top: 1px solid var(--rule);
       border-left: 0;
     }
@@ -1134,7 +1147,8 @@
 
   @media (max-width: 480px) {
     .page {
-      padding: var(--space-5) var(--space-4);
+      width: min(1200px, calc(100% - var(--space-5)));
+      padding: var(--space-5) 0 var(--space-4);
     }
 
     .run {
