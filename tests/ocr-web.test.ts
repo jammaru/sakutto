@@ -9,7 +9,7 @@ describe('web OCR', () => {
     const readFile = vi.fn();
     await expect(
       createWebOcr({ assets: { readFile }, dictionary: '', assetBase: '//other.example/ort' }),
-    ).rejects.toThrow('must be on the current origin');
+    ).rejects.toThrow('The OCR asset base must be on the current origin.');
     expect(readFile).not.toHaveBeenCalled();
   });
 

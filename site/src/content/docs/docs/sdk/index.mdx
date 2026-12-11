@@ -16,7 +16,7 @@ import { Aside, Card, CardGrid, LinkCard } from '@astrojs/starlight/components';
 | [`@sakutto/core`](https://www.npmjs.com/package/@sakutto/core) | PFML3 プロンプト、翻訳パイプライン、バッチ処理、キャッシュ、ローカルサーバークライアント | `npm install @sakutto/core` |
 | [`@sakutto/models`](https://www.npmjs.com/package/@sakutto/models) | PLaMo / PP-OCRv6 の検証付きダウンロード、再開、OPFS / Node ストレージ | `npm install @sakutto/models` |
 | [`@sakutto/runtime-wllama`](https://www.npmjs.com/package/@sakutto/runtime-wllama) | 検証済み PLaMo GGUF をブラウザ内の wllama で実行 | `npm install @sakutto/runtime-wllama` |
-| [`@sakutto/ocr`](https://www.npmjs.com/package/@sakutto/ocr) | PP-OCRv6 パイプラインと ONNX Runtime Web アダプター | `npm install @sakutto/ocr onnxruntime-web` |
+| [`@sakutto/ocr`](https://www.npmjs.com/package/@sakutto/ocr) | PP-OCRv6 パイプラインと WarpOCR ベースのブラウザエンジン | `npm install @sakutto/ocr` |
 | [`@sakutto/pdf`](https://www.npmjs.com/package/@sakutto/pdf) | PDF の行グループ化、レイアウト、訳文フィットの純粋関数 | `npm install @sakutto/pdf` |
 
 ## 用途別インストール
@@ -32,10 +32,10 @@ npm install @sakutto/core @sakutto/models @sakutto/runtime-wllama
 ### ブラウザで OCR もしたい
 
 ```sh
-npm install @sakutto/core @sakutto/models @sakutto/ocr onnxruntime-web
+npm install @sakutto/core @sakutto/models @sakutto/ocr
 ```
 
-ONNX Runtime Web は peer dependency です。OCR モデルと ONNX Runtime の WASM / worker ファイルは、自分のアプリのオリジンから配信します。
+エンジンは WarpOCR ベースで、追加のランタイムをインストールする必要はありません。WebGPU が使える場合は WebGPU を、使えない場合は WASM にフォールバックします。`onnxruntime-web` への peer dependency はありません。OCR モデルは自分のアプリのオリジンから配信します。
 
 ### ローカル推論サーバーへ接続したい
 

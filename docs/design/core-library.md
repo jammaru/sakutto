@@ -59,7 +59,7 @@ packages/
   core/                 翻訳パイプライン、glossary、cache、server runtime。
   models/               PLaMo/OCR asset の download・verify・store abstraction。
   runtime-wllama/       patched wllama runtime adapter。browser/worker 向け。
-  ocr/                  pure OCR pipeline と `/web` ONNX Runtime Web adapter。
+  ocr/                  pure OCR pipeline と `/web` WarpOCR adapter。
   pdf/                  pure PDF layout と text fitting。PDF viewer に依存しない。
 ```
 
@@ -184,16 +184,16 @@ asset URL 解決は注入可能にするが、外部利用者向けには `asset
 - horizontal / vertical reading order
 - `ImageDataLike` / `OcrResult` types
 
-`@sakutto/ocr/web` は ONNX Runtime Web adapter。
+`@sakutto/ocr/web` は WarpOCR adapter。
 
-- ONNX Runtime Web loading
-- detector / recognizer session creation
+- WarpOCR engine の読み込み
+- detector / recognizer model の読み込みと実行
 - WebGPU opportunistic use と WASM fallback
 - model bytes を `@sakutto/models` から読む
 
 image decode は利用側に残す。browser なら canvas、Node なら sharp 等、環境によって最適解が違うため。OCR pipeline は `ImageDataLike` を受け取る形を維持する。
 
-`?raw` で読んでいる OCR dictionary は package 内で直接 import せず、引数または asset として渡す。ONNX Runtime の wasm は npm に同梱せず、`onnxruntime-web` を peer dependency にする。
+`?raw` で読んでいる OCR dictionary は package 内で直接 import せず、引数または asset として渡す。OCR 実行エンジンはゼロ依存の `warpocr` npm package を通常の dependency として同梱し、外部の WASM/JS asset は不要にする（1.15.0 から。それ以前は `onnxruntime-web` を peer dependency にしていた）。
 
 ## 6. 拡張機能側に残すもの
 
@@ -415,7 +415,7 @@ workspace link だけでなく、`pnpm pack` した tarball を別プロジェ�
 - Node ESM import できる
 - type declarations が解決できる
 - browser bundler が wasm/worker asset を解決できる
-- ONNX Runtime Web adapter が必要な asset を package 外へ漏らさない
+- OCR package が外部の WASM/JS asset を必要としない
 
 ## 11. 速度と最適化の公開方針
 
@@ -423,9 +423,9 @@ workspace link だけでなく、`pnpm pack` した tarball を別プロジェ�
 
 server runtime は `temperature: 0`、raw `/v1/completions`、PFML3 stop token 前提。`parallel` は server の slot 数と合わせないと速くならない。`CONTEXT_TOKENS = 2048` 固定も server 側 `--ctx-size` と合わせる必要がある。設定例を docs に入れる。
 
-## 12. patched wllama と ONNX Runtime の配布
+## 12. patched wllama の配布
 
-拡張機能は `pnpm build:wllama`（Docker）で作った `vendor/wllama/dist` を `verify-wllama.mjs` で検証して同梱する。npm 公開は `libs-vX.Y.Z` tag の push で `.github/workflows/publish-libraries.yml` を動かし、`.github/actions/build-wllama` で同じ wllama build を復元または作成してから `scripts/pack-libraries.mjs --keep-dist` で `dist` と license/asset を生成して残す。tag の版が 5 package の `version` と一致することを確認し、npm にまだない版だけを core → models → runtime-wllama → ocr → pdf の順に `pnpm publish --provenance` で公開する。公開の認証は npm trusted publishing (OIDC) で行い、npm のトークン (`NPM_TOKEN`) は使わない。npmjs.com で 5 package それぞれに、このワークフロー (`publish-libraries.yml`) を trusted publisher として登録しておく必要がある。拡張機能の `v*` tag では library を公開しない。ONNX Runtime の wasm は npm に入れず `onnxruntime-web` を peer dependency にする。
+拡張機能は `pnpm build:wllama`（Docker）で作った `vendor/wllama/dist` を `verify-wllama.mjs` で検証して同梱する。npm 公開は `libs-vX.Y.Z` tag の push で `.github/workflows/publish-libraries.yml` を動かし、`.github/actions/build-wllama` で同じ wllama build を復元または作成してから `scripts/pack-libraries.mjs --keep-dist` で `dist` と license/asset を生成して残す。tag の版が 5 package の `version` と一致することを確認し、npm にまだない版だけを core → models → runtime-wllama → ocr → pdf の順に `pnpm publish --provenance` で公開する。公開の認証は npm trusted publishing (OIDC) で行い、npm のトークン (`NPM_TOKEN`) は使わない。npmjs.com で 5 package それぞれに、このワークフロー (`publish-libraries.yml`) を trusted publisher として登録しておく必要がある。拡張機能の `v*` tag では library を公開しない。OCR エンジンはゼロ依存の `warpocr` package で、`@sakutto/ocr` の dependency として npm から入る。
 
 ## 13. 主な risk と対策
 

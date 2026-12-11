@@ -24,15 +24,15 @@ For translation only, install these three packages.
 npm install @sakutto/core @sakutto/models @sakutto/runtime-wllama
 ```
 
-For OCR as well, add `@sakutto/ocr` and its `onnxruntime-web` peer dependency.
+For OCR as well, add `@sakutto/ocr`. Its zero-dependency WarpOCR engine is bundled as a regular dependency, so no peer runtime is needed.
 
 ```sh
-npm install @sakutto/ocr onnxruntime-web
+npm install @sakutto/ocr
 ```
 
 ## 2. Serve workers, WASM, and dictionaries from your origin
 
-Do not load the wllama or ONNX Runtime files from a CDN. Serve them from the same origin as your app. The repository's [`examples/web-vite/prepare-assets.mjs`](https://github.com/jammaru/sakutto/blob/main/examples/web-vite/prepare-assets.mjs) is a complete script that copies the required files into `public/`.
+Do not load the wllama files from a CDN. Serve them from the same origin as your app. The OCR engine needs no copied runtime files at all: WarpOCR embeds its WebGPU and WASM-SIMD kernels in the JavaScript bundle. The repository's [`examples/web-vite/prepare-assets.mjs`](https://github.com/jammaru/sakutto/blob/main/examples/web-vite/prepare-assets.mjs) is a complete script that copies the required files into `public/`.
 
 ```js
 import { cp, mkdir } from 'node:fs/promises';
@@ -48,7 +48,7 @@ await cp(
 );
 ```
 
-For OCR, also copy `pp-ocrv6-chars.txt` and the ONNX Runtime WASM files as shown in the same example. The default OCR runtime path is `/ocr/ort/`; pass `assetBase` if you serve them somewhere else.
+For OCR, copy only the `pp-ocrv6-chars.txt` dictionary as shown in the same example.
 
 ## 3. Enable cross-origin isolation
 

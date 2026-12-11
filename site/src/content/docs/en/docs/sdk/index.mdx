@@ -16,7 +16,7 @@ The `@sakutto/*` packages are TypeScript libraries extracted from the Sakutto br
 | [`@sakutto/core`](https://www.npmjs.com/package/@sakutto/core) | PFML3 prompts, translation pipeline, batching, caching, and the local-server client | `npm install @sakutto/core` |
 | [`@sakutto/models`](https://www.npmjs.com/package/@sakutto/models) | Verified PLaMo / PP-OCRv6 downloads, resumable files, OPFS / Node storage | `npm install @sakutto/models` |
 | [`@sakutto/runtime-wllama`](https://www.npmjs.com/package/@sakutto/runtime-wllama) | Run a verified PLaMo GGUF in the browser with Sakutto's patched wllama | `npm install @sakutto/runtime-wllama` |
-| [`@sakutto/ocr`](https://www.npmjs.com/package/@sakutto/ocr) | PP-OCRv6 pipeline and ONNX Runtime Web adapter | `npm install @sakutto/ocr onnxruntime-web` |
+| [`@sakutto/ocr`](https://www.npmjs.com/package/@sakutto/ocr) | PP-OCRv6 pipeline and WarpOCR-based browser engine | `npm install @sakutto/ocr` |
 | [`@sakutto/pdf`](https://www.npmjs.com/package/@sakutto/pdf) | Pure PDF line grouping, layout, and translated-text fitting helpers | `npm install @sakutto/pdf` |
 
 ## Install by use case
@@ -32,10 +32,10 @@ This combination downloads and verifies the model, stores it in OPFS, runs it wi
 ### Add OCR in a browser app
 
 ```sh
-npm install @sakutto/core @sakutto/models @sakutto/ocr onnxruntime-web
+npm install @sakutto/core @sakutto/models @sakutto/ocr
 ```
 
-`onnxruntime-web` is a peer dependency. Serve the OCR models and ONNX Runtime WASM / worker files from your own application origin.
+The engine is based on WarpOCR, so there is no extra runtime to install and no peer dependency on `onnxruntime-web`. It uses WebGPU where available and falls back to WASM. Serve the OCR models from your own application origin.
 
 ### Connect to a local inference server
 

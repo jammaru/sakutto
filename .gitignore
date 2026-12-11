@@ -45,11 +45,10 @@ public/licenses/wllama-LICENSE.txt
 public/licenses/emscripten-LICENSE.txt
 public/licenses/dawn-LICENSE.txt
 public/licenses/svelte-LICENSE.txt
-public/licenses/onnxruntime-LICENSE.txt
+public/licenses/warpocr-LICENSE.txt
 public/licenses/PaddleOCR-Apache-2.0.txt
 public/licenses/pdf-lib-ThirdPartyNotices.txt
 public/licenses/MPLUS1p-OFL.txt
-public/licenses/onnxruntime-ThirdPartyNotices.txt
 public/licenses/lucide-LICENSE.txt
 public/ocr/ort/ort-wasm-simd-threaded.wasm
 public/ocr/ort/ort-wasm-simd-threaded.jsep.wasm

@@ -170,40 +170,6 @@ export declare class OcrPipeline {
 export declare function runOcrPipeline(image: ImageDataLike, config: OcrPipelineConfig, signal?: AbortSignal): Promise<OcrResult>;
 ```
 
-## src/runtime-assets.d.ts
-
-```ts
-/** Packaged ONNX Runtime files. scripts/sync-ocr-runtime.mjs verifies these pins. */
-export declare const ORT_VERSION = "1.31.1";
-export declare const ORT_ASSET_DIRECTORY = "ocr/ort";
-export declare const ORT_ASSETS: Readonly<{
-    'ort.wasm.min.mjs': {
-        size: number;
-        sha256: string;
-    };
-    'ort-wasm-simd-threaded.mjs': {
-        size: number;
-        sha256: string;
-    };
-    'ort-wasm-simd-threaded.wasm': {
-        size: number;
-        sha256: string;
-    };
-    'ort.webgpu.min.mjs': {
-        size: number;
-        sha256: string;
-    };
-    'ort-wasm-simd-threaded.jsep.mjs': {
-        size: number;
-        sha256: string;
-    };
-    'ort-wasm-simd-threaded.jsep.wasm': {
-        size: number;
-        sha256: string;
-    };
-}>;
-```
-
 ## src/types.d.ts
 
 ```ts
@@ -291,16 +257,19 @@ import type { ImageDataLike, OcrResult } from './types.js';
 export interface WebOcrOptions {
     assets: Pick<AssetManager<OcrTier>, 'readFile'>;
     dictionary: string;
+    /**
+     * @deprecated WarpOCR embeds its entire runtime and loads no external WASM/JS assets,
+     * so this option is ignored. It is validated but unused, and will be removed in the
+     * next major release.
+     */
     assetBase?: string | URL;
     tier?: OcrTier;
     signal?: AbortSignal;
     backend?: 'auto' | 'wasm';
 }
-/** Warm detector/recognizer sessions and the pure PP-OCRv6 pipeline. */
+/** Warm the zero-dependency WarpOCR engine (WebGPU with a Rust WASM-SIMD fallback). */
 export declare class OcrRuntime {
-    private readonly det;
-    private readonly rec;
-    private readonly pipeline;
+    private readonly engine;
     private constructor();
     static create({ assets, dictionary: dictionaryText, assetBase, tier, signal, backend, }: WebOcrOptions): Promise<OcrRuntime>;
     recognize(image: ImageDataLike, signal?: AbortSignal): Promise<OcrResult>;

@@ -21,7 +21,7 @@ From the shallow clone:
 ```sh
 pnpm install --frozen-lockfile
 node scripts/sync-licenses.mjs && node scripts/sync-pdfjs.mjs
-node scripts/sync-export-font.mjs && node scripts/sync-ocr-runtime.mjs
+node scripts/sync-export-font.mjs
 SAKUTTO_FAKE_ENGINE=1 pnpm exec wxt build
 ```
 

@@ -1,29 +1,31 @@
 # @sakutto/ocr
 
-Pure PP-OCRv6 pipeline and ONNX Runtime Web adapter for Sakutto.
+Pure PP-OCRv6 pipeline on the zero-dependency WarpOCR engine for Sakutto.
 
 This package is part of [Sakutto](../../README.md). It provides the environment-independent
 detection and recognition pipeline through `OcrPipeline`; the `@sakutto/ocr/web` entry adds the
-ONNX Runtime Web adapter used by the browser. Use it to run on-device OCR on an `ImageDataLike`
-image when you already own the model assets or want Sakutto's download and verification flow.
+browser runtime, which since 1.15.0 is the zero-dependency [WarpOCR](https://www.npmjs.com/package/warpocr)
+engine (WebGPU with a Rust WASM-SIMD fallback, no `onnxruntime-web` and no external WASM/JS
+assets). Use it to run on-device OCR on an `ImageDataLike` image when you already own the model
+assets or want Sakutto's download and verification flow.
 
 ## Install
 
 ```sh
-npm install @sakutto/ocr @sakutto/models onnxruntime-web@1.31.1
+npm install @sakutto/ocr @sakutto/models
 ```
 
 pnpm and yarn:
 
 ```sh
-pnpm add @sakutto/ocr @sakutto/models onnxruntime-web@1.31.1
-yarn add @sakutto/ocr @sakutto/models onnxruntime-web@1.31.1
+pnpm add @sakutto/ocr @sakutto/models
+yarn add @sakutto/ocr @sakutto/models
 ```
 
-`onnxruntime-web` is a peer dependency, so install the version declared by this package.
-`@sakutto/models` is a dependency of this package and is also the `AssetManager` used to
-download and verify the detector and recognizer. The `/web` entry is browser-only; the package
-is ESM-only.
+The WarpOCR engine is bundled as a regular dependency, so no peer runtime has to be installed
+or served. `@sakutto/models` is a dependency of this package and is also the `AssetManager`
+used to download and verify the detector and recognizer. The `/web` entry is browser-only; the
+package is ESM-only.
 
 ## Browser example
 
@@ -49,16 +51,16 @@ try {
 }
 ```
 
-`createWebOcr` reads the detector and recognizer through the supplied asset manager. Pass
-`assetBase` when the pinned ONNX Runtime Web modules and matching WASM files are not at
-`/ocr/ort/`; they must be on the same origin. The dictionary text comes from
-`dist/assets/pp-ocrv6-chars.txt`; serve a copy at a same-origin path. See
+`createWebOcr` reads the detector and recognizer through the supplied asset manager. The
+dictionary text comes from `dist/assets/pp-ocrv6-chars.txt`; serve a copy at a same-origin
+path. See
 [`examples/web-vite/prepare-assets.mjs`](https://github.com/jammaru/sakutto/blob/main/examples/web-vite/prepare-assets.mjs)
 for the exact file list.
 
 Images and OCR output remain local; browser sessions are reusable. WebGPU is opportunistic,
-with a single-threaded WASM fallback. Model weights are not included: the standard bundle is
-about 22.9 MB, and the high-accuracy bundle is about 138.6 MB.
+with a single-threaded Rust WASM-SIMD fallback that needs no `crossOriginIsolated` (COOP/COEP)
+setup. Model weights are not included: the standard bundle is about 22.9 MB, and the
+high-accuracy bundle is about 138.6 MB.
 
 ## License
 

@@ -1,11 +1,9 @@
-import { browser } from 'wxt/browser';
 import { createWebOcr } from '@sakutto/ocr/web';
 import dictionaryText from '../../../public/ocr/pp-ocrv6-chars.txt?raw';
 import type { AssetManager } from '@sakutto/models/asset-manager';
 import type { OcrTier } from '@sakutto/models/ocr-catalog';
 import type { OcrRuntimeLike } from './host';
 import { throwIfOcrAborted } from '@sakutto/ocr/pipeline';
-import { ORT_ASSET_DIRECTORY } from '@sakutto/ocr/runtime-assets';
 
 export const OcrRuntime = {
   async create(
@@ -14,10 +12,7 @@ export const OcrRuntime = {
     signal: AbortSignal,
   ): Promise<OcrRuntimeLike> {
     if (__SAKUTTO_FAKE_ENGINE__) return fakeRuntime(signal);
-    const assetBase = (browser.runtime.getURL as (asset: string) => string)(
-      `/${ORT_ASSET_DIRECTORY}/`,
-    );
-    return createWebOcr({ assets, dictionary: dictionaryText, assetBase, tier, signal });
+    return createWebOcr({ assets, dictionary: dictionaryText, tier, signal });
   },
 };
 
