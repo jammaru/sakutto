@@ -283,6 +283,87 @@ test.describe('local server options', () => {
     }
   });
 
+  test('the experimental confirmation keeps the built-in radio checked and cancel keeps settings', async () => {
+    const extension = await loadExtension('en-US');
+    try {
+      const page = await extension.context.newPage();
+      await page.goto(`chrome-extension://${extension.extensionId}/options.html#engine-settings`);
+      await expect(page.getByText('Translation engine')).toBeVisible();
+
+      const group = page.getByRole('radiogroup', { name: 'Translation engine' });
+      const builtin = page.getByRole('radio', { name: 'Built-in (on this device)' });
+      const local = page.getByRole('radio', { name: 'Local server (experimental)' });
+      const checkedRadios = group.locator('input[type="radio"]:checked');
+      await expect(group).toBeVisible();
+      await expect(builtin).toBeChecked();
+      await expect(local).not.toBeChecked();
+      await expect(checkedRadios).toHaveCount(1);
+      await expect
+        .poll(async () => readStoredSettings(page))
+        .toMatchObject({ engineSource: 'in-browser', localServerExperimentalAck: false });
+
+      const before = await readStoredSettings(page);
+
+      await page.getByText('Local server (experimental)', { exact: true }).click();
+      const dialog = page.getByRole('dialog');
+      await expect(dialog).toBeVisible();
+      await expect(builtin).toBeChecked();
+      await expect(local).not.toBeChecked();
+      await expect(checkedRadios).toHaveCount(1);
+
+      await page.getByRole('button', { name: 'Keep built-in' }).click();
+      await expect(dialog).toHaveCount(0);
+      await expect(builtin).toBeChecked();
+      await expect(local).not.toBeChecked();
+      await expect(checkedRadios).toHaveCount(1);
+      const after = await readStoredSettings(page);
+      expect(after.engineSource).toBe(before.engineSource);
+      expect(after.localServerExperimentalAck).toBe(before.localServerExperimentalAck);
+      await page.close();
+    } finally {
+      await extension.close();
+    }
+  });
+
+  test('confirming the experimental local server checks its radio and persists the switch', async () => {
+    const extension = await loadExtension('en-US');
+    try {
+      const page = await extension.context.newPage();
+      await page.goto(`chrome-extension://${extension.extensionId}/options.html#engine-settings`);
+      await expect(page.getByText('Translation engine')).toBeVisible();
+
+      const builtin = page.getByRole('radio', { name: 'Built-in (on this device)' });
+      const local = page.getByRole('radio', { name: 'Local server (experimental)' });
+      const checkedRadios = page
+        .getByRole('radiogroup', { name: 'Translation engine' })
+        .locator('input[type="radio"]:checked');
+
+      await page.getByText('Local server (experimental)', { exact: true }).click();
+      await expect(page.getByRole('dialog')).toBeVisible();
+      await page.getByRole('button', { name: 'Use local server' }).click();
+
+      await expect(page.getByRole('dialog')).toHaveCount(0);
+      await expect(local).toBeChecked();
+      await expect(builtin).not.toBeChecked();
+      await expect(checkedRadios).toHaveCount(1);
+      await expect
+        .poll(async () => readStoredSettings(page))
+        .toMatchObject({
+          engineSource: 'local-server',
+          localServerExperimentalAck: true,
+        });
+
+      await page.reload();
+      await expect(page.getByText('Translation engine')).toBeVisible();
+      await expect(local).toBeChecked();
+      await expect(builtin).not.toBeChecked();
+      await expect(checkedRadios).toHaveCount(1);
+      await page.close();
+    } finally {
+      await extension.close();
+    }
+  });
+
   test('denying host permission after experimental ack keeps the built-in radio checked', async () => {
     const extension = await loadExtension('en-US');
     try {
@@ -358,6 +439,20 @@ test.describe('local server options', () => {
     }
   });
 });
+
+async function readStoredSettings(page: Page): Promise<Record<string, unknown>> {
+  return page.evaluate(async () => {
+    const chrome = (
+      globalThis as unknown as {
+        chrome: {
+          storage: { local: { get: (key: string) => Promise<Record<string, unknown>> } };
+        };
+      }
+    ).chrome;
+    const value = await chrome.storage.local.get('settings');
+    return (value.settings ?? {}) as Record<string, unknown>;
+  });
+}
 
 async function stubHostPermission(page: Page, granted: boolean): Promise<void> {
   await page.evaluate((granted) => {

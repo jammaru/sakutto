@@ -840,8 +840,20 @@ function chooseGutter(lines: readonly TextLine[], unit: number): { at: number } 
   return { at: best.at };
 }
 
-function chooseStaggeredGutter(lines: readonly TextLine[], unit: number): { at: number } | null {
-  const staggered = staggeredGutterCandidates(lines, unit).filter(
+/**
+ * Minimum split share for a short trailing column on a two-column reference page (e.g. a full
+ * left column of references beside a partial right column at the end of a paper).
+ */
+const MIN_TRAILING_COLUMN_SPLIT_SHARE = 0.9;
+/** Minimum overlapping lines on the shorter side when crossing lines sit above a short column. */
+const MIN_TRAILING_COLUMN_OVERLAP = 6;
+
+function staggeredGutterMatches(
+  lines: readonly TextLine[],
+  unit: number,
+  allowShortTrailingColumn = false,
+): Array<{ at: number; leftCount: number; rightCount: number }> {
+  return staggeredGutterCandidates(lines, unit).filter(
     (candidate) =>
       candidate.width >= unit * MIN_GUTTER_WIDTH &&
       candidate.leftWidth >= unit * MIN_STAGGERED_COLUMN_WIDTH &&
@@ -850,12 +862,19 @@ function chooseStaggeredGutter(lines: readonly TextLine[], unit: number): { at: 
       candidate.overlapLeft >= 2 &&
       candidate.overlapRight >= 2 &&
       candidate.leftCount + candidate.rightCount >= lines.length * MIN_STAGGERED_SPLIT_SHARE &&
-      Math.min(candidate.overlapLeft, candidate.overlapRight) >=
-        Math.max(2, lines.length * MIN_STAGGERED_SIDE_SHARE),
+      (Math.min(candidate.overlapLeft, candidate.overlapRight) >=
+        Math.max(2, lines.length * MIN_STAGGERED_SIDE_SHARE) ||
+        (allowShortTrailingColumn &&
+          (candidate.leftCount + candidate.rightCount >=
+            lines.length * MIN_TRAILING_COLUMN_SPLIT_SHARE ||
+            Math.min(candidate.overlapLeft, candidate.overlapRight) >=
+              MIN_TRAILING_COLUMN_OVERLAP))),
   );
-  const bestStaggered = staggered[0];
-  if (!bestStaggered) return null;
-  return { at: bestStaggered.at };
+}
+
+function chooseStaggeredGutter(lines: readonly TextLine[], unit: number): { at: number } | null {
+  const best = staggeredGutterMatches(lines, unit)[0];
+  return best ? { at: best.at } : null;
 }
 
 // A bibliography may wrap immediately after a short author name, e.g. "[27] G. Traving,".
@@ -864,26 +883,61 @@ function isReferenceAuthorLine(text: string): boolean {
   return authors !== undefined && hasReferenceAuthors(authors);
 }
 
-/** Repeated reference starts on both sides can mark a gutter despite staggered baselines. */
+function isProseColumnLine(line: TextLine): boolean {
+  return (
+    line.mathRatio < EQUATION_LINE_SHARE &&
+    (hasTranslatableProse(line.text) || isReferenceAuthorLine(line.text))
+  );
+}
+
+/** Repeated reference starts can mark a gutter even when one column is short or trails off. */
 function chooseReferenceGutter(lines: readonly TextLine[], unit: number): { at: number } | null {
   // PDF extraction can put a bare array index on its own line without a math font.
   // Require prose or the start of a bibliographic author list before using that line as evidence.
-  const references = lines.filter(
-    (line) =>
-      isReferenceLine(line.text) &&
-      line.mathRatio < EQUATION_LINE_SHARE &&
-      (hasTranslatableProse(line.text) || isReferenceAuthorLine(line.text)),
-  );
+  const references = lines.filter((line) => isReferenceLine(line.text) && isProseColumnLine(line));
   const minReferencesPerColumn = 2;
-  if (references.length < minReferencesPerColumn * 2) return null;
-  const gutter = chooseStaggeredGutter(lines, unit);
-  if (!gutter) return null;
-  const left = references.filter((line) => boxRight(line.box) <= gutter.at + 0.5);
-  const right = references.filter((line) => line.box.x >= gutter.at - 0.5);
-  // An in-text citation can start a wrapped prose line and look like one reference.
-  return left.length >= minReferencesPerColumn && right.length >= minReferencesPerColumn
-    ? gutter
-    : null;
+  if (references.length < minReferencesPerColumn) return null;
+  const candidates = staggeredGutterMatches(lines, unit, true);
+  let fallback: { at: number; split: number } | null = null;
+  for (const candidate of candidates) {
+    const leftRefs = references.filter((line) => boxRight(line.box) <= candidate.at + 0.5);
+    const rightRefs = references.filter((line) => line.box.x >= candidate.at - 0.5);
+    const crossingRefs = references.length - leftRefs.length - rightRefs.length;
+    // Never slice through hanging-indent reference starts into a wider indented continuation gap.
+    if (crossingRefs > 0) continue;
+    // A true column gutter may be crossed by genuine full-width lines (titles, captions) or a
+    // lone page number, not by multiple narrow table cells straddling the cut or column lines
+    // clipped near one edge. Deferring lets horizontal band splitting separate full-width tables.
+    const edgeMargin = unit * 4;
+    const clippedCrossing = lines.filter(
+      (line) =>
+        line.box.x < candidate.at - 0.5 &&
+        boxRight(line.box) > candidate.at + 0.5 &&
+        (candidate.at - line.box.x < edgeMargin || boxRight(line.box) - candidate.at < edgeMargin),
+    );
+    if (clippedCrossing.length >= 3) continue;
+    const bothSidesHaveRefs =
+      leftRefs.length >= minReferencesPerColumn && rightRefs.length >= minReferencesPerColumn;
+    if (bothSidesHaveRefs) return { at: candidate.at };
+    if (leftRefs.length < minReferencesPerColumn && rightRefs.length < minReferencesPerColumn) {
+      continue;
+    }
+    const leftProse = lines.filter(
+      (line) => boxRight(line.box) <= candidate.at + 0.5 && isProseColumnLine(line),
+    );
+    const rightProse = lines.filter(
+      (line) => line.box.x >= candidate.at - 0.5 && isProseColumnLine(line),
+    );
+    // Require real prose on both sides so a couple of margin notes beside a full column never split.
+    if (leftProse.length < minReferencesPerColumn || rightProse.length < minReferencesPerColumn) {
+      continue;
+    }
+    const split = candidate.leftCount + candidate.rightCount;
+    if (!fallback || split > fallback.split) {
+      fallback = { at: candidate.at, split };
+    }
+  }
+  return fallback ? { at: fallback.at } : null;
 }
 
 function boxTo(room: Box, at: number, lines: readonly TextLine[]): Box {
@@ -1412,10 +1466,9 @@ function appendRegionBlocks(
       const line = cell[0];
       const next = row[cellIndex + 1]?.[0];
       if (!line || cell.length !== 1) continue;
-      let right: number;
+      let right = next ? next.box.x : Infinity;
       let aligned = false;
       if (next) {
-        right = next.box.x;
         // A missing cell must not make this column claim the space of the next column over.
         // Check nearby rows with the same left edge to confirm where the adjacent column starts.
         for (const other of nearbyRows) {
@@ -1428,11 +1481,11 @@ function appendRegionBlocks(
           right = Math.min(right, neighbour.box.x);
           aligned = true;
         }
-      } else {
-        // A row-group label is vertically centred beside several detail rows, so its own
-        // baseline often has no adjacent cell. The repeated start of the nearest detail
-        // column is still a hard boundary for it.
-        right = Infinity;
+      }
+      if (!aligned) {
+        // A sparse row-group column (its header or a vertically centred group label) often has
+        // no matching left edge on adjacent rows. The repeated start of the nearest detail
+        // column to its right is still a hard boundary for it.
         const starts: number[] = [];
         for (const other of nearbyRows) {
           if (other === row) continue;
@@ -1446,7 +1499,7 @@ function appendRegionBlocks(
         for (const start of starts) {
           const repeats = starts.filter((candidate) => Math.abs(candidate - start) <= 1.5);
           if (repeats.length < 2) continue;
-          right = Math.min(...repeats);
+          right = Math.min(right, ...repeats);
           aligned = true;
           break;
         }

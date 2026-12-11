@@ -1064,6 +1064,177 @@ describe('layoutPage', () => {
     expect(new Set(references.map((block) => block.column)).size).toBe(2);
   });
 
+  it('splits a reference column beside a staggered appendix column', () => {
+    const lines = groupLines([
+      ...Array.from({ length: 6 }, (_, index) => [
+        piece(
+          `[${index + 1}] A. Author and B. Writer, "Paper title ${index + 1},"`,
+          53,
+          100 + index * 22,
+          245,
+          { em: 8 },
+        ),
+        piece(
+          `Proceedings of the Conference, pp. ${index + 1}0–${index + 1}9, 2026.`,
+          60,
+          109 + index * 22,
+          238,
+          {
+            em: 8,
+          },
+        ),
+      ]).flat(),
+      ...Array.from({ length: 10 }, (_, index) =>
+        piece(
+          `Appendix proof line ${index + 1} explains the convergence bound in the right column.`,
+          312,
+          103 + index * 12,
+          245,
+          { em: 9.5 },
+        ),
+      ),
+    ]);
+    const layout = layoutPage(lines, undefined, { width: 612, height: 792, index: 5 });
+    const references = layout.blocks.filter((block) => /^\[\d+\]/u.test(block.text));
+    expect(references).toHaveLength(6);
+    for (const block of references) {
+      expect(block.box.x + block.box.width).toBeLessThan(306);
+      expect(block.text).not.toContain('Appendix proof line');
+    }
+    expect(new Set(layout.blocks.map((block) => block.column))).toEqual(new Set([0, 1]));
+  });
+
+  it('splits a full reference column beside a short trailing right column', () => {
+    const lines = groupLines([
+      ...Array.from({ length: 14 }, (_, index) => [
+        piece(
+          `[${index + 1}] C. Researcher and D. Scientist, "Reference entry ${index + 1},"`,
+          53,
+          80 + index * 22,
+          245,
+          { em: 8 },
+        ),
+        piece(`Journal of Testing, vol. ${index + 1}, pp. 1–10, 2026.`, 60, 89 + index * 22, 238, {
+          em: 8,
+        }),
+      ]).flat(),
+      piece('[15] E. Final, "Trailing reference in the short right column,"', 312, 83, 245, {
+        em: 8,
+      }),
+      piece('Workshop Notes, pp. 10–15, 2026.', 319, 92, 238, { em: 8 }),
+      piece('Acknowledgments follow the final bibliography entry on this page.', 312, 105, 245, {
+        em: 8,
+      }),
+    ]);
+    const layout = layoutPage(lines, undefined, { width: 612, height: 792, index: 9 });
+    const leftRefs = layout.blocks.filter(
+      (block) => block.box.x < 306 && /^\[\d+\]/u.test(block.text),
+    );
+    expect(leftRefs).toHaveLength(14);
+    for (const block of leftRefs) {
+      expect(block.box.x + block.box.width).toBeLessThan(306);
+      expect(block.text).not.toContain('Trailing reference');
+    }
+    expect(new Set(layout.blocks.map((block) => block.column))).toEqual(new Set([0, 1]));
+  });
+
+  it('does not slice through hanging-indent reference starts into a wider continuation gap', () => {
+    const lines = groupLines([
+      ...Array.from({ length: 8 }, (_, index) => [
+        piece(
+          `[${index + 1}] A. Author and B. Writer, "Left column paper title ${index + 1},"`,
+          58,
+          80 + index * 22,
+          240,
+          { em: 8 },
+        ),
+        piece(`Conference Proceedings, pp. 1–10, 2026.`, 68, 89 + index * 22, 230, { em: 8 }),
+      ]).flat(),
+      ...Array.from({ length: 8 }, (_, index) => [
+        piece(
+          `[${index + 20}] C. Researcher and D. Scientist, "Right column title ${index + 1},"`,
+          312,
+          83 + index * 22,
+          242,
+          { em: 8 },
+        ),
+        piece(
+          `Extended hanging-indent continuation line in the right column.`,
+          326,
+          92 + index * 22,
+          228,
+          { em: 8 },
+        ),
+      ]).flat(),
+    ]);
+    const layout = layoutPage(lines, undefined, { width: 612, height: 792, index: 9 });
+    const rightRefs = layout.blocks.filter(
+      (block) => block.box.x >= 306 && /^\[\d+\]/u.test(block.text),
+    );
+    expect(rightRefs).toHaveLength(8);
+    for (const block of rightRefs) {
+      expect(block.text).toContain('Extended hanging-indent continuation line');
+      expect(block.column).toBe(1);
+    }
+    expect(new Set(layout.blocks.map((block) => block.column))).toEqual(new Set([0, 1]));
+  });
+
+  it('defers staggered reference gutter cuts when narrow cells of a full-width table straddle the midpoint', () => {
+    const lines = groupLines([
+      // Full-width table at the top with a centered column straddling x=306.
+      piece('Method', 60, 80, 50, { em: 8 }),
+      piece('Dataset', 170, 80, 45, { em: 8 }),
+      piece('EER', 298, 80, 20, { em: 8 }),
+      piece('TAR', 400, 80, 30, { em: 8 }),
+      piece('AUC', 500, 80, 30, { em: 8 }),
+      piece('Model A', 60, 92, 50, { em: 8 }),
+      piece('HGD', 170, 92, 45, { em: 8 }),
+      piece('0.96 ± 0.51', 286, 92, 48, { em: 8 }),
+      piece('98.2', 400, 92, 30, { em: 8 }),
+      piece('99.9', 500, 92, 30, { em: 8 }),
+      piece('Model B', 60, 104, 50, { em: 8 }),
+      piece('HGD', 170, 104, 45, { em: 8 }),
+      piece('1.21 ± 0.28', 288, 104, 46, { em: 8 }),
+      piece('97.5', 400, 104, 30, { em: 8 }),
+      piece('99.1', 500, 104, 30, { em: 8 }),
+      piece('Model C', 60, 116, 50, { em: 8 }),
+      piece('HGD', 170, 116, 45, { em: 8 }),
+      piece('6.45 ± 0.88', 288, 116, 46, { em: 8 }),
+      piece('91.4', 400, 116, 30, { em: 8 }),
+      piece('95.2', 500, 116, 30, { em: 8 }),
+      // Large horizontal gap, then two-column body + references below.
+      ...Array.from({ length: 14 }, (_, index) =>
+        piece(
+          `Left column conclusion sentence ${index + 1} summarizes the experimental evaluation.`,
+          53,
+          200 + index * 11,
+          240,
+          { em: 8 },
+        ),
+      ),
+      ...Array.from({ length: 6 }, (_, index) => [
+        piece(
+          `[${index + 1}] A. Author and B. Writer, "Reference title ${index + 1},"`,
+          314,
+          205.5 + index * 22,
+          240,
+          { em: 8 },
+        ),
+        piece(`Proceedings of Testing, pp. 1–10, 2026.`, 322, 216.5 + index * 22, 232, { em: 8 }),
+      ]).flat(),
+    ]);
+    const layout = layoutPage(lines, undefined, { width: 612, height: 792, index: 10 });
+    const tableBlocks = layout.blocks.filter((block) => block.box.y < 140);
+    // The full-width table above the gap should stay in one band (column 0), not be split across columns.
+    expect(new Set(tableBlocks.map((block) => block.column))).toEqual(new Set([0]));
+    const rightRefs = layout.blocks.filter((block) => /^\[\d+\]/u.test(block.text));
+    expect(rightRefs).toHaveLength(6);
+    for (const block of rightRefs) {
+      expect(block.box.x).toBeGreaterThan(306);
+      expect(block.text).not.toContain('Left column conclusion');
+    }
+  });
+
   it.each([
     {
       example: 'a stray citation and one numbered entry',
