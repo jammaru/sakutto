@@ -35,9 +35,10 @@ const CLOSERS: ReadonlySet<string> = new Set([
 ]);
 
 /**
- * Inline tags the DOM wire may send as placeholders. Arbitrary HTML-looking text is source
- * text, not structure: a selection or code sample can contain a cut-off `<div>` and must not
- * freeze splitting behind it.
+ * Inline tags the DOM wire may send as placeholders. Other HTML-looking text is source text,
+ * not structure: a selection or code sample can contain a cut-off `<div>` and must not freeze
+ * splitting behind it. Plaintext callers bypass even these names because their tags are never
+ * wire placeholders.
  */
 const PLACEHOLDER_TAG_NAME = String.raw`i\d+|b|i|u|s|span|strong|small|sub|sup`;
 const PLACEHOLDER_TAG_SOURCE = `<(\\/?)(${PLACEHOLDER_TAG_NAME})>`;
@@ -48,8 +49,8 @@ function placeholderTagPattern(): RegExp {
 }
 
 /** Tag offsets that form a balanced nested pair in this exact text. */
-function structuralTagStarts(text: string): ReadonlySet<number> {
-  const starts = new Set<number>();
+function structuralTagOffsets(text: string): ReadonlySet<number> {
+  const offsets = new Set<number>();
   const stack: Array<{ name: string; start: number }> = [];
   for (const match of text.matchAll(placeholderTagPattern())) {
     if (match.index === undefined) continue;
@@ -62,10 +63,10 @@ function structuralTagStarts(text: string): ReadonlySet<number> {
     const open = stack.at(-1);
     if (open?.name !== name) continue;
     stack.pop();
-    starts.add(open.start);
-    starts.add(match.index);
+    offsets.add(open.start);
+    offsets.add(match.index);
   }
-  return starts;
+  return offsets;
 }
 
 const ABBREVIATIONS: ReadonlySet<string> = new Set([
@@ -104,14 +105,14 @@ export interface SentenceSplitOptions {
   maxChunkChars?: number;
 }
 
-function findProtectedRanges(text: string): TextRange[] {
+function findProtectedRanges(text: string, protectPlaceholderTags = true): TextRange[] {
   const ranges: TextRange[] = [];
 
   const patterns = [
     /(?:https?:\/\/|www\.)[^\s<>"'）)】」』]+/giu,
     // Try an email once per run, even in paragraphs written without spaces.
     /(?<=^|[\s<>()"'])[^\s<>()"']+@[^\s<>()"']+\.[a-z]{2,}/giu,
-    placeholderTagPattern(),
+    ...(protectPlaceholderTags ? [placeholderTagPattern()] : []),
   ];
 
   for (const pattern of patterns) {
@@ -222,7 +223,7 @@ export function sentenceSpans(text: string): SentenceSpan[] {
 
 /** Depth of balanced placeholder structure at each source offset. */
 function structuralDepthAt(text: string): (offset: number) => number {
-  const structural = structuralTagStarts(text);
+  const structural = structuralTagOffsets(text);
   const events: Array<{ offset: number; delta: number }> = [];
   for (const match of text.matchAll(placeholderTagPattern())) {
     if (match.index === undefined || !structural.has(match.index)) continue;
@@ -243,8 +244,12 @@ function joinChunks(left: string, right: string): string {
   return needsSpace ? `${left} ${right}` : `${left}${right}`;
 }
 
-function mergeUnbalanced(text: string, ranges: readonly TextRange[]): string[] {
-  const depthAt = structuralDepthAt(text);
+function mergeUnbalanced(
+  text: string,
+  ranges: readonly TextRange[],
+  protectPlaceholderTags = true,
+): string[] {
+  const depthAt = protectPlaceholderTags ? structuralDepthAt(text) : () => 0;
   const merged: string[] = [];
   let current = '';
 
@@ -261,15 +266,15 @@ function mergeUnbalanced(text: string, ranges: readonly TextRange[]): string[] {
   return merged;
 }
 
-function findSplitIndex(text: string, limit: number): number {
-  const structural = structuralTagStarts(text);
+function findSplitIndex(text: string, limit: number, protectPlaceholderTags = true): number {
+  const structural = protectPlaceholderTags ? structuralTagOffsets(text) : new Set<number>();
   let depth = 0;
   let bestSpace = -1;
   let bestSafe = -1;
   let index = 0;
 
   while (index < text.length) {
-    if (text[index] === '<') {
+    if (protectPlaceholderTags && text[index] === '<') {
       const end = text.indexOf('>', index + 1);
       if (end !== -1 && end > index + 1) {
         const tag = text.slice(index, end + 1);
@@ -279,9 +284,9 @@ function findSplitIndex(text: string, limit: number): number {
           } else {
             depth += 1;
           }
+          index = end + 1;
+          continue;
         }
-        index = end + 1;
-        continue;
       }
     }
 
@@ -295,14 +300,18 @@ function findSplitIndex(text: string, limit: number): number {
   return bestSpace > 0 ? bestSpace : bestSafe;
 }
 
-function splitLongChunk(chunk: string, maxChunkChars: number): string[] {
+function splitLongChunk(
+  chunk: string,
+  maxChunkChars: number,
+  protectPlaceholderTags = true,
+): string[] {
   if (chunk.length <= maxChunkChars) return [chunk];
 
   const pieces: string[] = [];
   let rest = chunk;
 
   while (rest.length > maxChunkChars) {
-    const splitIndex = findSplitIndex(rest, maxChunkChars);
+    const splitIndex = findSplitIndex(rest, maxChunkChars, protectPlaceholderTags);
     if (splitIndex <= 0) break;
     const piece = rest.slice(0, splitIndex).trim();
     if (piece.length > 0) pieces.push(piece);
@@ -330,24 +339,25 @@ export function splitForTranslation(text: string, options: SentenceSplitOptions 
   return merged.flatMap((chunk) => splitLongChunk(chunk, maxChunkChars));
 }
 
-/**
- * Splits text only when it is longer than one ordinary paragraph, and then into runs of whole
- * sentences rather than single sentences. Each piece becomes its own prompt, so the model
- * sees a sentence together with its neighbours, as it does when it translates a paragraph,
- * and no piece depends on the model echoing back a line structure.
- */
-export function chunkForTranslation(text: string, maxChars = DEFAULT_PIECE_CHARS): string[] {
+function chunkForTranslationMode(
+  text: string,
+  maxChars: number,
+  protectPlaceholderTags: boolean,
+): string[] {
   const trimmed = text.trim();
   if (trimmed.length === 0) return [];
   if (trimmed.length <= maxChars) return [trimmed];
 
   const sentences = mergeUnbalanced(
     trimmed,
-    rawSentenceRanges(trimmed, findProtectedRanges(trimmed)),
+    rawSentenceRanges(trimmed, findProtectedRanges(trimmed, protectPlaceholderTags)),
+    protectPlaceholderTags,
   );
   const pieces: string[] = [];
   let current = '';
-  for (const sentence of sentences.flatMap((chunk) => splitLongChunk(chunk, maxChars))) {
+  for (const sentence of sentences.flatMap((chunk) =>
+    splitLongChunk(chunk, maxChars, protectPlaceholderTags),
+  )) {
     const joined = current.length > 0 ? joinChunks(current, sentence) : sentence;
     if (current.length > 0 && joined.length > maxChars) {
       pieces.push(current);
@@ -358,6 +368,28 @@ export function chunkForTranslation(text: string, maxChars = DEFAULT_PIECE_CHARS
   }
   if (current.length > 0) pieces.push(current);
   return pieces;
+}
+
+/**
+ * Splits text only when it is longer than one ordinary paragraph, and then into runs of whole
+ * sentences rather than single sentences. Each piece becomes its own prompt, so the model
+ * sees a sentence together with its neighbours, as it does when it translates a paragraph,
+ * and no piece depends on the model echoing back a line structure.
+ */
+export function chunkForTranslation(text: string, maxChars = DEFAULT_PIECE_CHARS): string[] {
+  return chunkForTranslationMode(text, maxChars, true);
+}
+
+/**
+ * Splits text that cannot contain DOM wire placeholders, such as a user selection.
+ * HTML-looking tags in that text are source characters, so even a balanced `<span>` in
+ * a code sample must not stop an overlong piece from splitting.
+ */
+export function chunkPlainTextForTranslation(
+  text: string,
+  maxChars = DEFAULT_PIECE_CHARS,
+): string[] {
+  return chunkForTranslationMode(text, maxChars, false);
 }
 
 export function sentenceSeparator(tgt: string): string {

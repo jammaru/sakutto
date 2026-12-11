@@ -13,6 +13,7 @@ import {
 import { DEFAULT_BATCHING } from '@sakutto/core/engine/text/plan';
 import {
   chunkForTranslation,
+  chunkPlainTextForTranslation,
   hasSentenceTerminator,
   joinTranslatedSentences,
   sentenceSpans,
@@ -4666,7 +4667,9 @@ function expandSource(item: Live): { id: string; text: string }[] {
   }
   delete item.linePieces;
   const wire = item.flatten ? null : wireOf(item);
-  let pieces = chunkForTranslation(whole);
+  const chunkSource =
+    item.role === 'selection' ? chunkPlainTextForTranslation : chunkForTranslation;
+  let pieces = chunkSource(whole);
   if (pieces.length > 1) {
     if (wire) {
       pieces = pieces.map((piece) => wire.strip(piece)).filter((piece) => piece.length > 0);
@@ -4674,7 +4677,7 @@ function expandSource(item: Live): { id: string; text: string }[] {
   } else if (wire && (wire.head.length > 0 || wire.tail.length > 0)) {
     // The tag around the whole text kept it in one request. Without that tag it is cut like
     // any other long text, so a piece that fails takes only itself back to the source.
-    pieces = chunkForTranslation(source);
+    pieces = chunkSource(source);
   }
   if (pieces.length <= 1) return [{ id: item.id, text: source }];
   return pieces.map((text, index) => ({ id: `${item.id}#${String(index)}`, text }));

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   chunkForTranslation,
+  chunkPlainTextForTranslation,
   hasSentenceTerminator,
   joinTranslatedSentences,
   sentenceSeparator,
@@ -85,6 +86,14 @@ describe('sentence splitting', () => {
       const closes = piece.match(/<\/b>/g)?.length ?? 0;
       expect(opens).toBe(closes);
     }
+  });
+
+  it('splits HTML-like inline tags in plaintext selections', () => {
+    const text = `Example <span>${'word '.repeat(200)}</span>`;
+    const pieces = chunkPlainTextForTranslation(text, 600);
+
+    expect(pieces.length).toBeGreaterThan(1);
+    expect(pieces.every((piece) => piece.length <= 600)).toBe(true);
   });
 
   it('splits Japanese paragraphs on full stops', () => {

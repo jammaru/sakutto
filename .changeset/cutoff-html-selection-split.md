@@ -1,5 +1,5 @@
 ---
-'@sakutto/core': patch
+'@sakutto/core': minor
 ---
 
-Keep cut-off HTML-like text from blocking translation-piece splitting while preserving balanced inline placeholders.
+Add plaintext piece splitting for selections so HTML-like source text cannot block translation-piece splitting, while page placeholder structure stays protected.

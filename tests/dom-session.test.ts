@@ -4300,6 +4300,35 @@ describe('page session', () => {
     expect(text).not.toContain('この選択範囲を翻訳できませんでした。');
   });
 
+  it('splits a long selection containing balanced HTML-like inline text', async () => {
+    document.documentElement.lang = 'en';
+    document.body.innerHTML = '<p>Hello world</p>';
+    const session = start(
+      document,
+      engineOf(async function* (segments) {
+        for (const segment of segments) {
+          if (segment.text.length > 600) {
+            throw new EngineError(
+              'invalid-input',
+              'The segment does not fit in the context window.',
+            );
+          }
+          yield { id: segment.id, final: `訳:${segment.text}`, engine: 'plamo' as const };
+        }
+      }),
+    );
+
+    session.translateSelection(
+      `Example <span>${'word '.repeat(200)}</span>`,
+      new DOMRect(8, 8, 24, 12),
+    );
+    await session.whenIdle();
+
+    const text = uiShadow(document.querySelector('sakutto-pop'))?.textContent ?? '';
+    expect(text).toContain('訳:Example');
+    expect(text).not.toContain('この選択範囲を翻訳できませんでした。');
+  });
+
   it('reports an empty selection translation as a failure', async () => {
     document.documentElement.lang = 'en';
     document.body.innerHTML = '<p>Hello world</p>';

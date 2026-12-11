@@ -886,6 +886,12 @@ export declare function splitForTranslation(text: string, options?: SentenceSpli
  * and no piece depends on the model echoing back a line structure.
  */
 export declare function chunkForTranslation(text: string, maxChars?: number): string[];
+/**
+ * Splits text that cannot contain DOM wire placeholders, such as a user selection.
+ * HTML-looking tags in that text are source characters, so even a balanced `<span>` in
+ * a code sample must not stop an overlong piece from splitting.
+ */
+export declare function chunkPlainTextForTranslation(text: string, maxChars?: number): string[];
 export declare function sentenceSeparator(tgt: string): string;
 /**
  * True when the text already ends on a sentence boundary, ignoring trailing closers
