@@ -76,7 +76,7 @@ For PLaMo's 53 languages, every translated line comes from PLaMo. On Chrome, Chr
     <td width="54%" valign="top">
       <h3>PDF reader translation</h3>
       <p>Browsers draw PDFs in their own viewer, which extensions cannot read. Sakutto reads the file itself, opens it in its own reader, and translates page by page — English papers into Japanese, Japanese documents into English, or any other supported direction.</p>
-      <p>The layout is preserved: two-column text stays in two columns, table numbers stay under their headings, and captions stay with their figures. Blocks already in the target language are left as drawn. Pages without a usable text layer are recognized with on-device PP-OCRv6 via [WarpOCR](https://github.com/jammaru/WarpOCR); normal text pages never run OCR.</p>
+      <p>The layout is preserved: two-column text stays in two columns, table numbers stay under their headings, and captions stay with their figures. Blocks already in the target language are left as drawn. Pages without a usable text layer are recognized with on-device PP-OCRv6 via <a href="https://github.com/jammaru/WarpOCR">WarpOCR</a>; normal text pages never run OCR.</p>
     </td>
     <td width="46%" valign="top">
       <img src="docs/images/readme/en/pdf-layout.jpg" width="100%" alt="The same two-column PDF page in English and in its Japanese translation">
