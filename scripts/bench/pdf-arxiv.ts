@@ -473,8 +473,19 @@ Valid arXiv IDs are versioned IDs in bench/pdf/arxiv/corpus.json.`);
                 const { renderPdfToPngs } = await import('./arxiv/render-pdf-png.ts');
                 const beforePngs = await renderPdfToPngs({ root, pdfBytes: beforePdf });
                 const written = await writeVariantPngs(pdfDir, beforeName, beforePages, beforePngs);
-                if (written.first) entry.exportedPdf.beforePng = written.first;
                 beforePngByPage = written.byPageIndex;
+                const firstPaired = afterPages.find(
+                  (item) =>
+                    beforePngByPage.has(item.pageIndex) && afterPngByPage.has(item.pageIndex),
+                );
+                if (firstPaired) {
+                  const beforeFirst = beforePngByPage.get(firstPaired.pageIndex);
+                  const afterFirst = afterPngByPage.get(firstPaired.pageIndex);
+                  if (beforeFirst && afterFirst) {
+                    entry.exportedPdf.beforePng = beforeFirst;
+                    entry.exportedPdf.afterPng = afterFirst;
+                  }
+                }
               }
 
               const beforePageByIndex = new Map(beforePages.map((item) => [item.pageIndex, item]));
