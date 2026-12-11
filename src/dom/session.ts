@@ -13,6 +13,7 @@ import {
 import { DEFAULT_BATCHING } from '@sakutto/core/engine/text/plan';
 import {
   chunkForTranslation,
+  chunkPlainTextForTranslation,
   hasSentenceTerminator,
   joinTranslatedSentences,
   sentenceSpans,
@@ -74,7 +75,11 @@ import {
 import { githubCommentForBlock, isGitHubCodeFileView, previousCodeRow } from './github-code';
 import type { OverlayLabels } from './overlay';
 import { PageOverlay, PAGE_STYLE_ELEMENT_ID } from './overlay';
-import { assessTranslation, stripPlaceholderTokens } from './placeholders';
+import {
+  assessTranslation,
+  stripPlaceholderTokens,
+  stripPlaceholderTokensNotInSource,
+} from './placeholders';
 import {
   compactPlaceholders,
   restoreDroppedPieces,
@@ -1219,7 +1224,7 @@ export class PageSession {
     this.overlay.hideSelectionIcon();
     const ready =
       item.state === 'done' ? item.translation : partialText(item, this.prefs.targetLanguage);
-    const text = stripPlaceholderTokens(ready);
+    const text = stripPlaceholderTokensNotInSource(ready, item.source);
     if (item.state === 'done' && text.trim().length === 0) {
       this.overlay.showSelection(
         item.rect,
@@ -2658,7 +2663,10 @@ export class PageSession {
   }
 
   private acceptTranslation(item: Live, output: string): string | 'retry' {
-    if (item.role === 'selection' || !item.model?.placeholder || item.flatten) {
+    if (item.role === 'selection') {
+      return stripPlaceholderTokensNotInSource(output, item.source);
+    }
+    if (!item.model?.placeholder || item.flatten) {
       return stripPlaceholderTokens(output);
     }
     const verdict = assessTranslation(
@@ -2814,7 +2822,7 @@ export class PageSession {
       if (!this.selectionShown || item !== this.selection || !item.rect) return;
       this.overlay.showSelection(
         item.rect,
-        stripPlaceholderTokens(text),
+        stripPlaceholderTokensNotInSource(text, item.source),
         item.engine,
         false,
         this.prefs.targetLanguage,
@@ -4666,7 +4674,9 @@ function expandSource(item: Live): { id: string; text: string }[] {
   }
   delete item.linePieces;
   const wire = item.flatten ? null : wireOf(item);
-  let pieces = chunkForTranslation(whole);
+  const chunkSource =
+    item.role === 'selection' ? chunkPlainTextForTranslation : chunkForTranslation;
+  let pieces = chunkSource(whole);
   if (pieces.length > 1) {
     if (wire) {
       pieces = pieces.map((piece) => wire.strip(piece)).filter((piece) => piece.length > 0);
@@ -4674,7 +4684,7 @@ function expandSource(item: Live): { id: string; text: string }[] {
   } else if (wire && (wire.head.length > 0 || wire.tail.length > 0)) {
     // The tag around the whole text kept it in one request. Without that tag it is cut like
     // any other long text, so a piece that fails takes only itself back to the source.
-    pieces = chunkForTranslation(source);
+    pieces = chunkSource(source);
   }
   if (pieces.length <= 1) return [{ id: item.id, text: source }];
   return pieces.map((text, index) => ({ id: `${item.id}#${String(index)}`, text }));
