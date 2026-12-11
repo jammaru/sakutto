@@ -4329,6 +4329,27 @@ describe('page session', () => {
     expect(text).not.toContain('この選択範囲を翻訳できませんでした。');
   });
 
+  it('keeps literal numbered placeholder text in a selection translation', async () => {
+    document.documentElement.lang = 'en';
+    document.body.innerHTML = '<p>Hello world</p>';
+    const session = start(
+      document,
+      engineOf(async function* (segments) {
+        for (const segment of segments) {
+          yield { id: segment.id, final: `訳:${segment.text}<i9>`, engine: 'plamo' as const };
+        }
+      }),
+    );
+
+    session.translateSelection('Literal <i1>tag</i1> example', new DOMRect(8, 8, 24, 12));
+    await session.whenIdle();
+
+    const text = uiShadow(document.querySelector('sakutto-pop'))?.textContent ?? '';
+    expect(text).toContain('<i1>tag</i1>');
+    expect(text).not.toContain('<i9>');
+    expect(text).not.toContain('この選択範囲を翻訳できませんでした。');
+  });
+
   it('reports an empty selection translation as a failure', async () => {
     document.documentElement.lang = 'en';
     document.body.innerHTML = '<p>Hello world</p>';
