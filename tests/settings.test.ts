@@ -38,6 +38,7 @@ function stored(overrides: Partial<Settings> = {}): Settings {
     githubCodeCommentsOnly: true,
     translationPopupSize: 100,
     translationPopupWidth: 0,
+    selectionReplace: false,
     imagePopupWidth: 0,
     showPageBar: true,
     plainTextLineBreaks: 'none',

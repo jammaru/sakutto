@@ -296,6 +296,12 @@
   "selectionCopyFailed": {
     "message": "Could not copy the translation. Select it and copy it yourself."
   },
+  "selectionReplaceLabel": {
+    "message": "Show selection translations in place"
+  },
+  "selectionReplaceHelp": {
+    "message": "Replaces the highlighted text with the translation instead of opening the popup. Clicking elsewhere restores the original."
+  },
   "close": {
     "message": "Close"
   },

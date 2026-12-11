@@ -45,6 +45,7 @@ export async function resetExtensionStorage(
     captionCustomHosts?: string[];
     translationPopupSize?: number;
     translationPopupWidth?: number;
+    selectionReplace?: boolean;
     translationReveal?: 'stream' | 'smooth' | 'sentence';
     gmailTranslateBanner?: boolean;
     gmailAutoTranslateLangs?: string[];
@@ -57,6 +58,7 @@ export async function resetExtensionStorage(
   const captionCustomHosts = options.captionCustomHosts ?? [];
   const translationPopupSize = options.translationPopupSize ?? 100;
   const translationPopupWidth = options.translationPopupWidth ?? 0;
+  const selectionReplace = options.selectionReplace === true;
   const translationReveal = options.translationReveal ?? 'smooth';
   const gmailTranslateBanner = options.gmailTranslateBanner !== false;
   const gmailAutoTranslateLangs = options.gmailAutoTranslateLangs ?? [];
@@ -66,6 +68,7 @@ export async function resetExtensionStorage(
     targetLanguage,
     form: 'polite',
     display: 'replace',
+    selectionReplace,
     consent: null,
     highQualityDismissed: false,
     glossary: [],

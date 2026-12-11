@@ -296,6 +296,12 @@
   "selectionCopyFailed": {
     "message": "Não foi possível copiar a tradução. Selecione-a e copie você mesmo."
   },
+  "selectionReplaceLabel": {
+    "message": "Mostrar a tradução da seleção no lugar"
+  },
+  "selectionReplaceHelp": {
+    "message": "Substitui o texto selecionado pela tradução em vez de abrir o popup. Clicar em outro lugar restaura o original."
+  },
   "close": {
     "message": "Fechar"
   },

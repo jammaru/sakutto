@@ -296,6 +296,12 @@
   "selectionCopyFailed": {
     "message": "Không thể sao chép bản dịch. Hãy chọn nó và tự sao chép."
   },
+  "selectionReplaceLabel": {
+    "message": "Hiển thị bản dịch của phần chọn tại chỗ"
+  },
+  "selectionReplaceHelp": {
+    "message": "Thay thế văn bản đã chọn bằng bản dịch thay vì mở cửa sổ. Nhấp chỗ khác để khôi phục bản gốc."
+  },
   "close": {
     "message": "Đóng"
   },
