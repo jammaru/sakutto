@@ -59,7 +59,7 @@ function withinSignal<T>(task: Promise<T>, signal: AbortSignal): Promise<T> {
   });
 }
 
-/** Lazy OCR owner. Constructing it does not initialize translation or ONNX Runtime. */
+/** Lazy OCR owner. Constructing it does not initialize translation or the OCR engine. */
 export class OcrHost {
   private readonly options: OcrHostOptions;
   private assetsTask: Promise<AssetManager<OcrTier>> | null = null;

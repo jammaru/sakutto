@@ -46,7 +46,7 @@ function validateSameOriginAssetBase(input: string | URL): void {
     base.username ||
     base.password
   ) {
-    throw new Error('The ONNX Runtime asset directory must be on the current origin.');
+    throw new Error('The OCR asset base must be on the current origin.');
   }
 }
 
