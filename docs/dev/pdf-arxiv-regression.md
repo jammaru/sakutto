@@ -105,7 +105,7 @@ PDF レイアウトの不具合を修正している最中に、**Chrome 拡張�
 
 ### A. 特定ページの Before / After 比較（スタブ翻訳・数秒）
 
-修正前の基準ツリー（例：`upstream/main` の worktree）を `--before-dir` に渡し、`--export-png` を付ける。複数の再現ページを一度に並べる場合は `--ids ID:PAGE,...` 形式を使う（別ディレクトリ同士を比較したい場合は `--after-dir` も指定できる）。
+修正前の基準ツリー（例：`upstream/main` の worktree）を `--before-dir` に渡し、`--export-png` を付ける。複数の再現ページを一度に並べる場合は `--ids ID:PAGE,...` 形式を使う（別ディレクトリ同士を比較したい場合は `--after-dir` も指定できる）。なお、`--before-dir` に指定する基準 worktree でも事前に `pnpm install` が必要。
 
 ```sh
 pnpm bench:pdf:arxiv --offline \

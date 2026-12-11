@@ -413,7 +413,7 @@ describe('arXiv baseline', () => {
     const run = fixture();
     run.translator = {
       mode: 'local-server',
-      model: 'plamo-3-translate-0.8b-q4_k_m',
+      model: 'plamo-3-translate-0.8b',
       serverUrl: 'http://127.0.0.1:8080',
       hits: 10,
       misses: 2,
@@ -437,7 +437,7 @@ describe('arXiv baseline', () => {
       ],
     };
     const html = await renderReport(run);
-    expect(html).toContain('実モデル翻訳（plamo-3-translate-0.8b-q4_k_m）によるレイアウト検査');
+    expect(html).toContain('実モデル翻訳（plamo-3-translate-0.8b）によるレイアウト検査');
     expect(html).toContain('./pdfs/2611.23990v1-before.pdf');
     expect(html).toContain('./pdfs/2611.23990v1-after.pdf');
     expect(html).toContain('./diff.html');

@@ -71,6 +71,30 @@ async function readBaseline(path: string, required: boolean): Promise<Run | null
 
 const json = (value: unknown): string => `${JSON.stringify(value, null, 2)}\n`;
 
+async function writeVariantPngs(
+  pdfDir: string,
+  pdfName: string,
+  pages: readonly { pageIndex: number }[],
+  pngs: readonly Uint8Array[],
+): Promise<{ first?: string; byPageIndex: Map<number, string> }> {
+  const byPageIndex = new Map<number, string>();
+  let first: string | undefined;
+  const single = pngs.length === 1;
+  for (let idx = 0; idx < pngs.length; idx++) {
+    const pngBytes = pngs[idx];
+    const pageInfo = pages[idx];
+    if (!pngBytes || !pageInfo) continue;
+    const pngName = single
+      ? pdfName.replace(/\.pdf$/u, '.png')
+      : pdfName.replace(/\.pdf$/u, `-page${pageInfo.pageIndex + 1}.png`);
+    await writeFile(join(pdfDir, pngName), pngBytes);
+    const rel = `./pdfs/${pngName}`;
+    if (!first) first = rel;
+    byPageIndex.set(pageInfo.pageIndex, rel);
+  }
+  return { ...(first ? { first } : {}), byPageIndex };
+}
+
 async function main(): Promise<number> {
   const { values } = parseArgs({
     options: {
@@ -167,7 +191,7 @@ Valid arXiv IDs are versioned IDs in bench/pdf/arxiv/corpus.json.`);
     throw new Error('--translator must be "stub" or "local-server".');
   }
   const serverUrl = values['server-url'] ?? 'http://127.0.0.1:8080/v1';
-  const serverModel = values['server-model'] ?? 'plamo-3-translate-0.8b-q4_k_m';
+  const serverModel = values['server-model'] ?? 'plamo-3-translate-0.8b';
   const serverParallel = integer(values['server-parallel'], '--server-parallel') ?? 4;
   const allowRemote = values['allow-remote'] === true;
   const translationCachePath =
@@ -421,28 +445,16 @@ Valid arXiv IDs are versioned IDs in bench/pdf/arxiv/corpus.json.`);
               entry.exportedPdf.after = `./pdfs/${afterName}`;
             }
 
-            const afterPngNames: string[] = [];
+            let afterPngByPage = new Map<number, string>();
             if (exportPng) {
               const { renderPdfToPngs } = await import('./arxiv/render-pdf-png.ts');
               const afterPngs = await renderPdfToPngs({ root, pdfBytes: afterPdf });
-              if (afterPngs.length === 1 && afterPngs[0]) {
-                const pngName = afterName.replace(/\.pdf$/u, '.png');
-                await writeFile(join(pdfDir, pngName), afterPngs[0]);
-                entry.exportedPdf.afterPng = `./pdfs/${pngName}`;
-                afterPngNames.push(`./pdfs/${pngName}`);
-              } else {
-                for (let idx = 0; idx < afterPngs.length; idx++) {
-                  const pngBytes = afterPngs[idx];
-                  if (!pngBytes) continue;
-                  const pngName = afterName.replace(/\.pdf$/u, `-page${idx + 1}.png`);
-                  await writeFile(join(pdfDir, pngName), pngBytes);
-                  if (idx === 0) entry.exportedPdf.afterPng = `./pdfs/${pngName}`;
-                  afterPngNames.push(`./pdfs/${pngName}`);
-                }
-              }
+              const written = await writeVariantPngs(pdfDir, afterName, afterPages, afterPngs);
+              if (written.first) entry.exportedPdf.afterPng = written.first;
+              afterPngByPage = written.byPageIndex;
             }
 
-            const beforePngNames: string[] = [];
+            let beforePngByPage = new Map<number, string>();
             if (beforeAnalyzer && beforePages?.length) {
               const beforeName = `${paper.id}${suffix}-before.pdf`;
               const beforePdf = await exportAnalyzedPdf({
@@ -460,35 +472,26 @@ Valid arXiv IDs are versioned IDs in bench/pdf/arxiv/corpus.json.`);
               if (exportPng) {
                 const { renderPdfToPngs } = await import('./arxiv/render-pdf-png.ts');
                 const beforePngs = await renderPdfToPngs({ root, pdfBytes: beforePdf });
-                if (beforePngs.length === 1 && beforePngs[0]) {
-                  const pngName = beforeName.replace(/\.pdf$/u, '.png');
-                  await writeFile(join(pdfDir, pngName), beforePngs[0]);
-                  entry.exportedPdf.beforePng = `./pdfs/${pngName}`;
-                  beforePngNames.push(`./pdfs/${pngName}`);
-                } else {
-                  for (let idx = 0; idx < beforePngs.length; idx++) {
-                    const pngBytes = beforePngs[idx];
-                    if (!pngBytes) continue;
-                    const pngName = beforeName.replace(/\.pdf$/u, `-page${idx + 1}.png`);
-                    await writeFile(join(pdfDir, pngName), pngBytes);
-                    if (idx === 0) entry.exportedPdf.beforePng = `./pdfs/${pngName}`;
-                    beforePngNames.push(`./pdfs/${pngName}`);
-                  }
-                }
+                const written = await writeVariantPngs(pdfDir, beforeName, beforePages, beforePngs);
+                if (written.first) entry.exportedPdf.beforePng = written.first;
+                beforePngByPage = written.byPageIndex;
               }
 
+              const beforePageByIndex = new Map(beforePages.map((item) => [item.pageIndex, item]));
               const diffPages = afterPages
-                .map((afterPage, idx) => {
-                  const beforePage = beforePages?.[idx];
+                .map((afterPage) => {
+                  const beforePage = beforePageByIndex.get(afterPage.pageIndex);
                   const beforeChanges = beforePage?.highlights?.length ?? 0;
                   const afterChanges = afterPage.highlights?.length ?? 0;
+                  const beforePng = beforePngByPage.get(afterPage.pageIndex);
+                  const afterPng = afterPngByPage.get(afterPage.pageIndex);
                   return {
                     page: afterPage.pageIndex + 1,
                     ...(exportPdf
                       ? { beforePdf: `./pdfs/${beforeName}`, afterPdf: `./pdfs/${afterName}` }
                       : {}),
-                    ...(beforePngNames[idx] ? { beforePng: beforePngNames[idx] } : {}),
-                    ...(afterPngNames[idx] ? { afterPng: afterPngNames[idx] } : {}),
+                    ...(beforePng ? { beforePng } : {}),
+                    ...(afterPng ? { afterPng } : {}),
                     beforeChanges,
                     afterChanges,
                   };

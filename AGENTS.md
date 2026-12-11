@@ -49,7 +49,7 @@ Match the proof to the risk:
 - **Bug:** reproduce before editing, fix the root cause, add a regression test when automatable, and show the original case passing after the fix.
 - **UI or copy:** open the rendered UI. Use before/after screenshots or a recording for visible changes, and check English and Japanese when locale-dependent behavior changes.
 - **Performance or memory:** measure before/after on the same machine, input, browser, and runtime path; do not mix CPU and GPU numbers.
-- **PDF or OCR:** compare the same public or committed input, page, and inspection conditions before/after; show the affected area. For arXiv PDF layout fixes, use `pnpm bench:pdf:arxiv --offline --ids ID:PAGE --export-png --before-dir <baseline-worktree>` (and `--translator local-server` when a local PLaMo server is available) to inspect side-by-side red/green diff PNGs and `diff.html` without rebuilding the extension; see `docs/dev/pdf-arxiv-regression.md` section 6. After fixing a PDF layout bug, proactively offer to generate these before/after comparison images and `diff.html` for the developer (and ask whether a local PLaMo server is running for real-model output).
+- **PDF or OCR:** compare the same public or committed input, page, and inspection conditions before/after; show the affected area. For arXiv PDF layout fixes, proactively offer before/after diff images; see `docs/dev/pdf-arxiv-regression.md` §6.
 - **Refactor or library extraction:** prove behavior is unchanged with tests, e2e fixtures, artifact comparison, or the same runtime flow. Do not add setup steps for the extension or its developers.
 - **New code paths:** startup/preload, caches, parallel paths, and skip logic need automated tests.
 
