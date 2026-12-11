@@ -52,7 +52,7 @@ describe('sentence splitting', () => {
   it('does not split inside URLs or placeholder tags', () => {
     const text =
       'Read https://example.com/a.b for details before you start. ' +
-      'Click <a1>Settings. Then</a1> to pick a profile. ' +
+      'Click <i1>Settings. Then</i1> to pick a profile. ' +
       'Continue with the rest of the setup when you are ready. ' +
       'This extra sentence pushes the paragraph past the split threshold.';
 
@@ -61,8 +61,28 @@ describe('sentence splitting', () => {
 
     expect(joined).toContain('https://example.com/a.b');
     for (const part of parts) {
-      const opens = part.match(/<a1>/g)?.length ?? 0;
-      const closes = part.match(/<\/a1>/g)?.length ?? 0;
+      const opens = part.match(/<i1>/g)?.length ?? 0;
+      const closes = part.match(/<\/i1>/g)?.length ?? 0;
+      expect(opens).toBe(closes);
+    }
+  });
+
+  it('splits long source text after a cut-off HTML-like tag', () => {
+    const text = `Use <div> markup when needed. ${'word '.repeat(300)}`;
+    const pieces = chunkForTranslation(text, 600);
+
+    expect(pieces.length).toBeGreaterThan(1);
+    expect(pieces[0]).toBe('Use <div> markup when needed.');
+    expect(pieces.every((piece) => piece.length <= 600)).toBe(true);
+  });
+
+  it('does not split inside a compact inline placeholder tag', () => {
+    const text = `Click <b>Settings. Then</b> to pick a profile. ${'word '.repeat(120)}`;
+    const pieces = chunkForTranslation(text, 180);
+
+    for (const piece of pieces) {
+      const opens = piece.match(/<b>/g)?.length ?? 0;
+      const closes = piece.match(/<\/b>/g)?.length ?? 0;
       expect(opens).toBe(closes);
     }
   });

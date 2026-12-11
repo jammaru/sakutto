@@ -34,6 +34,40 @@ const CLOSERS: ReadonlySet<string> = new Set([
   '》',
 ]);
 
+/**
+ * Inline tags the DOM wire may send as placeholders. Arbitrary HTML-looking text is source
+ * text, not structure: a selection or code sample can contain a cut-off `<div>` and must not
+ * freeze splitting behind it.
+ */
+const PLACEHOLDER_TAG_NAME = String.raw`i\d+|b|i|u|s|span|strong|small|sub|sup`;
+const PLACEHOLDER_TAG_SOURCE = `<(\\/?)(${PLACEHOLDER_TAG_NAME})>`;
+const PLACEHOLDER_TAG_EXACT = new RegExp(`^${PLACEHOLDER_TAG_SOURCE}$`);
+
+function placeholderTagPattern(): RegExp {
+  return new RegExp(PLACEHOLDER_TAG_SOURCE, 'g');
+}
+
+/** Tag offsets that form a balanced nested pair in this exact text. */
+function structuralTagStarts(text: string): ReadonlySet<number> {
+  const starts = new Set<number>();
+  const stack: Array<{ name: string; start: number }> = [];
+  for (const match of text.matchAll(placeholderTagPattern())) {
+    if (match.index === undefined) continue;
+    const name = match[2];
+    if (!name) continue;
+    if (match[1] !== '/') {
+      stack.push({ name, start: match.index });
+      continue;
+    }
+    const open = stack.at(-1);
+    if (open?.name !== name) continue;
+    stack.pop();
+    starts.add(open.start);
+    starts.add(match.index);
+  }
+  return starts;
+}
+
 const ABBREVIATIONS: ReadonlySet<string> = new Set([
   'approx',
   'corp',
@@ -77,7 +111,7 @@ function findProtectedRanges(text: string): TextRange[] {
     /(?:https?:\/\/|www\.)[^\s<>"'）)】」』]+/giu,
     // Try an email once per run, even in paragraphs written without spaces.
     /(?<=^|[\s<>()"'])[^\s<>()"']+@[^\s<>()"']+\.[a-z]{2,}/giu,
-    /<\/?[A-Za-z][\w-]*\d*>/g,
+    placeholderTagPattern(),
   ];
 
   for (const pattern of patterns) {
@@ -175,10 +209,6 @@ function rawSentenceRanges(text: string, ranges: readonly TextRange[]): TextRang
   return sentences;
 }
 
-function splitRawSentences(text: string, ranges: readonly TextRange[]): string[] {
-  return rawSentenceRanges(text, ranges).map((range) => text.slice(range.start, range.end));
-}
-
 /**
  * Sentence ranges in `text`, for callers that need to map a source break onto the
  * corresponding translated sentence instead of translating line by line.
@@ -190,16 +220,22 @@ export function sentenceSpans(text: string): SentenceSpan[] {
   }));
 }
 
-function tagDepth(text: string): number {
-  let depth = 0;
-  for (const match of text.matchAll(/<(\/?)([A-Za-z][\w-]*\d*)>/g)) {
-    if (match[1] === '/') {
-      depth = Math.max(0, depth - 1);
-    } else {
-      depth += 1;
-    }
+/** Depth of balanced placeholder structure at each source offset. */
+function structuralDepthAt(text: string): (offset: number) => number {
+  const structural = structuralTagStarts(text);
+  const events: Array<{ offset: number; delta: number }> = [];
+  for (const match of text.matchAll(placeholderTagPattern())) {
+    if (match.index === undefined || !structural.has(match.index)) continue;
+    events.push({ offset: match.index, delta: match[1] === '/' ? -1 : 1 });
   }
-  return depth;
+  return (offset) => {
+    let depth = 0;
+    for (const event of events) {
+      if (event.offset >= offset) break;
+      depth += event.delta;
+    }
+    return depth;
+  };
 }
 
 function joinChunks(left: string, right: string): string {
@@ -207,13 +243,15 @@ function joinChunks(left: string, right: string): string {
   return needsSpace ? `${left} ${right}` : `${left}${right}`;
 }
 
-function mergeUnbalanced(chunks: readonly string[]): string[] {
+function mergeUnbalanced(text: string, ranges: readonly TextRange[]): string[] {
+  const depthAt = structuralDepthAt(text);
   const merged: string[] = [];
   let current = '';
 
-  for (const chunk of chunks) {
+  for (const range of ranges) {
+    const chunk = text.slice(range.start, range.end);
     current = current.length > 0 ? joinChunks(current, chunk) : chunk;
-    if (tagDepth(current) === 0) {
+    if (depthAt(range.end) === 0) {
       merged.push(current);
       current = '';
     }
@@ -224,6 +262,7 @@ function mergeUnbalanced(chunks: readonly string[]): string[] {
 }
 
 function findSplitIndex(text: string, limit: number): number {
+  const structural = structuralTagStarts(text);
   let depth = 0;
   let bestSpace = -1;
   let bestSafe = -1;
@@ -234,10 +273,12 @@ function findSplitIndex(text: string, limit: number): number {
       const end = text.indexOf('>', index + 1);
       if (end !== -1 && end > index + 1) {
         const tag = text.slice(index, end + 1);
-        if (/^<\/[A-Za-z][\w-]*\d*>$/u.test(tag)) {
-          depth = Math.max(0, depth - 1);
-        } else if (/^<[A-Za-z][\w-]*\d*>$/u.test(tag)) {
-          depth += 1;
+        if (PLACEHOLDER_TAG_EXACT.test(tag) && structural.has(index)) {
+          if (tag.startsWith('</')) {
+            depth = Math.max(0, depth - 1);
+          } else {
+            depth += 1;
+          }
         }
         index = end + 1;
         continue;
@@ -285,7 +326,7 @@ export function splitForTranslation(text: string, options: SentenceSplitOptions 
   if (trimmed.length <= sentenceThreshold) return [trimmed];
 
   const ranges = findProtectedRanges(trimmed);
-  const merged = mergeUnbalanced(splitRawSentences(trimmed, ranges));
+  const merged = mergeUnbalanced(trimmed, rawSentenceRanges(trimmed, ranges));
   return merged.flatMap((chunk) => splitLongChunk(chunk, maxChunkChars));
 }
 
@@ -300,7 +341,10 @@ export function chunkForTranslation(text: string, maxChars = DEFAULT_PIECE_CHARS
   if (trimmed.length === 0) return [];
   if (trimmed.length <= maxChars) return [trimmed];
 
-  const sentences = mergeUnbalanced(splitRawSentences(trimmed, findProtectedRanges(trimmed)));
+  const sentences = mergeUnbalanced(
+    trimmed,
+    rawSentenceRanges(trimmed, findProtectedRanges(trimmed)),
+  );
   const pieces: string[] = [];
   let current = '';
   for (const sentence of sentences.flatMap((chunk) => splitLongChunk(chunk, maxChars))) {
