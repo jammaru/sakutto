@@ -2,4 +2,4 @@
 '@sakutto/ocr': patch
 ---
 
-docs: link WarpOCR in the package README.
+Link WarpOCR in the package README.

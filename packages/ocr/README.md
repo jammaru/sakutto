@@ -1,6 +1,6 @@
 # @sakutto/ocr
 
-Pure PP-OCRv6 pipeline on the zero-dependency [WarpOCR](https://github.com/jammaru/WarpOCR) engine for Sakutto.
+Pure PP-OCRv6 pipeline on the zero-dependency [WarpOCR](https://github.com/jammaru/WarpOCR) engine for Sakutto. WarpOCR is also published on [npm](https://www.npmjs.com/package/warpocr).
 
 This package is part of [Sakutto](../../README.md). It provides the environment-independent
 detection and recognition pipeline through `OcrPipeline`; the `@sakutto/ocr/web` entry adds the

@@ -76,7 +76,7 @@ For PLaMo's 53 languages, every translated line comes from PLaMo. On Chrome, Chr
     <td width="54%" valign="top">
       <h3>PDF reader translation</h3>
       <p>Browsers draw PDFs in their own viewer, which extensions cannot read. Sakutto reads the file itself, opens it in its own reader, and translates page by page — English papers into Japanese, Japanese documents into English, or any other supported direction.</p>
-      <p>The layout is preserved: two-column text stays in two columns, table numbers stay under their headings, and captions stay with their figures. Blocks already in the target language are left as drawn. Pages without a usable text layer are recognized with on-device PP-OCRv6; normal text pages never run OCR.</p>
+      <p>The layout is preserved: two-column text stays in two columns, table numbers stay under their headings, and captions stay with their figures. Blocks already in the target language are left as drawn. Pages without a usable text layer are recognized with on-device PP-OCRv6 via [WarpOCR](https://github.com/jammaru/WarpOCR); normal text pages never run OCR.</p>
     </td>
     <td width="46%" valign="top">
       <img src="docs/images/readme/en/pdf-layout.jpg" width="100%" alt="The same two-column PDF page in English and in its Japanese translation">
@@ -85,7 +85,7 @@ For PLaMo's 53 languages, every translated line comes from PLaMo. On Chrome, Chr
   <tr>
     <td colspan="2" valign="top">
       <h3>Scanned PDF and image OCR</h3>
-      <p>PP-OCRv6 recognizes horizontal and vertical Japanese and English on your device. OCR is powered by <a href="https://github.com/jammaru/WarpOCR">WarpOCR</a>. Right-click an image and choose <strong>Translate image with Sakutto</strong> to see its translation and recognized source text in a panel. Cross-origin images use canvas/CORS when possible, with a visible-tab capture fallback granted by that click — no new image-host permission. Settings offers a fast standard OCR bundle (22.9 MB) and a larger high-accuracy bundle (138.6 MB), with resumable downloads and per-tier deletion.</p>
+      <p>PP-OCRv6 recognizes horizontal and vertical Japanese and English on your device. The on-device OCR engine is <a href="https://github.com/jammaru/WarpOCR">WarpOCR</a>. Right-click an image and choose <strong>Translate image with Sakutto</strong> to see its translation and recognized source text in a panel. Cross-origin images use canvas/CORS when possible, with a visible-tab capture fallback granted by that click — no new image-host permission. Settings offers a fast standard OCR bundle (22.9 MB) and a larger high-accuracy bundle (138.6 MB), with resumable downloads and per-tier deletion.</p>
     </td>
   </tr>
   <tr>
@@ -200,7 +200,7 @@ Accuracy is not guaranteed, and translations can differ from the built-in engine
 
 **What happens with PDFs?**
 
-Open a PDF and choose **Translate this PDF** from the popup or right-click menu. Sakutto fetches the file the tab is showing, opens it in its own reader, and translates it there. The temporary copy stays inside the extension and is deleted when the reader tab closes; a leftover from a crash is removed within a day. Scanned pages without a usable text layer are recognized with on-device OCR and translated.
+Open a PDF and choose **Translate this PDF** from the popup or right-click menu. Sakutto fetches the file the tab is showing, opens it in its own reader, and translates it there. The temporary copy stays inside the extension and is deleted when the reader tab closes; a leftover from a crash is removed within a day. Scanned pages without a usable text layer are recognized with the on-device [WarpOCR](https://github.com/jammaru/WarpOCR) engine and translated.
 
 **Does it work in Firefox?**
 

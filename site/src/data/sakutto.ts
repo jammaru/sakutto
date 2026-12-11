@@ -288,7 +288,7 @@ const japanese: SakuttoCopy = {
         id: "pdf",
         eyebrow: "PDF & SCANNED PDF",
         title: "PDF は、レイアウトごと訳す。",
-        body: "二段組みの論文や表の数字を、元の枠に収めたまま翻訳。テキスト層のないスキャン PDF だけ、端末内の PP-OCRv6 で文字を読み取ります。OCRには[WarpOCR](https://github.com/jammaru/WarpOCR)を使っています。",
+        body: "二段組みの論文や表の数字を、元の枠に収めたまま翻訳。テキスト層のないスキャン PDF だけ、端末内の PP-OCRv6 で文字を読み取ります。",
         bullets: [
           "訳文付き PDF をダウンロード可能",
           "OCR は標準約 23 MB、高精度版約 140 MB（任意）",
@@ -302,7 +302,7 @@ const japanese: SakuttoCopy = {
         id: "image",
         eyebrow: "IMAGE TRANSLATION",
         title: "画像の中の文字も、右クリックから。",
-        body: "画像を右クリックして Sakutto を選ぶと、認識した原文と訳文を並べて表示します。文字起こしは PP-OCRv6 が端末内で行います。OCRには[WarpOCR](https://github.com/jammaru/WarpOCR)を使っています。",
+        body: "画像を右クリックして Sakutto を選ぶと、認識した原文と訳文を並べて表示します。文字起こしは PP-OCRv6 が端末内で行います。",
         bullets: [
           "その画像だけをコンテキストメニューから翻訳",
           "日本語と英語の横書き・縦書きに対応",
@@ -459,7 +459,7 @@ const japanese: SakuttoCopy = {
       },
       {
         q: "スキャン PDF は翻訳できますか？",
-        a: "できます。テキスト層のないページだけ PP-OCRv6 が端末内で文字を読み取り、翻訳します。文字認識には[WarpOCR](https://github.com/jammaru/WarpOCR)を使っています。結果は PDF として保存できます。",
+        a: "できます。テキスト層のないページだけ PP-OCRv6 が端末内で文字を読み取り、翻訳します。結果は PDF として保存できます。",
       },
       {
         q: "対応言語は？",
@@ -641,7 +641,7 @@ const english: SakuttoCopy = {
         id: "pdf",
         eyebrow: "PDF & SCANNED PDF",
         title: "PDFs keep their columns.",
-        body: "Translations are fitted into the space the source text occupied, so two-column papers and table numbers stay in place. Image-only pages are read with on-device PP-OCRv6. OCR is powered by [WarpOCR](https://github.com/jammaru/WarpOCR).",
+        body: "Translations are fitted into the space the source text occupied, so two-column papers and table numbers stay in place. Image-only pages are read with on-device PP-OCRv6.",
         bullets: [
           "Download the translated PDF",
           "Standard OCR is about 23 MB; high accuracy about 140 MB (optional)",
@@ -655,7 +655,7 @@ const english: SakuttoCopy = {
         id: "image",
         eyebrow: "IMAGE TRANSLATION",
         title: "Text in an image, one right-click away.",
-        body: "Right-click an image and choose Sakutto to see the recognized source text next to its translation. PP-OCRv6 reads horizontal and vertical Japanese and English on your device. OCR is powered by [WarpOCR](https://github.com/jammaru/WarpOCR).",
+        body: "Right-click an image and choose Sakutto to see the recognized source text next to its translation. PP-OCRv6 reads horizontal and vertical Japanese and English on your device.",
         bullets: [
           "Translate a single image from the context menu",
           "Compare recognized text with the translation",
@@ -812,7 +812,7 @@ const english: SakuttoCopy = {
       },
       {
         q: "Can it translate scanned PDFs?",
-        a: "Yes. On pages without a text layer, PP-OCRv6 recognizes the text on your device and Sakutto translates it. OCR is powered by [WarpOCR](https://github.com/jammaru/WarpOCR). The result can be saved as a PDF.",
+        a: "Yes. On pages without a text layer, PP-OCRv6 recognizes the text on your device and Sakutto translates it. The result can be saved as a PDF.",
       },
       {
         q: "Which languages are supported?",
