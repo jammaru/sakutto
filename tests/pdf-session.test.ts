@@ -311,14 +311,20 @@ describe('PdfSession stream handling', () => {
   );
 
   it.each([
-    {
+    ...[
+      '. Reading, MA: Addison- Wesley, 1977.',
+      '. Berlin, Heidelberg: Springer, 2005.',
+      '. New York, NY, USA: ACM, 2006.',
+      '. Berlin, Germany: Springer-Verlag, 1998.',
+      '. Cambridge, Mass.: Addison-Wesley, 1984.',
+    ].map((imprint) => ({
       authors: '[29] J. W. Tukey,',
       first: 'Exploratory Data',
       last: 'Analysis',
       title: 'Exploratory Data Analysis',
-      imprint: '. Reading, MA: Addison- Wesley, 1977.',
+      imprint,
       translation: '探索的データ分析',
-    },
+    })),
     {
       authors: '[7] IEEE Computer Society,',
       first: 'IEEE Standard Glossary of Software Engineer-',
@@ -343,7 +349,7 @@ describe('PdfSession stream handling', () => {
       imprint: '.  Third edition,\n Wiley, 2005.',
       translation: '一変量離散分布',
     },
-  ])('translates only the unquoted book title $title', async (example) => {
+  ])('translates only the unquoted book title $title with imprint $imprint', async (example) => {
     const source = `${example.authors} ${example.title}${example.imprint}`;
     const requests: string[] = [];
     const session = sessionOf(
@@ -375,32 +381,41 @@ describe('PdfSession stream handling', () => {
     expect(session.sweepIncompleteBlocks()).toBe(0);
   });
 
-  it('sends a chapter as a whole when only its collection uses a different font', async () => {
-    const authorsAndTitle = '[9] A. Example. Early Systems.';
-    const collection = 'Collected Studies of Software';
-    const tail = '. Springer, 2026.';
-    const source = `${authorsAndTitle} ${collection}${tail}`;
-    const layout = layoutOf(source);
-    layout.blocks[0]!.lines = [
-      lineFrom([
-        piece(authorsAndTitle, 40, 100, 160),
-        { ...piece(collection, 205, 100, 65), fontName: 'collection' },
-        piece(tail, 270, 100, 90),
-      ]),
-    ];
-    const requests: string[] = [];
-    const session = sessionOf(
-      engineOf(async function* (segments) {
-        for (const segment of segments) {
-          requests.push(segment.text);
-          yield { id: segment.id, final: 'ソフトウェア工学に関する研究。' };
-        }
-      }),
-    );
-    session.addPage(0, layout);
-    await waitFor(() => session.pageBlocks(0).some(isPdfBlockSettled));
-    expect(requests).toEqual([source]);
-  });
+  it.each([
+    ['[9] A. Example. Early Systems.', 'Collected Studies of Software', '. Springer, 2026.'],
+    ['[9] A. Example,', 'Collected Studies of Software', '. Reading, MA: Unknown House, 1977.'],
+    ['[9] A. Example,', 'Collected Studies of Software', '. In Workshop on Foo: Springer, 2024.'],
+    [
+      '[9] A. Example,',
+      'Collected Studies of Software',
+      '. A Conference With A Very Long Name: Springer, 2024.',
+    ],
+  ])(
+    'sends the whole entry when the italic run is ambiguous (%s %s%s)',
+    async (authorsAndTitle, collection, tail) => {
+      const source = `${authorsAndTitle} ${collection}${tail}`;
+      const layout = layoutOf(source);
+      layout.blocks[0]!.lines = [
+        lineFrom([
+          piece(authorsAndTitle, 40, 100, 160),
+          { ...piece(collection, 205, 100, 65), fontName: 'collection' },
+          piece(tail, 270, 100, 90),
+        ]),
+      ];
+      const requests: string[] = [];
+      const session = sessionOf(
+        engineOf(async function* (segments) {
+          for (const segment of segments) {
+            requests.push(segment.text);
+            yield { id: segment.id, final: 'ソフトウェア工学に関する研究。' };
+          }
+        }),
+      );
+      session.addPage(0, layout);
+      await waitFor(() => session.pageBlocks(0).some(isPdfBlockSettled));
+      expect(requests).toEqual([source]);
+    },
+  );
 
   it.each([
     {

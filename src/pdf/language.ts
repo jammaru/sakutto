@@ -165,7 +165,12 @@ const BOOK_PUBLISHER =
   /^(?:ACM|IEEE|Addison[- ]Wesley|Elsevier|McGraw[- ]Hill|Pearson|Prentice[- ]Hall|Routledge|Sage|Springer(?:-Verlag)?|Wiley|John Wiley\s*(?:&|and)\s*Sons)$|\b(?:Press|Publishing|Publishers|Books)$/iu;
 const BOOK_EDITION =
   /^(?:(?:\d+(?:st|nd|rd|th)|first|second|third|fourth|revised) (?:ed\.|edition),?\s*)/iu;
-const BOOK_PUBLICATION_PLACE = /^\p{Lu}[\p{L}\p{M}.'’ -]*(?:,\s+[A-Z]{2})?:\s+/u;
+const BOOK_PLACE_WORD = String.raw`\p{Lu}[\p{L}\p{M}.'’\p{Pd}]{0,23}`;
+const BOOK_PLACE_PART = String.raw`${BOOK_PLACE_WORD}(?: ${BOOK_PLACE_WORD}){0,3}`;
+const BOOK_PUBLICATION_PLACE = new RegExp(
+  String.raw`^(?=[^:]{1,80}:)${BOOK_PLACE_PART}(?:, ${BOOK_PLACE_PART}){0,2}: `,
+  'u',
+);
 
 /** Keeps an unquoted title only when its font run and the surrounding book citation agree. */
 export function splitUnquotedReferenceTitle(block: LayoutBlock): ReferenceTitle | null {
