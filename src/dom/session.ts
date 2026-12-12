@@ -71,6 +71,9 @@ import {
   isSubSuperscript,
   isTranslationExcluded,
   isTypedTextSelection,
+  newRepeatedRowCache,
+  resetRepeatedRowCache,
+  type RepeatedRowCache,
 } from './blocks';
 import { githubCommentForBlock, isGitHubCodeFileView, previousCodeRow } from './github-code';
 import type { OverlayLabels } from './overlay';
@@ -542,10 +545,9 @@ export class PageSession {
   private pointerReleasedAt = 0;
   private navigating = false;
   private targetAdjusted = false;
-  private observers: MutationObserver[] = [];
   private readonly observedRoots = new Map<Node, MutationObserver>();
   private readonly visibilities = new Map<Document, IntersectionObserver>();
-  private readonly pointerRoots = new Set<EventTarget>();
+  private readonly pointerRoots = new Set<Document | ShadowRoot>();
   private readonly frameLoads = new Map<HTMLIFrameElement, () => void>();
   private readonly expected = new WeakMap<Text, string>();
   /**
@@ -800,7 +802,6 @@ export class PageSession {
     this.doc.defaultView?.addEventListener('resize', this.onResize);
     this.bindHistory();
     this.bindObservers();
-    this.bindVisibility();
   }
 
   setDetectedLanguage(language: string | null): void {
@@ -1361,8 +1362,7 @@ export class PageSession {
     if (this.disposed) return;
     this.disposed = true;
     this.restore();
-    for (const observer of this.observers) observer.disconnect();
-    this.observers = [];
+    for (const observer of this.observedRoots.values()) observer.disconnect();
     this.observedRoots.clear();
     for (const observer of this.visibilities.values()) observer.disconnect();
     this.visibilities.clear();
@@ -1419,8 +1419,9 @@ export class PageSession {
     if (this.disposed || !this.active || this.navigating) return;
     const signal = this.pageController?.signal;
     const githubCodeCommentsOnly = this.prefs.githubCodeCommentsOnly;
+    const documents = collectDocuments(this.doc);
     const roots: ParentNode[] = [];
-    for (const document of collectDocuments(this.doc)) {
+    for (const document of documents) {
       roots.push(document);
       for (const shadow of collectShadowRoots(document)) roots.push(shadow);
     }
@@ -1428,14 +1429,16 @@ export class PageSession {
     let index = 0;
     let sliceStart = performance.now();
     for (const root of roots) {
-      for (const block of eachTranslatableBlock(root, githubCodeCommentsOnly)) {
+      const rowCache = newRepeatedRowCache();
+      for (const block of eachTranslatableBlock(root, githubCodeCommentsOnly, rowCache)) {
         if (this.disposed || !this.active || this.navigating) return;
-        this.addBlock(block, index);
+        this.addBlock(block, index, rowCache);
         index += 1;
         if (index % SLICE_SIZE === 0) {
           if (this.hasVisibleProse()) this.pump();
           if (performance.now() - sliceStart >= SLICE_BUDGET_MS) {
             await new Promise((resolve) => setTimeout(resolve, 0));
+            resetRepeatedRowCache(rowCache);
             if (this.disposed || !this.active || this.navigating || signal?.aborted) return;
             sliceStart = performance.now();
           }
@@ -1443,8 +1446,11 @@ export class PageSession {
       }
     }
     if (this.disposed || !this.active || this.navigating) return;
-    this.bindObservers();
-    this.bindVisibility();
+    // Fresh roots after the yields above: the scan's own snapshot is stale by now.
+    // A document that appeared after the snapshot — a reinserted frame that loaded
+    // while its load listener was still released, so no load event reached us — is
+    // handed to bindObservers, which schedules the scan that picks it up.
+    this.bindObservers(documents);
   }
 
   /**
@@ -1467,10 +1473,10 @@ export class PageSession {
     return false;
   }
 
-  private addBlock(block: Element, index: number): void {
+  private addBlock(block: Element, index: number, rowCache?: RepeatedRowCache): void {
     if (this.liveByBlock.has(block) || this.churningBlocks.has(block)) return;
 
-    const model = buildSegment(block, this.prefs.githubCodeCommentsOnly);
+    const model = buildSegment(block, this.prefs.githubCodeCommentsOnly, rowCache);
     if (model && this.hasOwnedSlotAncestor(block, model)) return;
     if (
       isAlreadyTargetLanguage(
@@ -4281,18 +4287,35 @@ export class PageSession {
    * on every scan dropped the mutations that arrived while a scan was walking, which is
    * exactly the window in which a single-page app mounts its sidebar. Only roots that
    * disappeared are dropped, so a long page does not pay for a full teardown per scan.
+   *
+   * One fresh snapshot of the documents and their shadow roots drives every rebinding
+   * on this refresh — mutation, pointer, frame-load and visibility observers — so a
+   * refresh costs one document walk and one shadow-root walk per document instead of
+   * repeating both in each helper. Standalone visibility rebinds (scroll direction,
+   * resize, pace change) still collect fresh documents, as before.
+   *
+   * Only the just-finished scan passes `scannedDocuments`, the snapshot it walked.
+   * A readable document in this refresh's snapshot that the scan never walked
+   * appeared while the scan was awaiting (its frame's load event, if any, reached
+   * no listener, because rebinds happen here at the end), so one more scan is
+   * scheduled through the usual debounce. That scan's start snapshot contains the
+   * document, so it cannot retrigger this; every other caller passes nothing.
    */
-  private bindObservers(): void {
+  private bindObservers(scannedDocuments?: readonly Document[]): void {
     if (this.disposed) return;
     const documents = collectDocuments(this.doc);
     this.forgetLeftDocuments(new Set(documents));
     const roots = new Set<Node>();
+    const workRoots = new Set<Document | ShadowRoot>(documents);
     for (const document of documents) {
       roots.add(document.body ?? document.documentElement);
-      for (const shadow of collectShadowRoots(document)) roots.add(shadow);
+      for (const shadow of collectShadowRoots(document)) {
+        roots.add(shadow);
+        workRoots.add(shadow);
+      }
     }
 
-    for (const [root, observer] of [...this.observedRoots]) {
+    for (const [root, observer] of this.observedRoots) {
       if (roots.has(root)) continue;
       observer.disconnect();
       this.observedRoots.delete(root);
@@ -4304,18 +4327,26 @@ export class PageSession {
         const observer = new MutationObserver((records) => this.onMutations(records));
         observer.observe(root, { childList: true, subtree: true, characterData: true });
         this.observedRoots.set(root, observer);
-        this.observers.push(observer);
       } catch {
         // Documents without MutationObserver still translate the tree captured at start.
       }
     }
 
     this.keyWindows.sync(documents);
-    for (const document of documents) this.bindPointerRoot(document);
-    for (const document of documents) {
-      for (const shadow of collectShadowRoots(document)) this.bindPointerRoot(shadow);
+    // Release pointer roots that left the page (detached hosts, navigated frames), so
+    // the set cannot keep their subtrees alive; reattachment rebinds them below.
+    for (const root of this.pointerRoots) {
+      if (workRoots.has(root)) continue;
+      this.unbindPointerRoot(root);
+      this.pointerRoots.delete(root);
     }
-    this.watchFrames();
+    for (const root of workRoots) this.bindPointerRoot(root);
+    this.watchFrames(workRoots);
+    this.bindVisibility(documents);
+    if (scannedDocuments !== undefined && this.active) {
+      const scanned = new Set(scannedDocuments);
+      if (documents.some((document) => !scanned.has(document))) this.scheduleScan();
+    }
   }
 
   private invalidatePaints(): void {
@@ -4349,40 +4380,49 @@ export class PageSession {
     this.pointerRoots.add(root);
   }
 
-  private unbindPointers(): void {
-    for (const root of this.pointerRoots) {
-      root.removeEventListener('pointerover', this.onPointerOver);
-      root.removeEventListener('pointerout', this.onPointerOut);
-      root.removeEventListener('pointerdown', this.onPointerDown);
-      root.removeEventListener('pointerup', this.onPointerUp);
-      root.removeEventListener('pointercancel', this.onPointerUp);
-      root.removeEventListener('focusin', this.onFocusIn);
-      root.removeEventListener('focusout', this.onFocusOut);
-      if (isSelectionRoot(root)) {
-        root.removeEventListener('selectionchange', this.onSelectionChange);
-      }
+  private unbindPointerRoot(root: Document | ShadowRoot): void {
+    root.removeEventListener('pointerover', this.onPointerOver);
+    root.removeEventListener('pointerout', this.onPointerOut);
+    root.removeEventListener('pointerdown', this.onPointerDown);
+    root.removeEventListener('pointerup', this.onPointerUp);
+    root.removeEventListener('pointercancel', this.onPointerUp);
+    root.removeEventListener('focusin', this.onFocusIn);
+    root.removeEventListener('focusout', this.onFocusOut);
+    if (isSelectionRoot(root)) {
+      root.removeEventListener('selectionchange', this.onSelectionChange);
     }
+  }
+
+  private unbindPointers(): void {
+    for (const root of this.pointerRoots) this.unbindPointerRoot(root);
     this.pointerRoots.clear();
   }
 
-  private watchFrames(): void {
-    const frames: HTMLIFrameElement[] = [];
-    const gather = (root: ParentNode): void => {
+  /**
+   * `roots` is the document+shadow-root snapshot `bindObservers` just collected
+   * (own-UI shadow roots already excluded), so each root is queried for iframes
+   * exactly once and never re-walked with `querySelectorAll('*')` here.
+   */
+  private watchFrames(roots: ReadonlySet<Document | ShadowRoot>): void {
+    const current = new Set<HTMLIFrameElement>();
+    for (const root of roots) {
       for (const frame of root.querySelectorAll('iframe')) {
-        if (frame instanceof HTMLIFrameElement) frames.push(frame);
+        if (frame instanceof HTMLIFrameElement) current.add(frame);
       }
-      for (const element of root.querySelectorAll('*')) {
-        if (!element.shadowRoot || isOwnUi(element)) continue;
-        gather(element.shadowRoot);
-      }
-    };
-    for (const document of collectDocuments(this.doc)) gather(document);
+    }
 
-    for (const frame of frames) {
+    // Frames that left the page lose their load listener and our reference to them;
+    // a frame that comes back is found again on the next refresh.
+    for (const [frame, onLoad] of this.frameLoads) {
+      if (current.has(frame)) continue;
+      frame.removeEventListener('load', onLoad);
+      this.frameLoads.delete(frame);
+    }
+
+    for (const frame of current) {
       if (this.frameLoads.has(frame)) continue;
       const onLoad = (): void => {
         this.bindObservers();
-        this.bindVisibility();
         if (this.active) this.scheduleScan();
       };
       frame.addEventListener('load', onLoad);
@@ -4418,7 +4458,12 @@ export class PageSession {
     };
   }
 
-  private bindVisibility(): void {
+  /**
+   * With `documents`, reuses the snapshot a just-finished `bindObservers` collected.
+   * Without it (scroll direction change, resize, pace change) collects fresh documents
+   * and re-evaluates margins and every block exactly as before.
+   */
+  private bindVisibility(documents?: readonly Document[]): void {
     if (this.disposed) return;
     for (const observer of this.visibilities.values()) observer.disconnect();
     this.visibilities.clear();
@@ -4449,7 +4494,7 @@ export class PageSession {
       if (changed) this.reprioritize();
     };
 
-    for (const document of collectDocuments(this.doc)) {
+    for (const document of documents ?? collectDocuments(this.doc)) {
       const Observer = document.defaultView?.IntersectionObserver;
       if (!Observer) continue;
       try {

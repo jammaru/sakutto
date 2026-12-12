@@ -13,6 +13,7 @@ import {
   isTranslationExcluded,
   ownsText,
   scriptPositionOf,
+  type RepeatedRowCache,
   type ScriptPosition,
 } from './blocks';
 import {
@@ -146,7 +147,11 @@ export function isCurrentGitHubComment(block: Element, comment: Element): boolea
   );
 }
 
-export function buildSegment(block: Element, githubCodeCommentsOnly = true): SegmentModel | null {
+export function buildSegment(
+  block: Element,
+  githubCodeCommentsOnly = true,
+  rowCache?: RepeatedRowCache,
+): SegmentModel | null {
   if (isOwnUi(block)) return null;
   const protectCode = githubCodeCommentsOnly && isGitHubCodeFileView(block.ownerDocument);
   const comment = protectCode ? githubCommentForBlock(block) : null;
@@ -155,7 +160,7 @@ export function buildSegment(block: Element, githubCodeCommentsOnly = true): Seg
   } else if (protectCode && !isGitHubPageProse(block)) return null;
   const commentRow = comment && standaloneCommentRow(comment);
   let nextId = 0;
-  const frozen = isDataRowCell(block);
+  const frozen = isDataRowCell(block, rowCache);
   // X bodies (guest and logged-in) put paragraph breaks in the text nodes themselves:
   // `white-space: pre-wrap` paints them without any `<br>`. Treat those newlines like
   // the marker a real `<br>` produces so the model and the bilingual line both see the

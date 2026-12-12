@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { FrameWindowListener } from '@/dom/frame-windows';
 import { PageSession, type PageEngine, type SessionPreferences } from '@/dom/session';
 
@@ -282,6 +282,16 @@ function addParagraph(doc: Document, text: string): HTMLParagraphElement {
   return paragraph;
 }
 
+function shadowHost(text: string): { host: HTMLDivElement; shadow: ShadowRoot } {
+  const host = document.createElement('div');
+  const shadow = host.attachShadow({ mode: 'open' });
+  const paragraph = shadow.ownerDocument.createElement('p');
+  paragraph.textContent = text;
+  shadow.append(paragraph);
+  document.body.append(host);
+  return { host, shadow };
+}
+
 const escapes: { stop: () => void }[] = [];
 
 afterEach(() => {
@@ -440,6 +450,157 @@ describe('FrameWindowListener', () => {
     keys.clear();
     frame.proxy.dispatchEvent(new KeyboardEvent('keydown', { key: 'x' }));
     expect(heard).toBe(1);
+  });
+});
+
+describe('observer root refresh', () => {
+  it("queries the main document with '*' twice per refresh, not once per helper", () => {
+    // Before the shared snapshot a refresh walked the main document with '*' in
+    // collectDocuments (bindObservers), collectShadowRoots (mutation roots),
+    // collectShadowRoots again (pointer roots), collectDocuments plus the recursive
+    // gather walk (watchFrames) and collectDocuments again (bindVisibility): six walks.
+    // Now one collectDocuments and one collectShadowRoots walk reach the document.
+    const frame = new FrameModel('chrome', document);
+    document.body.append(frame.element);
+    shadowHost(SENTENCES[1] ?? '');
+    addParagraph(document, SENTENCES[0] ?? '');
+
+    const original = document.querySelectorAll.bind(document);
+    let starCalls = 0;
+    Object.defineProperty(document, 'querySelectorAll', {
+      configurable: true,
+      writable: true,
+      value: (selector: string) => {
+        if (selector === '*') starCalls += 1;
+        return original(selector);
+      },
+    });
+    try {
+      const session = start(engine());
+      starCalls = 0;
+      // A frame load is the synchronous observer refresh: bindObservers + bindVisibility.
+      frame.element.dispatchEvent(new Event('load'));
+      expect(starCalls).toBe(2);
+      session.dispose();
+    } finally {
+      delete (document as { querySelectorAll?: unknown }).querySelectorAll;
+    }
+  });
+
+  it('releases detached pointer roots and frames, and rebinds them on reattachment', async () => {
+    const main = addParagraph(document, SENTENCES[0] ?? '');
+    const { host, shadow } = shadowHost(SENTENCES[1] ?? '');
+    const frame = new FrameModel('chrome', document);
+    document.body.append(frame.element);
+    const blankDoc = frame.element.contentDocument;
+    if (!blankDoc) throw new Error('missing frame document');
+    const inside = addParagraph(blankDoc, SENTENCES[2] ?? '');
+
+    const session = start(engine());
+    await session.translate();
+    expect(await settle(session)).toBe('idle');
+    expect(main.textContent).toBe(`訳:${SENTENCES[0] ?? ''}`);
+    expect(inside.textContent).toBe(`訳:${SENTENCES[2] ?? ''}`);
+
+    // Navigation to another origin: the old document's pointer root is released and
+    // the cross-origin document is skipped without breaking the main page.
+    const frameDocUnbind = vi.spyOn(blankDoc, 'removeEventListener');
+    expect(() => {
+      frame.navigate('cross');
+      frame.fireLoad();
+    }).not.toThrow();
+    expect(frameDocUnbind).toHaveBeenCalledWith('pointerover', expect.anything());
+    const afterCross = addParagraph(document, SENTENCES[3] ?? '');
+    expect(await settle(session)).toBe('idle');
+    expect(afterCross.textContent).toBe(`訳:${SENTENCES[3] ?? ''}`);
+
+    // Detach the shadow host and the frame, then change the page so a refresh runs:
+    // both roots must drop their listeners instead of being held for the page life.
+    const shadowUnbind = vi.spyOn(shadow, 'removeEventListener');
+    const frameUnbind = vi.spyOn(frame.element, 'removeEventListener');
+    host.remove();
+    frame.element.remove();
+    const afterDetach = addParagraph(document, SENTENCES[4] ?? '');
+    expect(await settle(session)).toBe('idle');
+    expect(afterDetach.textContent).toBe(`訳:${SENTENCES[4] ?? ''}`);
+    expect(shadowUnbind).toHaveBeenCalledWith('pointerover', expect.anything());
+    expect(frameUnbind).toHaveBeenCalledWith('load', expect.anything());
+
+    // Reattach both: the next refresh rebinds pointer and load listeners, and the
+    // frame's new same-origin document is translated like the first one was.
+    const shadowBind = vi.spyOn(shadow, 'addEventListener');
+    const frameBind = vi.spyOn(frame.element, 'addEventListener');
+    document.body.append(host, frame.element);
+    expect(await settle(session)).toBe('idle');
+    expect(shadowBind).toHaveBeenCalledWith('pointerover', expect.anything());
+    expect(frameBind).toHaveBeenCalledWith('load', expect.anything());
+
+    frame.navigate('same');
+    const returned = addParagraph(frame.readable ?? document, SENTENCES[5] ?? '');
+    frame.fireLoad();
+    expect(await settle(session)).toBe('idle');
+    expect(returned.textContent).toBe(`訳:${SENTENCES[5] ?? ''}`);
+    expect(session.state().pending).toBe(0);
+
+    // The rebound load listener is live: navigating again refreshes without error.
+    frame.navigate('same');
+    frame.fireLoad();
+    expect(await settle(session)).toBe('idle');
+    expect(session.state().pending).toBe(0);
+  });
+
+  it('translates a document a reinserted frame loads during the next scan, without a load event', async () => {
+    const main = addParagraph(document, SENTENCES[0] ?? '');
+    const frame = new FrameModel('chrome', document);
+    document.body.append(frame.element);
+    const blankDoc = frame.element.contentDocument;
+    if (!blankDoc) throw new Error('missing frame document');
+    const inside = addParagraph(blankDoc, SENTENCES[1] ?? '');
+
+    const session = start(engine());
+    await session.translate();
+    expect(await settle(session)).toBe('idle');
+    expect(main.textContent).toBe(`訳:${SENTENCES[0] ?? ''}`);
+    expect(inside.textContent).toBe(`訳:${SENTENCES[1] ?? ''}`);
+
+    // Detach the frame and let a refresh release its load listener.
+    const frameUnbind = vi.spyOn(frame.element, 'removeEventListener');
+    frame.element.remove();
+    const detached = addParagraph(document, SENTENCES[2] ?? '');
+    expect(await settle(session)).toBe('idle');
+    expect(detached.textContent).toBe(`訳:${SENTENCES[2] ?? ''}`);
+    expect(frameUnbind).toHaveBeenCalledWith('load', expect.anything());
+
+    // Reinsert the frame. Its load listener is only rebound at the end of the
+    // scan the reinsertion schedules, so a document the frame loads during that
+    // scan reaches no listener and its load event is lost. The getter below puts
+    // the load exactly there: the scan's opening snapshot still captures the old
+    // document, the frame then navigates (its paragraph is written, no load is
+    // fired), and the refreshed snapshot at the end of the scan sees the new one,
+    // which must schedule the scan that translates it.
+    const descriptor = Object.getOwnPropertyDescriptor(frame.element, 'contentDocument');
+    if (!descriptor?.get) throw new Error('missing frame document getter');
+    const captured = descriptor.get;
+    let armed = true;
+    Object.defineProperty(frame.element, 'contentDocument', {
+      configurable: true,
+      get: () => {
+        const current = captured.call(frame.element) as Document | null;
+        if (!armed) return current;
+        armed = false;
+        frame.navigate('same');
+        const next = frame.readable;
+        if (next) addParagraph(next, SENTENCES[3] ?? '');
+        return current;
+      },
+    });
+    document.body.append(frame.element);
+
+    await vi.waitFor(() => {
+      expect(frame.readable?.querySelector('p')?.textContent).toBe(`訳:${SENTENCES[3] ?? ''}`);
+    });
+    expect(await settle(session)).toBe('idle');
+    expect(session.state().pending).toBe(0);
   });
 });
 
