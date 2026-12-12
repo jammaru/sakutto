@@ -55,6 +55,59 @@ describe('placeTextItem', () => {
     expect(placed.baseline).toBeCloseTo(300);
   });
 
+  it.each([
+    {
+      textTransform: [0, 20, -20, 0, 38, 219],
+      box: { x: 18, y: 219, width: 20, height: 354 },
+      baseline: 38,
+      displayed: 270,
+    },
+    {
+      textTransform: [0, -20, 20, 0, 38, 573],
+      box: { x: 38, y: 219, width: 20, height: 354 },
+      baseline: 38,
+      displayed: 90,
+    },
+    {
+      textTransform: [-20, 0, 0, -20, 400, 573],
+      box: { x: 46, y: 219, width: 354, height: 20 },
+      baseline: 219,
+      displayed: 180,
+    },
+  ])(
+    'maps rotated text along its writing direction ($displayed°)',
+    ({ textTransform, box, baseline, displayed }) => {
+      const stamp = { ...item('arXiv stamp', 0, 0, 354, 20), transform: textTransform };
+      const viewport = { width: 612, height: 792 };
+      const expected = { box, baseline, displayed, size: 20 };
+      expect(placeTextItem(stamp, { ...viewport, transform: [1, 0, 0, -1, 0, 792] })).toMatchObject(
+        expected,
+      );
+      expect(placeTextItem(stamp, viewport)).toMatchObject(expected);
+    },
+  );
+
+  it.each([
+    { direction: 20, originY: 219, x: 18, height: 20 },
+    { direction: -20, originY: 573, x: 38, height: 20 },
+    { direction: 20, originY: 219, x: 18, height: 0 },
+    { direction: -20, originY: 573, x: 38, height: 0 },
+  ])(
+    'keeps a positive width when the em vector is missing ($direction, height $height)',
+    ({ direction, originY, x, height }) => {
+      const stamp = {
+        ...item('arXiv stamp', 0, 0, 354, height),
+        transform: [0, direction, 0, 0, 38, originY],
+      };
+      const placed = placeTextItem(stamp, {
+        width: 612,
+        height: 792,
+        transform: [1, 0, 0, -1, 0, 792],
+      });
+      expect(placed).toMatchObject({ box: { x, y: 219, width: 20, height: 354 }, size: 20 });
+    },
+  );
+
   it('maps a /Rotate 90 glyph onto the viewport instead of off the page', () => {
     // MediaBox 300×200, rotated 90°: viewport is 200×300. A run at (250, 40) in PDF
     // space sits near the right of the unrotated page; without the viewport matrix
@@ -162,6 +215,39 @@ function fakePage(
     render: () => ({ promise: Promise.resolve() }),
   };
 }
+
+it.each([
+  { axisX: 275, figuresExpected: 1 },
+  { axisX: 105, figuresExpected: 0 },
+])(
+  'preserves the figure coverage decision for a rotated label at $axisX',
+  async ({ axisX, figuresExpected }) => {
+    const page = fakePage(
+      [
+        item('3.0', 170, 520, 14),
+        item('log T [K]', 155, 504, 44),
+        { ...item('Intensity', 0, 0, 54), transform: [0, 12, -12, 0, axisX, 502] },
+        item('The first paragraph outside the plot.', 60, 400, 180),
+        item('The following paragraph outside it.', 60, 360, 180),
+      ],
+      { width: 600, height: 800 },
+    );
+    const ops = { rectangle: 1, fill: 2 };
+    page.getOperatorList = async () => ({
+      fnArray: Array.from({ length: 6 }, () => [ops.rectangle, ops.fill]).flat(),
+      argsArray: Array.from({ length: 6 }, (_, i) => [[80 + i, 480 + i, 200, 100], []]).flat(),
+    });
+    const { lines, figures } = await extractPage(page, 0, ops);
+    expect(lines.find((line) => line.text === 'Intensity')?.box).toMatchObject({
+      x: axisX - 12,
+      width: 12,
+    });
+    expect(figures.images).toHaveLength(figuresExpected);
+    if (!figuresExpected) return;
+    const layout = layoutPage(lines, figures, { width: 600, height: 800, index: 0 });
+    expect(layout.blocks.some((block) => /3\.0|log T/u.test(block.text))).toBe(false);
+  },
+);
 
 const BODY_LINES = Array.from({ length: 12 }, (_, index) => {
   const number = String(index + 1).padStart(2, '0');
