@@ -165,6 +165,12 @@ const BOOK_PUBLISHER =
   /^(?:ACM|IEEE|Addison[- ]Wesley|Elsevier|McGraw[- ]Hill|Pearson|Prentice[- ]Hall|Routledge|Sage|Springer(?:-Verlag)?|Wiley|John Wiley\s*(?:&|and)\s*Sons)$|\b(?:Press|Publishing|Publishers|Books)$/iu;
 const BOOK_EDITION =
   /^(?:(?:\d+(?:st|nd|rd|th)|first|second|third|fourth|revised) (?:ed\.|edition),?\s*)/iu;
+const BOOK_PLACE_WORD = String.raw`\p{Lu}[\p{L}\p{M}.'’\p{Pd}]{0,23}`;
+const BOOK_PLACE_PART = String.raw`${BOOK_PLACE_WORD}(?: ${BOOK_PLACE_WORD}){0,3}`;
+const BOOK_PUBLICATION_PLACE = new RegExp(
+  String.raw`^(?=[^:]{1,80}:)${BOOK_PLACE_PART}(?:, ${BOOK_PLACE_PART}){0,2}: `,
+  'u',
+);
 
 /** Keeps an unquoted title only when its font run and the surrounding book citation agree. */
 export function splitUnquotedReferenceTitle(block: LayoutBlock): ReferenceTitle | null {
@@ -222,9 +228,14 @@ export function splitUnquotedReferenceTitle(block: LayoutBlock): ReferenceTitle 
     return null;
   }
   if (!/^\.\s+/u.test(after)) return null;
-  const publisher = /^(.*?)\s*,\s*(?:18|19|20|21)\d{2}\b/u.exec(
+  const imprintPublisher = /^(.*?)\s*,\s*(?:18|19|20|21)\d{2}\b/u.exec(
     normalizedText(after.slice(1)).replace(BOOK_EDITION, ''),
   )?.[1];
+  // A printed line break can leave "Addison- Wesley" in the extracted publisher name.
+  // Normalize the imprint for validation so the original citation can still be reassembled.
+  const publisher = imprintPublisher
+    ?.replace(BOOK_PUBLICATION_PLACE, '')
+    .replace(/(?<=\p{L})[-‐‑]\s+(?=\p{Lu})/gu, '-');
   if (!publisher || !BOOK_PUBLISHER.test(publisher) || /\[\d+\]/u.test(after)) return null;
   return { number, title, before, after };
 }
