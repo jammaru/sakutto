@@ -515,7 +515,8 @@ describe('observer root refresh', () => {
     expect(afterCross.textContent).toBe(`訳:${SENTENCES[3] ?? ''}`);
 
     // Detach the shadow host and the frame, then change the page so a refresh runs:
-    // both roots must drop their listeners instead of being held for the page life.
+    // the shadow root drops its pointer listeners, and the frame swaps its ordinary
+    // load listener for the weak detached watcher instead of being held for the page life.
     const shadowUnbind = vi.spyOn(shadow, 'removeEventListener');
     const frameUnbind = vi.spyOn(frame.element, 'removeEventListener');
     host.remove();
@@ -563,7 +564,8 @@ describe('observer root refresh', () => {
     expect(main.textContent).toBe(`訳:${SENTENCES[0] ?? ''}`);
     expect(inside.textContent).toBe(`訳:${SENTENCES[1] ?? ''}`);
 
-    // Detach the frame and let a refresh release its load listener.
+    // Detach the frame and let a refresh swap its ordinary load listener for the
+    // weak detached watcher.
     const frameUnbind = vi.spyOn(frame.element, 'removeEventListener');
     frame.element.remove();
     const detached = addParagraph(document, SENTENCES[2] ?? '');
@@ -571,13 +573,13 @@ describe('observer root refresh', () => {
     expect(detached.textContent).toBe(`訳:${SENTENCES[2] ?? ''}`);
     expect(frameUnbind).toHaveBeenCalledWith('load', expect.anything());
 
-    // Reinsert the frame. Its load listener is only rebound at the end of the
-    // scan the reinsertion schedules, so a document the frame loads during that
-    // scan reaches no listener and its load event is lost. The getter below puts
-    // the load exactly there: the scan's opening snapshot still captures the old
-    // document, the frame then navigates (its paragraph is written, no load is
-    // fired), and the refreshed snapshot at the end of the scan sees the new one,
-    // which must schedule the scan that translates it.
+    // Reinsert the frame. The weak watcher stays on the element throughout, but
+    // the ordinary load listener is only rebound at the end of the scan the
+    // reinsertion schedules. The getter below puts a navigation exactly there,
+    // with no load event fired, so no listener hears about it: the scan's opening
+    // snapshot still captures the old document, the frame then navigates (its
+    // paragraph is written), and the refreshed snapshot at the end of the scan
+    // sees the new one, which must schedule the scan that translates it.
     const descriptor = Object.getOwnPropertyDescriptor(frame.element, 'contentDocument');
     if (!descriptor?.get) throw new Error('missing frame document getter');
     const captured = descriptor.get;
@@ -601,6 +603,77 @@ describe('observer root refresh', () => {
     });
     expect(await settle(session)).toBe('idle');
     expect(session.state().pending).toBe(0);
+  });
+
+  it('does not refresh on a detached load, rebinds once when a connected load arrives, and does not rebind after dispose', async () => {
+    const frame = new FrameModel('chrome', document);
+    document.body.append(frame.element);
+    addParagraph(document, SENTENCES[0] ?? '');
+    const session = start(engine());
+    await session.translate();
+    expect(await settle(session)).toBe('idle');
+
+    // Two '*' queries on the main document per refresh, as counted above.
+    const original = document.querySelectorAll.bind(document);
+    let starCalls = 0;
+    Object.defineProperty(document, 'querySelectorAll', {
+      configurable: true,
+      writable: true,
+      value: (selector: string) => {
+        if (selector === '*') starCalls += 1;
+        return original(selector);
+      },
+    });
+    const frameBind = vi.spyOn(frame.element, 'addEventListener');
+    try {
+      // A refresh after detaching swaps the ordinary load listener for the weak watcher.
+      frame.element.remove();
+      addParagraph(document, SENTENCES[1] ?? '');
+      expect(await settle(session)).toBe('idle');
+      expect(frameBind).toHaveBeenCalledWith('load', expect.anything());
+
+      // A load while still detached refreshes nothing and leaves the watcher armed.
+      starCalls = 0;
+      frameBind.mockClear();
+      frame.navigate('same');
+      frame.fireLoad();
+      expect(starCalls).toBe(0);
+      expect(frameBind).not.toHaveBeenCalledWith('load', expect.anything());
+
+      // Reconnect and load in the same turn, before the reinsertion mutation can
+      // refresh for us: the watcher refreshes once and swaps in the ordinary listener.
+      frame.navigate('same');
+      document.body.append(frame.element);
+      starCalls = 0;
+      frameBind.mockClear();
+      frame.fireLoad();
+      expect(starCalls).toBe(2);
+      expect(frameBind).toHaveBeenCalledWith('load', expect.anything());
+
+      // The next load refreshes exactly once: the watcher is gone, one ordinary listener.
+      frame.navigate('same');
+      starCalls = 0;
+      frame.fireLoad();
+      expect(starCalls).toBe(2);
+
+      // With the weak watcher back in place, dispose: a later connected load must
+      // not rebind (the watcher only removes itself).
+      frameBind.mockClear();
+      frame.element.remove();
+      addParagraph(document, SENTENCES[2] ?? '');
+      expect(await settle(session)).toBe('idle');
+      expect(frameBind).toHaveBeenCalledWith('load', expect.anything());
+      session.dispose();
+      starCalls = 0;
+      frameBind.mockClear();
+      document.body.append(frame.element);
+      frame.navigate('same');
+      frame.fireLoad();
+      expect(starCalls).toBe(0);
+      expect(frameBind).not.toHaveBeenCalledWith('load', expect.anything());
+    } finally {
+      delete (document as { querySelectorAll?: unknown }).querySelectorAll;
+    }
   });
 });
 

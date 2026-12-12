@@ -549,6 +549,14 @@ export class PageSession {
   private readonly visibilities = new Map<Document, IntersectionObserver>();
   private readonly pointerRoots = new Set<Document | ShadowRoot>();
   private readonly frameLoads = new Map<HTMLIFrameElement, () => void>();
+  /**
+   * One weak load watcher per session, swapped onto a frame when it leaves the
+   * page so its load still reaches us wherever it is reinserted — even a new
+   * shadow root no observer watches yet, or while inactive. It holds only a
+   * WeakRef to the session, so neither side retains the other; once the
+   * session is gone the watcher removes itself on the next load.
+   */
+  private readonly detachedFrameLoad = PageSession.makeDetachedFrameLoad(new WeakRef(this));
   private readonly expected = new WeakMap<Text, string>();
   /**
    * Blocks the last scan found but could not turn into a translation job. Only a block
@@ -4422,16 +4430,21 @@ export class PageSession {
       }
     }
 
-    // Frames that left the page lose their load listener and our reference to them;
-    // a frame that comes back is found again on the next refresh.
+    // A frame that left the page swaps its normal listener for the shared weak
+    // one, so its next load reaches us wherever it is reinserted — even a new
+    // shadow root no observer watches yet, or while inactive (when mutations
+    // never refresh). The weak listener stays until a refresh finds the frame
+    // again and rebinds the normal one below.
     for (const [frame, onLoad] of this.frameLoads) {
       if (current.has(frame)) continue;
       frame.removeEventListener('load', onLoad);
       this.frameLoads.delete(frame);
+      frame.addEventListener('load', this.detachedFrameLoad);
     }
 
     for (const frame of current) {
       if (this.frameLoads.has(frame)) continue;
+      frame.removeEventListener('load', this.detachedFrameLoad);
       const onLoad = (): void => {
         this.bindObservers();
         if (this.active) this.scheduleScan();
@@ -4439,6 +4452,21 @@ export class PageSession {
       frame.addEventListener('load', onLoad);
       this.frameLoads.set(frame, onLoad);
     }
+  }
+
+  private static makeDetachedFrameLoad(sessionRef: WeakRef<PageSession>): (event: Event) => void {
+    return function detachedFrameLoad(event: Event): void {
+      const frame = event.currentTarget as HTMLIFrameElement | null;
+      if (!frame) return;
+      const session = sessionRef.deref();
+      if (!session || session.disposed) {
+        frame.removeEventListener('load', detachedFrameLoad);
+        return;
+      }
+      if (!frame.isConnected) return;
+      session.bindObservers();
+      if (session.active && session.frameLoads.has(frame)) session.scheduleScan();
+    };
   }
 
   private bindHistory(): void {
