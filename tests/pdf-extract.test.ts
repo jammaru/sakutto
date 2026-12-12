@@ -68,6 +68,12 @@ describe('placeTextItem', () => {
       baseline: 38,
       displayed: 90,
     },
+    {
+      textTransform: [-20, 0, 0, -20, 400, 573],
+      box: { x: 46, y: 219, width: 354, height: 20 },
+      baseline: 219,
+      displayed: 180,
+    },
   ])(
     'maps rotated text along its writing direction ($displayed°)',
     ({ textTransform, box, baseline, displayed }) => {
@@ -82,13 +88,15 @@ describe('placeTextItem', () => {
   );
 
   it.each([
-    { direction: 20, originY: 219, x: 18 },
-    { direction: -20, originY: 573, x: 38 },
+    { direction: 20, originY: 219, x: 18, height: 20 },
+    { direction: -20, originY: 573, x: 38, height: 20 },
+    { direction: 20, originY: 219, x: 18, height: 0 },
+    { direction: -20, originY: 573, x: 38, height: 0 },
   ])(
-    'keeps a positive width when the em vector is missing ($direction)',
-    ({ direction, originY, x }) => {
+    'keeps a positive width when the em vector is missing ($direction, height $height)',
+    ({ direction, originY, x, height }) => {
       const stamp = {
-        ...item('arXiv stamp', 0, 0, 354, 20),
+        ...item('arXiv stamp', 0, 0, 354, height),
         transform: [0, direction, 0, 0, 38, originY],
       };
       const placed = placeTextItem(stamp, {
@@ -207,6 +215,39 @@ function fakePage(
     render: () => ({ promise: Promise.resolve() }),
   };
 }
+
+it.each([
+  { axisX: 275, figuresExpected: 1 },
+  { axisX: 105, figuresExpected: 0 },
+])(
+  'preserves the figure coverage decision for a rotated label at $axisX',
+  async ({ axisX, figuresExpected }) => {
+    const page = fakePage(
+      [
+        item('3.0', 170, 520, 14),
+        item('log T [K]', 155, 504, 44),
+        { ...item('Intensity', 0, 0, 54), transform: [0, 12, -12, 0, axisX, 502] },
+        item('The first paragraph outside the plot.', 60, 400, 180),
+        item('The following paragraph outside it.', 60, 360, 180),
+      ],
+      { width: 600, height: 800 },
+    );
+    const ops = { rectangle: 1, fill: 2 };
+    page.getOperatorList = async () => ({
+      fnArray: Array.from({ length: 6 }, () => [ops.rectangle, ops.fill]).flat(),
+      argsArray: Array.from({ length: 6 }, (_, i) => [[80 + i, 480 + i, 200, 100], []]).flat(),
+    });
+    const { lines, figures } = await extractPage(page, 0, ops);
+    expect(lines.find((line) => line.text === 'Intensity')?.box).toMatchObject({
+      x: axisX - 12,
+      width: 12,
+    });
+    expect(figures.images).toHaveLength(figuresExpected);
+    if (!figuresExpected) return;
+    const layout = layoutPage(lines, figures, { width: 600, height: 800, index: 0 });
+    expect(layout.blocks.some((block) => /3\.0|log T/u.test(block.text))).toBe(false);
+  },
+);
 
 const BODY_LINES = Array.from({ length: 12 }, (_, index) => {
   const number = String(index + 1).padStart(2, '0');

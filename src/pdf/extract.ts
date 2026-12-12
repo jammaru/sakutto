@@ -120,6 +120,7 @@ export async function extractPage(
   const content = await page.getTextContent();
   const fonts = await readFonts(page, content);
   const pieces: TextPiece[] = [];
+  const rotatedFigurePieces: TextPiece[] = [];
 
   for (const item of content.items) {
     if (!('str' in item)) continue;
@@ -136,7 +137,7 @@ export async function extractPage(
       placed.box.y += shift;
     }
 
-    pieces.push({
+    const piece: TextPiece = {
       text,
       box: placed.box,
       baseline: placed.baseline,
@@ -148,7 +149,13 @@ export async function extractPage(
       orientation: placed.orientation,
       size: placed.size,
       displayed: placed.displayed,
-    });
+    };
+    pieces.push(piece);
+    if (codes && placed.orientation !== 0) {
+      // Figure detection counts line centres against a 50% page-text threshold.
+      // Keep its page-axis measurements and grouping independent of obstacle geometry.
+      rotatedFigurePieces.push({ ...piece, ...mapTextItem(item, viewport, 'page') });
+    }
   }
 
   const lines = groupLines(pieces);
@@ -158,10 +165,20 @@ export async function extractPage(
     .getOperatorList()
     .then((value) => value as PdfOperatorList)
     .catch(() => null);
+  const figureLines = rotatedFigurePieces.length
+    ? [...lines.filter((line) => !isRotated(line)), ...groupLines(rotatedFigurePieces)]
+    : lines;
   const figures =
     codes === null
       ? { images: [] }
-      : figureAreas(operators, codes, viewport.height, viewport.width, lines, viewport.transform);
+      : figureAreas(
+          operators,
+          codes,
+          viewport.height,
+          viewport.width,
+          figureLines,
+          viewport.transform,
+        );
 
   return {
     index,
@@ -237,24 +254,28 @@ export function placeTextItem(
   item: PdfTextItem,
   viewport: PdfViewport,
 ): { box: Box; baseline: number; orientation: number; size: number; displayed: number } {
+  return mapTextItem(item, viewport, 'text');
+}
+
+function mapTextItem(item: PdfTextItem, viewport: PdfViewport, axes: 'text' | 'page') {
   const [a = 1, b = 0, c = 0, d = 0, e = 0, f = 0] = item.transform;
   const emSize = Math.hypot(c, d);
-  const height = emSize || item.height || 1;
   const orientation = orientationOf(a, b);
+  const rotated = axes === 'text' && orientation !== 0;
+  const directionSize = Math.hypot(a, b) || 1;
+  // pdf.js can report zero height when the em vector is missing.
+  const height = emSize || item.height || (rotated ? directionSize : 1);
   const matrix =
     viewport.transform && viewport.transform.length >= 6
       ? viewport.transform
       : [1, 0, 0, -1, 0, viewport.height];
-  const sideways = orientation === 90 || orientation === 270;
-  // pdf.js reports the run width along its writing direction. A sideways stamp's
-  // advance follows the text matrix, while the em extends across the stamp.
-  const directionSize = Math.hypot(a, b) || 1;
+  // pdf.js measures width along the writing direction, including upside-down runs.
   const advance = item.width / directionSize;
-  const alongX = sideways ? a * advance : item.width;
-  const alongY = sideways ? b * advance : 0;
+  const alongX = rotated ? a * advance : item.width;
+  const alongY = rotated ? b * advance : 0;
   // With no em vector, use the perpendicular to the advance direction.
-  const emX = sideways ? (emSize ? c : (-b / directionSize) * height) : 0;
-  const emY = sideways ? (emSize ? d : (a / directionSize) * height) : height;
+  const emX = rotated ? (emSize ? c : (-b / directionSize) * height) : 0;
+  const emY = rotated ? (emSize ? d : (a / directionSize) * height) : height;
   const origin = applyViewport(matrix, e, f);
   const end = applyViewport(matrix, e + alongX, f + alongY);
   const top = applyViewport(matrix, e + emX, f + emY);
