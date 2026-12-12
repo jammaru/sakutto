@@ -60,24 +60,43 @@ describe('placeTextItem', () => {
       textTransform: [0, 20, -20, 0, 38, 219],
       box: { x: 18, y: 219, width: 20, height: 354 },
       baseline: 38,
-      orientation: 270,
+      displayed: 270,
     },
     {
       textTransform: [0, -20, 20, 0, 38, 573],
       box: { x: 38, y: 219, width: 20, height: 354 },
       baseline: 38,
-      orientation: 90,
+      displayed: 90,
     },
   ])(
-    'maps rotated text along its writing direction ($orientation°)',
-    ({ textTransform, box, baseline, orientation }) => {
+    'maps rotated text along its writing direction ($displayed°)',
+    ({ textTransform, box, baseline, displayed }) => {
       const stamp = { ...item('arXiv stamp', 0, 0, 354, 20), transform: textTransform };
       const viewport = { width: 612, height: 792 };
-      const expected = { box, baseline, displayed: orientation, size: 20 };
+      const expected = { box, baseline, displayed, size: 20 };
       expect(placeTextItem(stamp, { ...viewport, transform: [1, 0, 0, -1, 0, 792] })).toMatchObject(
         expected,
       );
       expect(placeTextItem(stamp, viewport)).toMatchObject(expected);
+    },
+  );
+
+  it.each([
+    { direction: 20, originY: 219, x: 18 },
+    { direction: -20, originY: 573, x: 38 },
+  ])(
+    'keeps a positive width when the em vector is missing ($direction)',
+    ({ direction, originY, x }) => {
+      const stamp = {
+        ...item('arXiv stamp', 0, 0, 354, 20),
+        transform: [0, direction, 0, 0, 38, originY],
+      };
+      const placed = placeTextItem(stamp, {
+        width: 612,
+        height: 792,
+        transform: [1, 0, 0, -1, 0, 792],
+      });
+      expect(placed).toMatchObject({ box: { x, y: 219, width: 20, height: 354 }, size: 20 });
     },
   );
 

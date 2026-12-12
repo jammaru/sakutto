@@ -222,10 +222,9 @@ export function normalizeGlyphRun(text: string): string {
  * Maps one glyph run from PDF user space into the viewport the canvas was drawn in.
  *
  * pdf.js reports `item.transform` in unrotated page space. The viewport's own 6-number
- * matrix (`Util.transform` in pdf.js) includes `/Rotate`, so the corners of the run become
- * the axis-aligned box the overlay
- * paints. Without that multiply, a 90° page places covers off the canvas while the toolbar
- * still says the page is translated.
+ * matrix (`Util.transform` in pdf.js) includes `/Rotate`. The run's transformed corners
+ * define the overlay's axis-aligned box. Without the viewport transform, a rotated page
+ * can place covers outside the canvas.
  *
  * Line grouping keys off the baseline perpendicular to the writing direction *after* that
  * rotation: `/Rotate 90` and `/Rotate 270` put a column of body lines on the same `origin.y`,
@@ -239,7 +238,8 @@ export function placeTextItem(
   viewport: PdfViewport,
 ): { box: Box; baseline: number; orientation: number; size: number; displayed: number } {
   const [a = 1, b = 0, c = 0, d = 0, e = 0, f = 0] = item.transform;
-  const height = Math.hypot(c, d) || item.height || 1;
+  const emSize = Math.hypot(c, d);
+  const height = emSize || item.height || 1;
   const orientation = orientationOf(a, b);
   const matrix =
     viewport.transform && viewport.transform.length >= 6
@@ -248,11 +248,13 @@ export function placeTextItem(
   const sideways = orientation === 90 || orientation === 270;
   // pdf.js reports the run width along its writing direction. A sideways stamp's
   // advance follows the text matrix, while the em extends across the stamp.
-  const advance = item.width / (Math.hypot(a, b) || 1);
+  const directionSize = Math.hypot(a, b) || 1;
+  const advance = item.width / directionSize;
   const alongX = sideways ? a * advance : item.width;
   const alongY = sideways ? b * advance : 0;
-  const emX = sideways ? c : 0;
-  const emY = sideways && (c !== 0 || d !== 0) ? d : height;
+  // With no em vector, use the perpendicular to the advance direction.
+  const emX = sideways ? (emSize ? c : (-b / directionSize) * height) : 0;
+  const emY = sideways ? (emSize ? d : (a / directionSize) * height) : height;
   const origin = applyViewport(matrix, e, f);
   const end = applyViewport(matrix, e + alongX, f + alongY);
   const top = applyViewport(matrix, e + emX, f + emY);
