@@ -1109,6 +1109,49 @@ describe('page session', () => {
     expect(late.textContent).toContain('訳:');
   });
 
+  it('keeps later row usernames untranslated when a warm description is adopted during the scan', async () => {
+    document.documentElement.lang = 'en';
+    // The description exceeds the 60-char data-cell limit, but its warm translation
+    // fits, so later rows must be re-judged as data once the first row adopts it.
+    const description =
+      'The harbour office logs every crossing and publishes the delays each month.';
+    const adopted = '毎月の遅延を公表します。';
+    expect(description.length).toBeGreaterThan(60);
+    expect(adopted.length).toBeLessThanOrEqual(60);
+    document.body.innerHTML = `<p>${description}</p>`;
+    const requested: string[] = [];
+    const session = start(
+      document,
+      immediate((text) => {
+        requested.push(text);
+        return text === description ? adopted : `訳:${text}`;
+      }),
+      { reveal: 'stream' },
+    );
+
+    await session.translate();
+    await session.whenIdle();
+    expect(document.querySelector('p')?.textContent).toBe(adopted);
+    requested.length = 0;
+    const row = (first: string, second: string) =>
+      `<li style="display: grid; grid-template-columns: 1fr 8rem">` +
+      `<span style="display: block">${first}</span><span style="display: block">${second}</span></li>`;
+    document.body.insertAdjacentHTML(
+      'beforeend',
+      `<ul>${row(description, '1')}${row('2', 'orange')}${row('3', 'banana')}</ul>`,
+    );
+    await vi.waitFor(() => {
+      expect(document.querySelector('li span')?.textContent).toBe(adopted);
+    });
+    await session.whenIdle();
+    const rows = [...document.querySelectorAll('li')];
+    expect(requested).not.toContain(description);
+    expect(requested).not.toContain('orange');
+    expect(requested).not.toContain('banana');
+    expect(rows[1]?.querySelectorAll('span')[1]?.textContent).toBe('orange');
+    expect(rows[2]?.querySelectorAll('span')[1]?.textContent).toBe('banana');
+  });
+
   it('requests and paints the main paragraph before model-card tags and chrome', async () => {
     document.documentElement.lang = 'en';
     document.body.innerHTML =

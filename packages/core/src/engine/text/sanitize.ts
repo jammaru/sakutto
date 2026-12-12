@@ -49,6 +49,20 @@
 
 export type SanitizeMode = 'careful' | 'aggressive';
 
+/**
+ * Fast path for `sanitizeTranslationInput`: text made only of printable ASCII,
+ * LF, common punctuation, Japanese kana/kanji and Hangul syllables needs none
+ * of the per-code-point policy below. None of those characters is remapped
+ * (no TAB/CR, no Zs space such as U+3000), dropped (no C0/C1, private use,
+ * joiner, bidi, variation selector, tag or default-ignorable) or conditional,
+ * so the NFC normalization the full path starts with is the whole result.
+ * The allowlist is tested as its complement, which avoids end-anchor
+ * pitfalls; anything else — controls, invisibles, astral characters (emoji,
+ * tags) and lone surrogates — falls through to the full path unchanged.
+ */
+const SANITIZE_FASTPATH_DISALLOWED =
+  /[^\n -\u007e\u2013\u2014\u2018-\u201d\u2026\u3001-\u3002\u3005\u3040-\u309f\u30a0-\u30ff\u31f0-\u31ff\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\uac00-\ud7a3]/u;
+
 const JOINING_LETTER =
   /\p{Script=Arabic}|\p{Script=Syriac}|\p{Script=Thaana}|\p{Script=Nko}|\p{Script=Mongolian}|\p{Script=Phags_Pa}|\p{Script=Manichaean}|\p{Script=Psalter_Pahlavi}|\p{Script=Adlam}|\p{Script=Hanifi_Rohingya}|\p{Script=Hebrew}|\p{Script=Mandaic}|\p{Script=Samaritan}|\p{Script=Yezidi}|\p{Script=Devanagari}|\p{Script=Bengali}|\p{Script=Gurmukhi}|\p{Script=Gujarati}|\p{Script=Oriya}|\p{Script=Tamil}|\p{Script=Telugu}|\p{Script=Kannada}|\p{Script=Malayalam}|\p{Script=Sinhala}|\p{Script=Myanmar}|\p{Script=Khmer}|\p{Script=Tibetan}|\p{Script=Limbu}|\p{Script=Tai_Le}|\p{Script=New_Tai_Lue}|\p{Script=Tai_Tham}|\p{Script=Tai_Viet}|\p{Script=Balinese}|\p{Script=Javanese}|\p{Script=Sundanese}|\p{Script=Cham}|\p{Script=Lepcha}|\p{Script=Buginese}|\p{Script=Tagalog}|\p{Script=Hanunoo}|\p{Script=Buhid}|\p{Script=Tagbanwa}|\p{Script=Rejang}|\p{Script=Batak}|\p{Script=Brahmi}|\p{Script=Kaithi}|\p{Script=Sharada}|\p{Script=Takri}|\p{Script=Khojki}|\p{Script=Khudawadi}|\p{Script=Mahajani}|\p{Script=Modi}|\p{Script=Grantha}|\p{Script=Newa}|\p{Script=Dogra}|\p{Script=Nandinagari}|\p{Script=Gunjala_Gondi}|\p{Script=Masaram_Gondi}|\p{Script=Wancho}|\p{Script=Dives_Akuru}|\p{Script=Nyiakeng_Puachue_Hmong}/u;
 
@@ -418,6 +432,7 @@ function needsJoinerTables(text: string): boolean {
  * Does not collapse newlines or placeholder tags.
  */
 export function sanitizeTranslationInput(text: string, mode: SanitizeMode = 'careful'): string {
+  if (!SANITIZE_FASTPATH_DISALLOWED.test(text)) return text.normalize('NFC');
   const normalized = stripLoneSurrogates(text.replace(/\r\n?/gu, '\n')).normalize('NFC');
   const points = toPoints(normalized);
   // Neighbor tables are omitted when there is no ZWJ/ZWNJ and no `<i` placeholder.

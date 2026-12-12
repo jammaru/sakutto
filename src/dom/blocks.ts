@@ -578,12 +578,12 @@ const PROSE_ROW_TAGS: ReadonlySet<string> = new Set([
  * cell's content is often wrapped (`a > span > span` on a ranking row) and every wrapper
  * still belongs to the same column.
  */
-export function isDataRowCell(element: Element): boolean {
+export function isDataRowCell(element: Element, cache?: RepeatedRowCache): boolean {
   let node: Element | null = element;
   for (let depth = 0; node !== null && depth < MAX_CELL_DEPTH; depth += 1) {
     const row: Element | null = node.parentElement;
     if (!row) return false;
-    if (isRepeatedRow(row)) return true;
+    if (isRepeatedRow(row, cache)) return true;
     node = row;
   }
   return false;
@@ -592,6 +592,36 @@ export function isDataRowCell(element: Element): boolean {
 /** How far above a cell its wrapping markup may sit and still count as the same column. */
 const MAX_CELL_DEPTH = 3;
 
+export interface RepeatedRowCache {
+  groups: WeakMap<Element, Map<string, boolean>>;
+  prose: WeakMap<Element, boolean>;
+}
+
+/** Repeated cell texts plus the cache that produced them, for one block walk. */
+interface RepeatedRows {
+  cells: ReadonlySet<string>;
+  cache: RepeatedRowCache;
+}
+
+export function newRepeatedRowCache(): RepeatedRowCache {
+  return { groups: new WeakMap(), prose: new WeakMap() };
+}
+
+/**
+ * Drops every group and prose verdict memoized in `cache`, in place on the same object.
+ *
+ * A scan that yields between slices lets the page paint, and a paint or SPA navigation can
+ * append the row that qualifies a group — or lengthen a cell — while the walk is paused.
+ * Verdicts memoized before that yield would then misclassify the rows the walk reaches next.
+ * `WeakMap` has no clear, so both maps are replaced on the cache object the live walk and
+ * segment builder already hold. The repeated-cell snapshot is held by the walk separately
+ * and is deliberately kept: only the per-row verdicts above go stale across a yield.
+ */
+export function resetRepeatedRowCache(cache: RepeatedRowCache): void {
+  cache.groups = new WeakMap();
+  cache.prose = new WeakMap();
+}
+
 /**
  * Three or more sibling rows of the same tag, each showing a handful of short values.
  *
@@ -599,24 +629,48 @@ const MAX_CELL_DEPTH = 3;
  * sibling elements with the same tag, but a card holds a heading and a paragraph — copy a
  * reader wants translated — while a ranking row holds `antfu`, `Japan`, `TypeScript`. Only
  * the latter is a data row, and only there is a cell's text a value to skip.
+ *
+ * The group verdict depends only on the parent and tag, so a scan caches it (and each
+ * row's prose-markup verdict) instead of rescanning siblings for every candidate. The
+ * candidate's own checks stay per row. Standalone callers pass no cache and allocate none.
  */
-function isRepeatedRow(row: Element): boolean {
+function isRepeatedRow(row: Element, cache?: RepeatedRowCache): boolean {
   const list = row.parentElement;
   if (!list || row.children.length < DATA_ROW_MIN_CELLS) return false;
   if (PROSE_ROW_TAGS.has(row.localName)) return false;
-  if (isProseMarkup(row)) return false;
+  if (cachedProseMarkup(row, cache)) return false;
+  if (!cache) return groupPasses(list, row.localName);
 
+  let byTag = cache.groups.get(list);
+  const cached = byTag?.get(row.localName);
+  if (cached !== undefined) return cached;
+  const passes = groupPasses(list, row.localName, cache);
+  if (!byTag) {
+    byTag = new Map();
+    cache.groups.set(list, byTag);
+  }
+  byTag.set(row.localName, passes);
+  return passes;
+}
+
+/** True when at least `DATA_ROW_MIN_ROWS` siblings of the tag show only short values. */
+function groupPasses(list: Element, localName: string, cache?: RepeatedRowCache): boolean {
   let rows = 0;
   for (const sibling of list.children) {
-    if (sibling.localName !== row.localName) continue;
-    if (PROSE_ROW_TAGS.has(sibling.localName)) continue;
-    if (sibling.children.length < DATA_ROW_MIN_CELLS) continue;
-    if (isProseMarkup(sibling)) continue;
-    if (!showsOnlyValues(sibling)) continue;
+    if (sibling.localName !== localName || sibling.children.length < DATA_ROW_MIN_CELLS) continue;
+    if (cachedProseMarkup(sibling, cache) || !showsOnlyValues(sibling)) continue;
     rows += 1;
     if (rows >= DATA_ROW_MIN_ROWS) return true;
   }
   return false;
+}
+
+function cachedProseMarkup(row: Element, cache?: RepeatedRowCache): boolean {
+  const cached = cache?.prose.get(row);
+  if (cached !== undefined) return cached;
+  const value = isProseMarkup(row);
+  cache?.prose.set(row, value);
+  return value;
 }
 
 /**
@@ -717,9 +771,13 @@ function cellValue(element: Element): string {
 }
 
 export function repeatedCellTexts(root: ParentNode): ReadonlySet<string> {
+  return repeatedCellTextsIn(root, newRepeatedRowCache());
+}
+
+function repeatedCellTextsIn(root: ParentNode, cache: RepeatedRowCache): ReadonlySet<string> {
   const counts = new Map<string, number>();
   for (const row of root.querySelectorAll('*')) {
-    if (!isRepeatedRow(row)) continue;
+    if (!isRepeatedRow(row, cache)) continue;
     for (const cell of row.children) {
       const text = cellValue(cell);
       if (text.length === 0 || text.length > 60) continue;
@@ -852,6 +910,7 @@ type WalkContext = 'flow' | 'item' | 'row';
 export function* eachTranslatableBlock(
   root: ParentNode,
   githubCodeCommentsOnly = true,
+  rowCache?: RepeatedRowCache,
 ): Generator<Element> {
   const doc = root.nodeType === Node.DOCUMENT_NODE ? (root as Document) : root.ownerDocument;
   const start = root === doc ? doc.documentElement : root;
@@ -859,13 +918,14 @@ export function* eachTranslatableBlock(
   const protectCode = githubCodeCommentsOnly && isGitHubCodeFileView(doc);
   const probe = new VisibilityProbe(start instanceof Element ? start : null);
   const layout = new LayoutProbe();
-  const repeatedCells = repeatedCellTexts(start);
+  const cache = rowCache ?? newRepeatedRowCache();
+  const repeatedRows: RepeatedRows = { cells: repeatedCellTextsIn(start, cache), cache };
   if (start instanceof Element) {
-    yield* visitBlock(start, probe, layout, 'flow', repeatedCells, protectCode);
+    yield* visitBlock(start, probe, layout, 'flow', repeatedRows, protectCode);
     return;
   }
   for (const child of start.children) {
-    yield* visitBlock(child, probe, layout, 'flow', repeatedCells, protectCode);
+    yield* visitBlock(child, probe, layout, 'flow', repeatedRows, protectCode);
   }
 }
 
@@ -925,7 +985,7 @@ function* visitBlock(
   probe: VisibilityProbe,
   layout: LayoutProbe,
   context: WalkContext,
-  repeatedCells: ReadonlySet<string>,
+  repeatedRows: RepeatedRows,
   githubCodeCommentsOnly: boolean,
 ): Generator<Element> {
   if (probe.excluded(element) || isAriaHiddenLeaf(element)) return;
@@ -947,7 +1007,7 @@ function* visitBlock(
     // Walk through unknown wrappers to find the viewer or page UI, but never
     // collect their text or fold their child nodes into a translation.
     for (const child of element.children) {
-      yield* visitBlock(child, probe, layout, 'flow', repeatedCells, githubCodeCommentsOnly);
+      yield* visitBlock(child, probe, layout, 'flow', repeatedRows, githubCodeCommentsOnly);
     }
     return;
   }
@@ -958,7 +1018,7 @@ function* visitBlock(
   // a table header reads as UI copy, not as data.
   if (context === 'row') {
     const text = cellValue(element);
-    if (isDataValueText(text) || repeatedCells.has(text)) return;
+    if (isDataValueText(text) || repeatedRows.cells.has(text)) return;
   }
 
   const elementItems = layout.itemContainer(element);
@@ -967,7 +1027,7 @@ function* visitBlock(
     // is checked below, and a hidden wrapper hides the blocks inside it, so probing the
     // wrappers too would repeat the same ancestor walk for every level of a component tree.
     for (const child of element.children) {
-      yield* visitBlock(child, probe, layout, 'flow', repeatedCells, githubCodeCommentsOnly);
+      yield* visitBlock(child, probe, layout, 'flow', repeatedRows, githubCodeCommentsOnly);
     }
     return;
   }
@@ -978,7 +1038,7 @@ function* visitBlock(
   // text node. The structure is a stronger signal than the computed display, because the
   // display can come from a stylesheet that is injected later or is not readable at all,
   // and the cost of being wrong here is the reported layout collapse.
-  const repeated = isRepeatedRow(element);
+  const repeated = isRepeatedRow(element, repeatedRows.cache);
   const items = elementItems || repeated;
   const rows = context === 'row' || repeated;
   if (!items && !hasSlotDescendant(element, probe, layout)) {
@@ -1012,7 +1072,7 @@ function* visitBlock(
       probe,
       layout,
       'item',
-      repeatedCells,
+      repeatedRows,
       githubCodeCommentsOnly,
     );
     return;
@@ -1026,7 +1086,7 @@ function* visitBlock(
 
   const childContext: WalkContext = rows ? 'row' : items ? 'item' : 'flow';
   for (const child of element.children) {
-    yield* visitBlock(child, probe, layout, childContext, repeatedCells, githubCodeCommentsOnly);
+    yield* visitBlock(child, probe, layout, childContext, repeatedRows, githubCodeCommentsOnly);
   }
 }
 
@@ -1042,7 +1102,7 @@ function* visitUnfoldedDescendants(
   probe: VisibilityProbe,
   layout: LayoutProbe,
   context: WalkContext,
-  repeatedCells: ReadonlySet<string>,
+  repeatedRows: RepeatedRows,
   githubCodeCommentsOnly: boolean,
 ): Generator<Element> {
   // Mirror `buildFrame`: non-block children fold into `parent` when `parent` owns direct
@@ -1052,7 +1112,7 @@ function* visitUnfoldedDescendants(
   const foldChildren = ownsText(parent);
   for (const child of parent.children) {
     if (githubCodeCommentsOnly && isGitHubCodeRegion(child)) {
-      yield* visitBlock(child, probe, layout, context, repeatedCells, githubCodeCommentsOnly);
+      yield* visitBlock(child, probe, layout, context, repeatedRows, githubCodeCommentsOnly);
       continue;
     }
     if (isSkipped(child, probe)) continue;
@@ -1061,7 +1121,7 @@ function* visitUnfoldedDescendants(
       !(child.shadowRoot && child.childNodes.length === 0) &&
       (foldChildren || layout.inline(child));
     if (!folded) {
-      yield* visitBlock(child, probe, layout, context, repeatedCells, githubCodeCommentsOnly);
+      yield* visitBlock(child, probe, layout, context, repeatedRows, githubCodeCommentsOnly);
     } else {
       if (probe.skipped(child)) continue;
       yield* visitUnfoldedDescendants(
@@ -1069,7 +1129,7 @@ function* visitUnfoldedDescendants(
         probe,
         layout,
         'flow',
-        repeatedCells,
+        repeatedRows,
         githubCodeCommentsOnly,
       );
     }

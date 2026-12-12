@@ -15,8 +15,6 @@ const EXTENDED_PICTOGRAPHIC = /\p{Extended_Pictographic}/u;
 const BYTE_FALLBACK_TOKENS = 8;
 const BMP_SYMBOL_TOKENS = 1;
 
-const ASCII_DIGIT = /[0-9]/u;
-const ASCII_PUNCTUATION = /[!-/:-@[-`{-~]/u;
 /**
  * A number comes back as it went in, and the tokenizer spends a token on every digit and on
  * most punctuation marks (1.00 and 0.83 per character, measured). At the quarter token of a
@@ -129,29 +127,56 @@ interface SourceCount {
 }
 
 function countSource(text: string): SourceCount {
-  const characters = [...text];
-  const points = characters.map((character) => character.codePointAt(0) ?? 0);
   const hanTokens = KANA.test(text) ? 0.5 : HAN_WITHOUT_KANA_TOKENS;
   let letters = 0;
   let verbatim = 0;
 
-  for (let index = 0; index < characters.length; index += 1) {
-    const character = characters[index]!;
-    if (WHITESPACE.test(character)) continue;
-    const point = points[index]!;
-    const previous = index > 0 ? points[index - 1] : undefined;
-    const next = index + 1 < points.length ? points[index + 1] : undefined;
-    if (point > 0xffff) verbatim += BYTE_FALLBACK_TOKENS;
-    else if (point === 0x200d && (isEmojiLike(previous) || isEmojiLike(next))) {
-      verbatim += BYTE_FALLBACK_TOKENS;
-    } else if (point === 0xfe0f && isEmojiLike(previous)) verbatim += BYTE_FALLBACK_TOKENS;
-    else if (next === 0xfe0f && isEmojiLike(point)) verbatim += BYTE_FALLBACK_TOKENS;
-    else if (HAN.test(character)) letters += hanTokens;
-    else if (CJK_CHARACTER.test(character)) letters += 0.5;
-    else if (ASCII_DIGIT.test(character)) verbatim += DIGIT_TOKENS;
-    else if (ASCII_PUNCTUATION.test(character)) verbatim += PUNCTUATION_TOKENS;
-    else if (EXTENDED_PICTOGRAPHIC.test(character)) verbatim += BMP_SYMBOL_TOKENS;
-    else letters += 0.25;
+  // One streaming pass: `previous` is the last code point seen (whitespace
+  // included, as before) and `offset` its UTF-16 start, so the next code
+  // point is read lazily with `codePointAt` only where a branch needs it.
+  let previous: number | undefined;
+  let offset = 0;
+  for (const character of text) {
+    const point = character.codePointAt(0) ?? 0;
+    const nextOffset = offset + character.length;
+    // `\s` in ASCII is only TAB–CR and space; the rest is tested as before.
+    const whitespace =
+      point === 0x20 ||
+      (point >= 0x09 && point <= 0x0d) ||
+      (point > 0x7f && point <= 0xffff && WHITESPACE.test(character));
+    if (!whitespace) {
+      if (point > 0xffff) verbatim += BYTE_FALLBACK_TOKENS;
+      else if (
+        point === 0x200d &&
+        (isEmojiLike(previous) || isEmojiLike(text.codePointAt(nextOffset)))
+      ) {
+        verbatim += BYTE_FALLBACK_TOKENS;
+      } else if (point === 0xfe0f && isEmojiLike(previous)) verbatim += BYTE_FALLBACK_TOKENS;
+      else if (
+        nextOffset < text.length &&
+        text.charCodeAt(nextOffset) === 0xfe0f &&
+        isEmojiLike(point)
+      ) {
+        verbatim += BYTE_FALLBACK_TOKENS;
+      } else if (point < 0x80) {
+        // The ASCII digit and punctuation ranges, without the regexes. ASCII
+        // is never Han, CJK or extended pictographic, so this is the same chain.
+        if (point >= 0x30 && point <= 0x39) verbatim += DIGIT_TOKENS;
+        else if (
+          (point >= 0x21 && point <= 0x2f) ||
+          (point >= 0x3a && point <= 0x40) ||
+          (point >= 0x5b && point <= 0x60) ||
+          (point >= 0x7b && point <= 0x7e)
+        ) {
+          verbatim += PUNCTUATION_TOKENS;
+        } else letters += 0.25;
+      } else if (HAN.test(character)) letters += hanTokens;
+      else if (CJK_CHARACTER.test(character)) letters += 0.5;
+      else if (EXTENDED_PICTOGRAPHIC.test(character)) verbatim += BMP_SYMBOL_TOKENS;
+      else letters += 0.25;
+    }
+    previous = point;
+    offset = nextOffset;
   }
 
   return { letters, verbatim };
