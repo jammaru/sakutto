@@ -347,6 +347,85 @@ describe('PdfReader viewport observer', () => {
     document.body.replaceChildren();
   });
 
+  it('can prefetch forward after inspecting an unparsed reference on the previous page', async () => {
+    vi.stubGlobal('IntersectionObserver', FakeIntersectionObserver);
+    vi.stubGlobal('ResizeObserver', FakeResizeObserver);
+    vi.stubGlobal('innerHeight', 400);
+    stubCanvas();
+
+    let focused = 2;
+    const bounds = vi
+      .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+      .mockImplementation(function (this: HTMLElement) {
+        return viewportRect(this.dataset.page === String(focused) ? 20 : 3000);
+      });
+    const idleCallbacks: Array<() => void> = [];
+    vi.stubGlobal('requestIdleCallback', (callback: () => void) => idleCallbacks.push(callback));
+    const previous = Promise.withResolvers<void>();
+    const later = Promise.withResolvers<void>();
+    const extracted: number[] = [];
+    const document_: PdfDocument = {
+      numPages: 6,
+      getPage: async (number) => ({
+        ...fakePage({ count: 0 }),
+        getTextContent: async () => {
+          extracted.push(number);
+          if (number === 2) await previous.promise;
+          if (number === 5) await later.promise;
+          const text =
+            number === 2
+              ? '[53] A. Example, “What matters'
+              : number === 3
+                ? 'in learning from demonstrations,” in Conference on Robot Learning, 2021.'
+                : '';
+          return {
+            items: text
+              ? [
+                  {
+                    str: text,
+                    transform: [10, 0, 0, 10, 12, number === 2 ? 20 : 257],
+                    width: 176,
+                    height: 10,
+                    fontName: 'F1',
+                  },
+                ]
+              : [],
+            styles: {},
+          };
+        },
+      }),
+      getMetadata: async () => null,
+      destroy: async () => undefined,
+    };
+    const root = document.createElement('div');
+    document.body.append(root);
+    const reader = new PdfReader(root, geometries(6), {
+      document: document_,
+      engine: silentEngine,
+      labels,
+      targetLanguage: 'ja',
+      form: 'plain',
+      onProgress: () => undefined,
+    });
+    try {
+      reader.start();
+      await vi.waitFor(() => expect(extracted).toEqual([3, 2]));
+      // While the previous page is being inspected, jump past the next page.
+      focused = 4;
+      intersect(pageHost(root, focused));
+      previous.resolve();
+      await vi.waitFor(() => expect(extracted).toContain(5));
+      expect(idleCallbacks).toHaveLength(1);
+      idleCallbacks[0]?.();
+      await vi.waitFor(() => expect(extracted).toEqual([3, 2, 5, 4]));
+    } finally {
+      reader.destroy();
+      previous.resolve();
+      later.resolve();
+      bounds.mockRestore();
+    }
+  });
+
   it('observes the window, not #pages, and redraws visible pages on resize', async () => {
     vi.stubGlobal('IntersectionObserver', FakeIntersectionObserver);
     vi.stubGlobal('ResizeObserver', FakeResizeObserver);

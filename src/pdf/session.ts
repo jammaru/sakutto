@@ -795,7 +795,10 @@ export class PdfSession {
       );
     if (head?.state !== 'done') return;
     if (painted && head.intentionallyKept) this.paintReferenceHead(head, ref.headPage, ref.authors);
-    else if (!painted && !head.intentionallyKept) this.keepOriginal(head);
+    else if (!painted && !head.intentionallyKept) {
+      this.keepOriginal(head);
+      this.overlapDirty.add(ref.headPage);
+    }
   }
 
   private async run(job: Job, signal: AbortSignal, generation: number): Promise<void> {

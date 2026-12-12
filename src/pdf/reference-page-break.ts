@@ -18,7 +18,7 @@ export function referenceHead(layout: PageLayout): LayoutBlock | undefined {
   if (
     proseAtEdge(block) &&
     block.box.y + block.box.height >= layout.pageHeight * 0.88 &&
-    /^\[\d+\]\s+[^"“”「」]+,\s*(?:"[^"]+|“[^“”]+|「[^「」]+)$/u.test(block.text)
+    /^\[\d+\]\s+[^"“”「」]+,\s*(?:"[^"]*|“[^“”]*|「[^「」]*)$/u.test(block.text)
   ) {
     return block;
   }
@@ -29,7 +29,7 @@ export function referenceTail(layout: PageLayout): LayoutBlock | undefined {
   if (
     proseAtEdge(block) &&
     block.box.y <= layout.pageHeight * 0.15 &&
-    /^\p{L}/u.test(block.text) &&
+    /^[\p{L}\p{N}(]/u.test(block.text) &&
     /["”」]/u.test(block.text)
   ) {
     return block;
@@ -41,8 +41,13 @@ export function joinPageReference(
   tail: LayoutBlock,
 ): { reference: ReferenceTitle; authors: string } | null {
   if (Math.abs(head.fontSize - tail.fontSize) > 0.75) return null;
-  const split = splitQuotedReferenceTitle(head.text + ' ' + tail.text);
-  if (!split || split.before.length + split.title.length <= head.text.length) return null;
+  // Use the same dehyphenation rule as a line break inside a bibliography entry.
+  const dehyphenate = /[-‐‑]$/u.test(head.text) && /^\p{Ll}/u.test(tail.text);
+  const start = dehyphenate ? head.text.slice(0, -1) : head.text;
+  const separator = dehyphenate || /["“「]$/u.test(start) ? '' : ' ';
+  const split = splitQuotedReferenceTitle(start + separator + tail.text);
+  if (!split || split.before.length + split.title.length <= start.length + separator.length)
+    return null;
   const opening = /["“「]\s*$/u.exec(split.before);
   if (!opening) return null;
   // A pair uses the existing title-only path. Keep the ordinary per-page behavior when

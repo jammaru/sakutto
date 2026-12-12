@@ -1289,13 +1289,13 @@ export class PdfReader {
     if (!head && !tail) return;
     const references = new Map<LayoutBlock, PageReferencePart>();
     if (head) {
-      const next = await this.referenceNeighbour(index + 1);
+      const next = await this.referenceNeighbour(index + 1, index);
       const continuation = next && referenceTail(next);
       const pair = continuation && joinPageReference(head, continuation);
       if (pair) references.set(head, { ...pair, part: 'head', headPage: index });
     }
     if (tail) {
-      const previous = await this.referenceNeighbour(index - 1);
+      const previous = await this.referenceNeighbour(index - 1, index);
       const start = previous && referenceHead(previous);
       const pair = start && joinPageReference(start, tail);
       if (pair) references.set(tail, { ...pair, part: 'tail', headPage: index - 1 });
@@ -1303,8 +1303,11 @@ export class PdfReader {
     return references;
   }
 
-  private async referenceNeighbour(index: number): Promise<PageLayout | undefined> {
-    if (index < 0 || index >= this.document.numPages) return;
+  private async referenceNeighbour(
+    index: number,
+    current: number,
+  ): Promise<PageLayout | undefined> {
+    if (this.destroyed || index < 0 || index >= this.document.numPages) return;
     const layout = this.pageElements.get(index)?.layout;
     if (layout) return layout;
     try {
@@ -1315,8 +1318,9 @@ export class PdfReader {
               page,
               extracted: await extractPage(page, index, this.ops),
             }));
-      this.prefetch ??= { index, task };
+      if (index === current + 1 && !this.parsed.has(index)) this.prefetch ??= { index, task };
       const { extracted } = await task;
+      if (this.destroyed) return;
       const { lines, figures, width, height } = extracted;
       if (this.ocr && shouldRunPdfOcr(lines, figures, width, height)) return;
       return layoutPage(lines, withoutPageBackground(figures, width, height), {

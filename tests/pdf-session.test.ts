@@ -185,6 +185,34 @@ describe('cross-page references', () => {
     },
   );
 
+  it.each([
+    ['Self-super-', 'vised learning', 'Self-supervised learning'],
+    ['Self-super‐', 'vised learning', 'Self-supervised learning'],
+    ['Learning for', '3D scene reconstruction', 'Learning for 3D scene reconstruction'],
+    ['Learning from humans', '(extended abstract)', 'Learning from humans (extended abstract)'],
+    ['', 'Learning from humans', 'Learning from humans'],
+  ])('joins a title ending in "%s" with "%s"', (headText, tailText, title) => {
+    const before = layoutOf('');
+    const after = layoutOf('');
+    before.blocks = [
+      block('[53] A. Example, “' + headText, { box: { x: 40, y: 724, width: 220, height: 24 } }),
+    ];
+    after.blocks = [
+      block(tailText + ',” in Conference on Robot Learning, 2021.', {
+        box: { x: 40, y: 50, width: 220, height: 24 },
+      }),
+    ];
+    const head = referenceHead(before);
+    const tail = referenceTail(after);
+    expect(head).toBe(before.blocks[0]);
+    expect(tail).toBe(after.blocks[0]);
+    if (!head || !tail) throw new Error('Missing reference fragments');
+    expect(joinPageReference(head, tail)).toMatchObject({
+      authors: '[53] A. Example,',
+      reference: { title, before: '“', after: ',” in Conference on Robot Learning, 2021.' },
+    });
+  });
+
   it('rejects a continuation without bibliographic details', () => {
     expect(
       joinPageReference(
