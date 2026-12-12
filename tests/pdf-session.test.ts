@@ -10,6 +10,7 @@ import {
   type PdfEngine,
 } from '@/pdf/session';
 import { translationEchoesSource } from '@/pdf/language';
+import { joinPageReference, referenceHead, referenceTail } from '@/pdf/reference-page-break';
 import { abortError } from '@sakutto/core/engine/errors';
 import {
   MAX_PRIORITY,
@@ -93,6 +94,134 @@ function engineOf(
 ): PdfEngine {
   return { translate };
 }
+
+describe('cross-page references', () => {
+  const first = '[53] A. Example, “What matters';
+  const continuation =
+    'in learning from human demonstrations,” in Conference on Robot Learning, 2021.';
+  const fullTitle = 'What matters in learning from human demonstrations';
+
+  it.each(['head first', 'tail first', 'translation failure'] as const)(
+    'keeps the two fragments consistent when the %s',
+    async (order) => {
+      const lower = { x: 40, y: 724, width: 220, height: 24 };
+      const upper = { x: 40, y: 50, width: 220, height: 24 };
+      const before = { ...layoutOf(first), blocks: [block(first, { box: lower, room: lower })] };
+      const after = {
+        ...layoutOf(continuation),
+        blocks: [block(continuation, { box: upper, room: upper })],
+        pageIndex: 1,
+      };
+      const head = referenceHead(before);
+      const tail = referenceTail(after);
+      expect(head).toBe(before.blocks[0]);
+      expect(tail).toBe(after.blocks[0]);
+      if (!head || !tail) throw new Error('Missing reference fragments');
+      const pair = joinPageReference(head, tail);
+      expect(pair?.reference.title).toBe(fullTitle);
+      if (!pair) throw new Error('Missing reference pair');
+
+      const requested: string[] = [];
+      const session = sessionOf(
+        engineOf(async function* (segments) {
+          for (const { id, text } of segments) {
+            requested.push(text);
+            yield {
+              id,
+              final: order === 'translation failure' ? text : '人の実演から学ぶ際に重要なこと',
+            };
+          }
+        }),
+      );
+      const registerHead = () => {
+        session.addPage(
+          0,
+          before,
+          before.pageHeight,
+          new Map([[head, { ...pair, part: 'head', headPage: 0 }]]),
+        );
+      };
+      const registerTail = () => {
+        session.addPage(
+          1,
+          after,
+          after.pageHeight,
+          new Map([[tail, { ...pair, part: 'tail', headPage: 0 }]]),
+        );
+      };
+      try {
+        if (order === 'tail first') {
+          registerTail();
+          await waitFor(() => session.pageBlocks(1).every(isPdfBlockSettled));
+          registerHead();
+        } else {
+          registerHead();
+          await waitFor(() => session.pageBlocks(0).every(isPdfBlockSettled));
+          expect(session.pageBlocks(0)[0]).toMatchObject({ translation: '', paint: false });
+          registerTail();
+        }
+        await waitFor(() =>
+          [...session.pageBlocks(0), ...session.pageBlocks(1)].every(isPdfBlockSettled),
+        );
+        if (order === 'translation failure') {
+          expect(requested.length).toBeGreaterThan(0);
+          expect(requested.every((request) => request === fullTitle)).toBe(true);
+          expect(session.pageBlocks(0)[0]).toMatchObject({ translation: '', paint: false });
+          expect(session.pageBlocks(1)[0]).toMatchObject({ state: 'failed', paint: false });
+        } else {
+          expect(requested).toEqual([fullTitle]);
+          expect(session.pageBlocks(0)[0]).toMatchObject({
+            translation: '[53] A. Example,',
+            paint: true,
+          });
+          expect(session.pageBlocks(1)[0]).toMatchObject({
+            translation: '“人の実演から学ぶ際に重要なこと,” in Conference on Robot Learning, 2021.',
+            paint: true,
+          });
+        }
+      } finally {
+        session.dispose();
+      }
+    },
+  );
+
+  it.each([
+    ['Self-super-', 'vised learning', 'Self-supervised learning'],
+    ['Self-super‐', 'vised learning', 'Self-supervised learning'],
+    ['Learning for', '3D scene reconstruction', 'Learning for 3D scene reconstruction'],
+    ['Learning from humans', '(extended abstract)', 'Learning from humans (extended abstract)'],
+    ['', 'Learning from humans', 'Learning from humans'],
+  ])('joins a title ending in "%s" with "%s"', (headText, tailText, title) => {
+    const before = layoutOf('');
+    const after = layoutOf('');
+    before.blocks = [
+      block('[53] A. Example, “' + headText, { box: { x: 40, y: 724, width: 220, height: 24 } }),
+    ];
+    after.blocks = [
+      block(tailText + ',” in Conference on Robot Learning, 2021.', {
+        box: { x: 40, y: 50, width: 220, height: 24 },
+      }),
+    ];
+    const head = referenceHead(before);
+    const tail = referenceTail(after);
+    expect(head).toBe(before.blocks[0]);
+    expect(tail).toBe(after.blocks[0]);
+    if (!head || !tail) throw new Error('Missing reference fragments');
+    expect(joinPageReference(head, tail)).toMatchObject({
+      authors: '[53] A. Example,',
+      reference: { title, before: '“', after: ',” in Conference on Robot Learning, 2021.' },
+    });
+  });
+
+  it('rejects a continuation without bibliographic details', () => {
+    expect(
+      joinPageReference(
+        block(first),
+        block('in the following experiment,” and the results agree.'),
+      ),
+    ).toBeNull();
+  });
+});
 
 describe('PdfSession stream handling', () => {
   it.each([

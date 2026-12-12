@@ -38,6 +38,7 @@ import {
 import { protectInlineMath, restoreInlineMathWithScripts, shouldSkipInlineMath } from './protect';
 import { inlineScriptAtoms, RTL_SCRIPT_TARGETS, type InlineScriptRange } from './inline-script';
 import { isNoiseBlockText } from './prose-detect';
+import type { PageReferencePart } from './reference-page-break';
 
 /** What the reader shows about how fast the document is being translated. */
 export interface PdfRates {
@@ -48,6 +49,7 @@ export interface PdfRates {
 /** What the reader knows about one block: where it is, and what it became. */
 export interface BlockState {
   block: LayoutBlock;
+  pageReference?: PageReferencePart;
   state: 'idle' | 'queued' | 'running' | 'done' | 'failed';
   translation: string;
   scripts?: InlineScriptRange[];
@@ -364,7 +366,12 @@ export class PdfSession {
    * Registers one page's layout. Called as pages are parsed, which may be before or after the
    * reader has scrolled to them.
    */
-  addPage(index: number, layout: PageLayout, pageHeight = 0): void {
+  addPage(
+    index: number,
+    layout: PageLayout,
+    pageHeight = 0,
+    references?: ReadonlyMap<LayoutBlock, PageReferencePart>,
+  ): void {
     if (this.pages.has(index)) return;
     this.skipped.set(index, layout.skipped);
     const height = pageHeight > 0 ? pageHeight : layout.pageHeight;
@@ -375,25 +382,34 @@ export class PdfSession {
       (layout.obstacles ?? []).map((box) => ({ ...box, artwork: true })),
     );
     this.pageLanguages.set(index, pdfPageLanguage(layout.blocks));
-    const states: BlockState[] = layout.blocks.map((block) => ({
-      block,
-      state: 'idle',
-      translation: '',
-      engine: null,
-      fit: null,
-      paint: false,
-      overflow: false,
-      intentionallyKept: false,
-    }));
+    const states: BlockState[] = layout.blocks.map((block) => {
+      const pageReference = references?.get(block);
+      return {
+        block,
+        ...(pageReference ? { pageReference } : {}),
+        state: 'idle',
+        translation: '',
+        engine: null,
+        fit: null,
+        paint: false,
+        overflow: false,
+        intentionallyKept: false,
+      };
+    });
     this.pages.set(index, states);
     for (const state of states) this.enqueue(state, index);
     this.pump();
   }
 
   /** Replaces a provisional native/empty page when a delayed OCR retry succeeds. */
-  replacePage(index: number, layout: PageLayout, pageHeight = 0): void {
+  replacePage(
+    index: number,
+    layout: PageLayout,
+    pageHeight = 0,
+    references?: ReadonlyMap<LayoutBlock, PageReferencePart>,
+  ): void {
     if (!this.pages.has(index)) {
-      this.addPage(index, layout, pageHeight);
+      this.addPage(index, layout, pageHeight, references);
       return;
     }
     this.queue.remove((job) => {
@@ -402,7 +418,7 @@ export class PdfSession {
       return true;
     });
     this.pages.delete(index);
-    this.addPage(index, layout, pageHeight);
+    this.addPage(index, layout, pageHeight, references);
   }
 
   /**
@@ -576,6 +592,7 @@ export class PdfSession {
     for (const [page, states] of this.pages) {
       for (const state of states) {
         if (state.state === 'running') continue;
+        if (state.pageReference?.part === 'head') continue;
         // Prose is the point of the page: a prose block that is not painted is incomplete
         // even if it was previously marked kept. Never let an echo hide behind that flag.
         const unpaintedProse = state.block.role === 'prose' && !state.paint;
@@ -586,10 +603,12 @@ export class PdfSession {
           state.state === 'failed' ||
           (text.length > 0 &&
             translationEchoesSource(
-              state.block.text,
+              state.pageReference?.reference.title ?? state.block.text,
               text,
               this.target,
-              splitUnquotedReferenceTitle(state.block) ?? undefined,
+              state.pageReference?.reference ??
+                splitUnquotedReferenceTitle(state.block) ??
+                undefined,
             )) ||
           (state.state === 'done' && !hasDeliverableTranslation(state));
         if (!needs) continue;
@@ -741,6 +760,7 @@ export class PdfSession {
     state.overflow = false;
     state.intentionallyKept = false;
     state.state = 'failed';
+    this.syncReferenceHead(state, false);
   }
 
   /** Leave the source typesetting: same-language text, or a sentence that is mostly formula. */
@@ -752,10 +772,54 @@ export class PdfSession {
     state.overflow = false;
     state.intentionallyKept = true;
     state.state = 'done';
+    this.syncReferenceHead(state, false);
+  }
+
+  private paintReferenceHead(state: BlockState, page: number, authors: string): void {
+    state.translation = authors;
+    state.intentionallyKept = false;
+    this.layout(state, page);
+    if (!state.paint) this.keepOriginal(state);
+    else state.state = 'done';
+  }
+
+  private syncReferenceHead(state: BlockState, painted: boolean): void {
+    const ref = state.pageReference;
+    if (ref?.part !== 'tail') return;
+    const head = this.pages
+      .get(ref.headPage)
+      ?.find(
+        (entry) =>
+          entry.pageReference?.part === 'head' &&
+          entry.pageReference.reference.number === ref.reference.number,
+      );
+    if (head?.state !== 'done') return;
+    if (painted && head.intentionallyKept) this.paintReferenceHead(head, ref.headPage, ref.authors);
+    else if (!painted && !head.intentionallyKept) {
+      this.keepOriginal(head);
+      this.overlapDirty.add(ref.headPage);
+    }
   }
 
   private async run(job: Job, signal: AbortSignal, generation: number): Promise<void> {
     const { state } = job;
+    const pageReference = state.pageReference;
+    if (pageReference?.part === 'head') {
+      // Keep the original title fragment until the complete translation can be drawn
+      // on the following page. The author list does not need an engine request.
+      const tail = this.pages
+        .get(job.page + 1)
+        ?.find(
+          (entry) =>
+            entry.pageReference?.part === 'tail' && entry.pageReference.headPage === job.page,
+        );
+      if (tail?.state === 'done' && isTranslated(tail)) {
+        this.paintReferenceHead(state, job.page, pageReference.authors);
+      } else {
+        this.keepOriginal(state);
+      }
+      return;
+    }
     // OCR debris and wrapped one-glyph tails must not consume a translation request or paint a
     // hallucinated cover. The source glyphs stay visible, as with other kept-as-is blocks.
     // Whitespace-only blocks keep the existing failure path (they are not OCR debris).
@@ -769,7 +833,7 @@ export class PdfSession {
     const pageLanguage = this.pageLanguages.get(job.page) ?? null;
     const quoted = splitQuotedReferenceTitle(state.block.text);
     const unquoted = quoted ? null : splitUnquotedReferenceTitle(state.block);
-    const sourceReference = quoted ?? unquoted;
+    const sourceReference = pageReference?.reference ?? quoted ?? unquoted;
     if (isSameLanguage(sourceReference?.title ?? state.block.text, this.target, pageLanguage)) {
       this.keepOriginal(state);
       return;
@@ -784,11 +848,13 @@ export class PdfSession {
     }
     // A block longer than a paragraph is chunked here rather than in the engine, so a long
     // paragraph shows its first sentences while the rest is still decoding.
-    const reference = quoted
-      ? splitQuotedReferenceTitle(protectedText.text, quoted.number)
-      : protectedText.text === state.block.text
-        ? unquoted
-        : null;
+    const reference =
+      pageReference?.reference ??
+      (quoted
+        ? splitQuotedReferenceTitle(protectedText.text, quoted.number)
+        : protectedText.text === state.block.text
+          ? unquoted
+          : null);
     const pieces = chunkPdfTranslation(reference?.title ?? protectedText.text);
     if (pieces.length === 0) {
       this.failBlock(state);
@@ -877,7 +943,8 @@ export class PdfSession {
         } else {
           delete state.scripts;
         }
-        this.layout(state, job.page);
+        // A split reference keeps its original title until the complete translation is valid.
+        if (!pageReference) this.layout(state, job.page);
         this.noteOutput(chunk.final ?? chunk.textDelta ?? '', 1);
         this.scheduleNotify();
       }
@@ -907,8 +974,9 @@ export class PdfSession {
       this.failBlock(state);
       return;
     }
-    const sourceText = state.block.text;
-    const echoReference = reference && unquoted ? unquoted : undefined;
+    const sourceText = pageReference?.reference.title ?? state.block.text;
+    const echoReference =
+      pageReference?.reference ?? (reference && unquoted ? unquoted : undefined);
     if (translationEchoesSource(sourceText, state.translation, this.target, echoReference)) {
       // An echo of prose, a caption or a heading is a failed translation, not a deliberate
       // keep. Short prose was slipping through the word-count gate above and was counted as
@@ -1038,6 +1106,9 @@ export class PdfSession {
       if (!state) continue;
       state.paint = entry.paint;
       state.overflow = entry.overflow;
+      if (state.state === 'done' && state.pageReference?.part === 'tail') {
+        this.syncReferenceHead(state, isTranslated(state));
+      }
     }
   }
 
@@ -1052,6 +1123,7 @@ export class PdfSession {
         for (const page of pages) this.resolvePageOverlaps(page);
       }
       this.onChange();
+      if (this.overlapDirty.size > 0) this.scheduleNotify();
     });
   }
 }
