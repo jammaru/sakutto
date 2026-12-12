@@ -55,6 +55,32 @@ describe('placeTextItem', () => {
     expect(placed.baseline).toBeCloseTo(300);
   });
 
+  it.each([
+    {
+      textTransform: [0, 20, -20, 0, 38, 219],
+      box: { x: 18, y: 219, width: 20, height: 354 },
+      baseline: 38,
+      orientation: 270,
+    },
+    {
+      textTransform: [0, -20, 20, 0, 38, 573],
+      box: { x: 38, y: 219, width: 20, height: 354 },
+      baseline: 38,
+      orientation: 90,
+    },
+  ])(
+    'maps rotated text along its writing direction ($orientation°)',
+    ({ textTransform, box, baseline, orientation }) => {
+      const stamp = { ...item('arXiv stamp', 0, 0, 354, 20), transform: textTransform };
+      const viewport = { width: 612, height: 792 };
+      const expected = { box, baseline, displayed: orientation, size: 20 };
+      expect(placeTextItem(stamp, { ...viewport, transform: [1, 0, 0, -1, 0, 792] })).toMatchObject(
+        expected,
+      );
+      expect(placeTextItem(stamp, viewport)).toMatchObject(expected);
+    },
+  );
+
   it('maps a /Rotate 90 glyph onto the viewport instead of off the page', () => {
     // MediaBox 300×200, rotated 90°: viewport is 200×300. A run at (250, 40) in PDF
     // space sits near the right of the unrotated page; without the viewport matrix

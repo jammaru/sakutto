@@ -222,8 +222,8 @@ export function normalizeGlyphRun(text: string): string {
  * Maps one glyph run from PDF user space into the viewport the canvas was drawn in.
  *
  * pdf.js reports `item.transform` in unrotated page space. The viewport's own 6-number
- * matrix (`Util.transform` in pdf.js) includes `/Rotate`, so the three corners of the run
- * — origin, end of the advance, top of the em — become the axis-aligned box the overlay
+ * matrix (`Util.transform` in pdf.js) includes `/Rotate`, so the corners of the run become
+ * the axis-aligned box the overlay
  * paints. Without that multiply, a 90° page places covers off the canvas while the toolbar
  * still says the page is translated.
  *
@@ -241,22 +241,24 @@ export function placeTextItem(
   const [a = 1, b = 0, c = 0, d = 0, e = 0, f = 0] = item.transform;
   const height = Math.hypot(c, d) || item.height || 1;
   const orientation = orientationOf(a, b);
-  const matrix = viewport.transform;
-  if (!matrix || matrix.length < 6) {
-    const baseline = viewport.height - f;
-    return {
-      box: { x: e, y: baseline - height, width: item.width, height },
-      baseline,
-      orientation,
-      size: height,
-      displayed: orientation,
-    };
-  }
+  const matrix =
+    viewport.transform && viewport.transform.length >= 6
+      ? viewport.transform
+      : [1, 0, 0, -1, 0, viewport.height];
+  const sideways = orientation === 90 || orientation === 270;
+  // pdf.js reports the run width along its writing direction. A sideways stamp's
+  // advance follows the text matrix, while the em extends across the stamp.
+  const advance = item.width / (Math.hypot(a, b) || 1);
+  const alongX = sideways ? a * advance : item.width;
+  const alongY = sideways ? b * advance : 0;
+  const emX = sideways ? c : 0;
+  const emY = sideways && (c !== 0 || d !== 0) ? d : height;
   const origin = applyViewport(matrix, e, f);
-  const end = applyViewport(matrix, e + item.width, f);
-  const top = applyViewport(matrix, e, f + height);
-  const xs = [origin.x, end.x, top.x];
-  const ys = [origin.y, end.y, top.y];
+  const end = applyViewport(matrix, e + alongX, f + alongY);
+  const top = applyViewport(matrix, e + emX, f + emY);
+  const far = applyViewport(matrix, e + alongX + emX, f + alongY + emY);
+  const xs = [origin.x, end.x, top.x, far.x];
+  const ys = [origin.y, end.y, top.y, far.y];
   const left = Math.min(...xs);
   const north = Math.min(...ys);
   const displayed = orientationOf(a, b, matrix);
