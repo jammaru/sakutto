@@ -1774,4 +1774,145 @@ describe('PdfReader viewport observer', () => {
 
     reader.destroy();
   });
+
+  it('does not rewrite a finished cover when an unrelated block streams, but repaints on zoom', async () => {
+    vi.stubGlobal('IntersectionObserver', FakeIntersectionObserver);
+    vi.stubGlobal('ResizeObserver', FakeResizeObserver);
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
+      setTransform: () => undefined,
+      fillRect: () => undefined,
+      measureText: (text: string) => ({ width: text.length * 6 }),
+    } as unknown as CanvasRenderingContext2D);
+
+    let releaseSecond!: () => void;
+    const secondGate = new Promise<void>((resolve) => {
+      releaseSecond = resolve;
+    });
+    const engine: PdfEngine = {
+      async *translate(segments) {
+        for (const segment of segments) {
+          if (segment.text.includes('Second')) {
+            yield { id: segment.id, textDelta: '第二段落' };
+            await secondGate;
+            yield { id: segment.id, final: '第二段落の翻訳です。' };
+          } else {
+            yield { id: segment.id, final: '第一段落の翻訳です。' };
+          }
+        }
+      },
+    };
+    const page: PdfPage = {
+      ...fakePage({ count: 0 }),
+      getViewport: ({ scale }) => ({
+        width: 612 * scale,
+        height: 792 * scale,
+        transform: [scale, 0, 0, -scale, 0, 792 * scale],
+      }),
+      getTextContent: async () => ({
+        items: [
+          {
+            str: 'First paragraph of source text for testing.',
+            transform: [10, 0, 0, 10, 79.2, 620],
+            width: 254,
+            height: 10,
+            fontName: 'F1',
+          },
+          {
+            str: 'Second paragraph of source text for testing.',
+            transform: [10, 0, 0, 10, 79.2, 400],
+            width: 254,
+            height: 10,
+            fontName: 'F1',
+          },
+        ],
+        styles: {},
+      }),
+    };
+
+    let width = 750;
+    const root = document.createElement('div');
+    Object.defineProperty(root, 'clientWidth', { configurable: true, get: () => width });
+    document.body.append(root);
+    const reader = new PdfReader(root, [{ index: 0, width: 612, height: 792 }], {
+      document: {
+        numPages: 1,
+        getPage: async () => page,
+        getMetadata: async () => null,
+        destroy: async () => undefined,
+      },
+      engine,
+      labels,
+      targetLanguage: 'ja',
+      form: 'plain',
+      ops: {},
+      onProgress: () => undefined,
+    });
+    try {
+      reader.start();
+      const host = pageHost(root, 0);
+      intersect(host, 20);
+      const covers = (): HTMLElement[] => [...host.querySelectorAll<HTMLElement>('.sakutto-cover')];
+      const byText = (part: string): HTMLElement => {
+        const cover = covers().find((node) => node.textContent?.includes(part));
+        if (!cover) throw new Error(`expected cover containing ${part}`);
+        return cover;
+      };
+
+      // First block finishes while the second is still streaming its partial text.
+      await vi.waitFor(() => {
+        expect(byText('第一段落').dataset.state).toBe('done');
+        expect(byText('第二段落').dataset.state).toBe('running');
+        expect(byText('第二段落').textContent).toBe('第二段落');
+      });
+      const firstCover = byText('第一段落');
+      const secondCover = byText('第二段落');
+      const firstTextNode = firstCover.firstChild;
+      const secondTextNode = secondCover.firstChild;
+      expect(firstTextNode).toBeInstanceOf(Text);
+
+      // Count every DOM mutation inside the finished first cover from here on.
+      const mutations: MutationRecord[] = [];
+      const observer = new MutationObserver((records) => {
+        mutations.push(...records);
+      });
+      observer.observe(firstCover, {
+        childList: true,
+        characterData: true,
+        attributes: true,
+        subtree: true,
+      });
+
+      releaseSecond();
+
+      // The second block finishes; its own cover updates to the final text.
+      await vi.waitFor(() => {
+        expect(byText('第二段落の翻訳です。').dataset.state).toBe('done');
+      });
+      // Let MutationObserver delivery (a microtask) drain before reading the record.
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      observer.disconnect();
+
+      // Metric proof: the unchanged first block was not rewritten at all.
+      expect(firstCover.isConnected).toBe(true);
+      expect(firstCover.textContent).toBe('第一段落の翻訳です。');
+      expect(firstCover.firstChild).toBe(firstTextNode);
+      expect(mutations).toHaveLength(0);
+      expect(byText('第二段落の翻訳です。')).toBe(secondCover);
+      expect(secondCover.textContent).toBe('第二段落の翻訳です。');
+      expect(secondCover.firstChild).not.toBe(secondTextNode);
+
+      // Zoom (scale change) is a real invalidation: the same cover must repaint.
+      const fontSizeBefore = firstCover.style.fontSize;
+      width = 420;
+      resizeCallback?.([], {} as ResizeObserver);
+      await vi.waitFor(() => {
+        expect(firstCover.firstChild).not.toBe(firstTextNode);
+        expect(firstCover.style.fontSize).not.toBe(fontSizeBefore);
+      });
+      expect(firstCover.textContent).toBe('第一段落の翻訳です。');
+    } finally {
+      reader.destroy();
+      vi.restoreAllMocks();
+    }
+  });
 });

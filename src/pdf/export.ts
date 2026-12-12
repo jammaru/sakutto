@@ -1,10 +1,3 @@
-import fontkit from '@pdf-lib/fontkit';
-import {
-  concatTransformationMatrix,
-  PDFDocument,
-  popGraphicsState,
-  pushGraphicsState,
-} from 'pdf-lib';
 import type { Box } from './geometry';
 import {
   BODY_MIN_FONT_SIZE,
@@ -257,64 +250,17 @@ export function exportIncludesAllTranslations(
  * reader composited its own translated covers onto it. The bundled face is embedded only
  * for an invisible text layer so a reader can still search and copy a translation. Nothing
  * here fetches a URL or re-lays text out, so a document already on the device stays there.
+ *
+ * The writer itself is loaded lazily: this module is imported as soon as a PDF is opened, and
+ * it must not drag pdf-lib/fontkit into that first load. The dynamic import below runs only
+ * when an export is actually requested, which is the same spelling the OCR host uses for its
+ * runtime chunk, so the reader page needs no manifest or web-accessible-resource changes.
  */
 export async function buildTranslatedPdf(options: TranslatedPdfOptions): Promise<Uint8Array> {
-  const document = await PDFDocument.create();
-  document.registerFontkit(fontkit);
-  if (options.title) document.setTitle(options.title);
+  // Refuse an empty snapshot before paying for the writer's chunk at all.
   if (options.pages.length === 0) throw new Error('no pages to export');
-
-  // The whole face is embedded, rather than a runtime subset: fontkit's subsetter silently
-  // mis-maps some CJK glyphs in the faces that cover both kana and Latin. It is never used
-  // to paint a visible glyph, only to make the search layer extractable.
-  const font = await document.embedFont(options.font, { subset: false });
-
-  for (const source of options.pages) {
-    const page = document.addPage([source.width, source.height]);
-    const image = await document.embedPng(source.image);
-    page.drawImage(image, { x: 0, y: 0, width: source.width, height: source.height });
-
-    // Older snapshots carry plain search strings. Reader exports now supply the geometry of
-    // the rasterized lines, so the PDF selection can cover the same words and columns.
-    const lines: readonly ExportTextLine[] =
-      source.textLines ??
-      (source.texts ?? []).map((text, index) => ({
-        text,
-        x: 1,
-        y: Math.min(source.height - 0.5, 1 + (index % 8)),
-        size: 1,
-      }));
-    for (const line of lines) {
-      const text = line.text.trim().replace(/\s+/gu, ' ');
-      if (text.length === 0) continue;
-      try {
-        const fontWidth = font.widthOfTextAtSize(text, line.size);
-        const scale = line.width && fontWidth > 0 ? line.width / fontWidth : 1;
-        const angle = (-(line.rotation ?? 0) * Math.PI) / 180;
-        const cos = Math.cos(angle);
-        const sin = Math.sin(angle);
-        page.pushOperators(
-          pushGraphicsState(),
-          concatTransformationMatrix(
-            cos * scale,
-            sin * scale,
-            -sin,
-            cos,
-            line.x,
-            source.height - line.y,
-          ),
-        );
-        try {
-          page.drawText(text, { x: 0, y: 0, size: line.size, font, opacity: 0 });
-        } finally {
-          page.pushOperators(popGraphicsState());
-        }
-      } catch {
-        // A glyph outside the face cannot be encoded; the raster still shows it.
-      }
-    }
-  }
-  return document.save();
+  const { writeTranslatedPdf } = await import('./export-writer');
+  return writeTranslatedPdf(options);
 }
 
 export function pngBytesFromDataUrl(dataUrl: string): Uint8Array {

@@ -1451,6 +1451,32 @@ export class PdfReader {
     const scale = this.scale;
     const visible = fit.lines;
     const pageWidth = this.geometryByIndex.get(pageIndex)?.width ?? 0;
+    // A stream chunk for another block repaints every cover on the page. When nothing this
+    // cover draws has changed, skip the DOM writes: the session replaces `fit` wholesale on
+    // each layout of this block (never editing it in place) and replaces the block, layout
+    // and table decorations rather than mutating them, so reference checks plus the mutable
+    // fields settle identity. A cached ink correction already in the node's style is left
+    // exactly as the last paint (and its correction pass) left it.
+    const lastPaint = cover.lastPaint;
+    if (
+      lastPaint &&
+      lastPaint.fit === fit &&
+      lastPaint.block === block &&
+      lastPaint.translation === state.translation &&
+      lastPaint.scripts === state.scripts &&
+      lastPaint.done === (state.state === 'done') &&
+      lastPaint.target === this.target &&
+      lastPaint.scale === scale &&
+      lastPaint.pageWidth === pageWidth &&
+      lastPaint.layout === element.layout &&
+      lastPaint.tableDecorations === element.tableDecorations
+    ) {
+      // Still retry the ink measurement when an earlier done paint could not measure the
+      // cover (hidden, so `correctCoverInk` saw no client width and cached nothing).
+      if (verticalWriting(block) || state.state !== 'done') return null;
+      if (this.inkCorrections.get(node)?.key === lastPaint.inkKey) return null;
+      return { node, fontSize: fit.fontSize * scale, key: lastPaint.inkKey };
+    }
     const drawn = drawnBox(block, fit, fit.width, pageWidth);
     const padTop = block.fontSize * COVER_PAD_TOP_EM * scale;
     const painted = coverPaintLayout(block, fit.width, drawn, scale, pageWidth, fit.expandedWidth);
@@ -1597,6 +1623,19 @@ export class PdfReader {
       .join(',');
     node.setAttribute('lang', this.target);
     node.dir = 'auto';
+    cover.lastPaint = {
+      fit,
+      block,
+      translation: state.translation,
+      scripts: state.scripts,
+      done: state.state === 'done',
+      target: this.target,
+      scale,
+      pageWidth,
+      layout: element.layout,
+      tableDecorations: element.tableDecorations,
+      inkKey,
+    };
     if (verticalWriting(block) || state.state !== 'done') return null;
     return { node, fontSize: fit.fontSize * scale, key: inkKey };
   }
@@ -1982,6 +2021,32 @@ export interface CoverageEntry {
   drawn: { left: number; top: number; width: number; height: number } | null;
 }
 
+/** A painted cover pair plus the compact identity of its last paint, for skipping rewrites. */
+interface PaintedCover {
+  background: HTMLElement;
+  text: HTMLElement;
+  /**
+   * What the last paint drew. `fit`, `block`, `layout` and `tableDecorations` are compared by
+   * reference (the session and the parser replace them wholesale, never edit them in place);
+   * the rest are the mutable scalars a later chunk, zoom or target change could move.
+   */
+  lastPaint?: {
+    fit: NonNullable<BlockState['fit']>;
+    block: LayoutBlock;
+    translation: string;
+    scripts: BlockState['scripts'];
+    /** Only the done/running distinction the cover shows (`data-state`). */
+    done: boolean;
+    target: string;
+    scale: number;
+    pageWidth: number;
+    layout: PageLayout | undefined;
+    tableDecorations: TableDecoration[] | undefined;
+    /** The ink-check key this paint used, reused when an unmeasurable cover is retried. */
+    inkKey: string;
+  };
+}
+
 interface PageElement {
   host: HTMLElement;
   originalPane: HTMLElement;
@@ -2007,7 +2072,7 @@ interface PageElement {
   /** Bumped when a newer draw replaces an in-flight one, so the stale render is ignored. */
   drawGeneration: number;
   renderTask?: { promise: Promise<void>; cancel?: () => void };
-  covers: Map<BlockState, { background: HTMLElement; text: HTMLElement }>;
+  covers: Map<BlockState, PaintedCover>;
   markers: Map<BlockState, HTMLButtonElement>;
 }
 
