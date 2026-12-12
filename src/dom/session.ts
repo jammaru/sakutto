@@ -563,6 +563,11 @@ export class PageSession {
   /** Finalized blocks written in the current `editDom` turn, checked for immediate page reverts. */
   private readonly recentlyWritten = new Set<Live>();
   private applying = 0;
+  /**
+   * Monotonic count of page text writes, bumped only by write(). Attribute-only
+   * claims do not bump it; scans snapshot it to spot synchronous paints.
+   */
+  private pageTextWrites = 0;
   /** Set when a local-server request fails, so the bar can keep the Settings hint. */
   private serverFault = false;
   private folderPermissionFault = false;
@@ -1432,6 +1437,7 @@ export class PageSession {
       const rowCache = newRepeatedRowCache();
       for (const block of eachTranslatableBlock(root, githubCodeCommentsOnly, rowCache)) {
         if (this.disposed || !this.active || this.navigating) return;
+        const pageTextWritesBefore = this.pageTextWrites;
         this.addBlock(block, index, rowCache);
         index += 1;
         if (index % SLICE_SIZE === 0) {
@@ -1441,8 +1447,12 @@ export class PageSession {
             resetRepeatedRowCache(rowCache);
             if (this.disposed || !this.active || this.navigating || signal?.aborted) return;
             sliceStart = performance.now();
+            continue;
           }
         }
+        // A reused translation painted synchronously in addBlock or the slice pump
+        // can shorten its row, leaving the cached row decision stale for the next block.
+        if (this.pageTextWrites !== pageTextWritesBefore) resetRepeatedRowCache(rowCache);
       }
     }
     if (this.disposed || !this.active || this.navigating) return;
@@ -3379,6 +3389,7 @@ export class PageSession {
       }
       this.remember(model, item.created);
     });
+    this.pageTextWrites += 1;
     if (partial) {
       item.streamed = true;
       this.shown.delete(model.block);
