@@ -42,6 +42,12 @@ import { paintedScriptLines, scriptLineNodes, wrapScriptRuns } from './inline-sc
 import { paintTableBackground } from './table-background';
 import type { TextLine } from './lines';
 import { PdfSession, traitsOf, type BlockState, type PdfEngine } from './session';
+import {
+  joinPageReference,
+  referenceHead,
+  referenceTail,
+  type PageReferencePart,
+} from './reference-page-break';
 
 /**
  * OCR failed only because the models are not installed yet.
@@ -1089,6 +1095,8 @@ export class PdfReader {
           index: next,
         });
         if (element) element.layout = nativeLayout;
+        const references = runOcr ? undefined : await this.pageReferences(nativeLayout, next);
+        if (this.destroyed) return;
         fallback = {
           layout: nativeLayout,
           lines: extracted.lines,
@@ -1105,7 +1113,7 @@ export class PdfReader {
         // ocrResultToHybridPage deduplicates what OCR later finds in the same places.
         nativePublished = nativeLayout.blocks.length > 0;
         if (nativePublished) {
-          this.session.replacePage(next, nativeLayout, extracted.height);
+          this.session.replacePage(next, nativeLayout, extracted.height, references);
           this.skippedBlocks.set(next, nativeLayout.skipped.length);
           if (element) this.paintTextLayer(element, textLines);
           this.session.focusPage(this.focus);
@@ -1270,6 +1278,57 @@ export class PdfReader {
         void this.parseNext();
       }
     })();
+  }
+
+  private async pageReferences(
+    layout: PageLayout,
+    index: number,
+  ): Promise<ReadonlyMap<LayoutBlock, PageReferencePart> | undefined> {
+    const head = referenceHead(layout);
+    const tail = referenceTail(layout);
+    if (!head && !tail) return;
+    const references = new Map<LayoutBlock, PageReferencePart>();
+    if (head) {
+      const next = await this.referenceNeighbour(index + 1);
+      const continuation = next && referenceTail(next);
+      const pair = continuation && joinPageReference(head, continuation);
+      if (pair) references.set(head, { ...pair, part: 'head', headPage: index });
+    }
+    if (tail) {
+      const previous = await this.referenceNeighbour(index - 1);
+      const start = previous && referenceHead(previous);
+      const pair = start && joinPageReference(start, tail);
+      if (pair) references.set(tail, { ...pair, part: 'tail', headPage: index - 1 });
+    }
+    return references;
+  }
+
+  private async referenceNeighbour(index: number): Promise<PageLayout | undefined> {
+    if (index < 0 || index >= this.document.numPages) return;
+    const layout = this.pageElements.get(index)?.layout;
+    if (layout) return layout;
+    try {
+      const task =
+        this.prefetch?.index === index
+          ? this.prefetch.task
+          : this.document.getPage(index + 1).then(async (page) => ({
+              page,
+              extracted: await extractPage(page, index, this.ops),
+            }));
+      this.prefetch ??= { index, task };
+      const { extracted } = await task;
+      const { lines, figures, width, height } = extracted;
+      if (this.ocr && shouldRunPdfOcr(lines, figures, width, height)) return;
+      return layoutPage(lines, withoutPageBackground(figures, width, height), {
+        width,
+        height,
+        index,
+      });
+    } catch {
+      if (this.prefetch?.index === index) this.prefetch = null;
+      // Failure to inspect an adjacent page must not prevent the current page from loading.
+      return;
+    }
   }
 
   /** A page is done only once its prefetch can no longer be mistaken for pending work. */
