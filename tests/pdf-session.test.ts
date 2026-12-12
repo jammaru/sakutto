@@ -312,6 +312,14 @@ describe('PdfSession stream handling', () => {
 
   it.each([
     {
+      authors: '[29] J. W. Tukey,',
+      first: 'Exploratory Data',
+      last: 'Analysis',
+      title: 'Exploratory Data Analysis',
+      imprint: '. Reading, MA: Addison- Wesley, 1977.',
+      translation: '探索的データ分析',
+    },
+    {
       authors: '[7] IEEE Computer Society,',
       first: 'IEEE Standard Glossary of Software Engineer-',
       last: 'ing Terminology',
