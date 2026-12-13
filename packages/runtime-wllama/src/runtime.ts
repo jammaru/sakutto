@@ -272,6 +272,24 @@ export async function loadModelWithTimeout<T>(
   }
 }
 
+/**
+ * Only running WebGPU completions listen for device loss. Racing a single never-settled
+ * promise retains a reaction for every completed piece until the whole runtime unloads.
+ */
+async function watchDeviceLoss(completion: Promise<void>, loss: AbortSignal): Promise<void> {
+  let onLoss: () => void;
+  const pending = new Promise<void>((resolve, reject) => {
+    onLoss = () => reject(loss.reason);
+    loss.addEventListener('abort', onLoss, { once: true });
+    void completion.then(resolve, reject);
+  });
+  try {
+    await pending;
+  } finally {
+    loss.removeEventListener('abort', onLoss!);
+  }
+}
+
 export async function loadWllamaRuntime(
   file: Blob,
   selection: BackendSelection,
@@ -385,11 +403,7 @@ export async function loadWllamaRuntime(
   const gate = new CompletionGate(selection.nParallel);
   // The first request to see the abort fails the others too: reloading terminates the worker,
   // and a request still waiting on it would never settle.
-  let reportLoss: (error: unknown) => void = () => undefined;
-  const lost = new Promise<never>((_resolve, reject) => {
-    reportLoss = reject;
-  });
-  lost.catch(() => undefined);
+  const lost = selection.backend === 'webgpu' ? new AbortController() : null;
 
   const tokenize = wllama.tokenize
     ? async (text: string): Promise<number> => {
@@ -412,35 +426,35 @@ export async function loadWllamaRuntime(
         try {
           let emitted = 0;
           let finishReason: string | null = null;
-          await Promise.race([
-            lost,
-            wllama.createCompletion({
-              prompt: request.prompt,
-              max_tokens: request.maxTokens,
-              temperature: 0,
-              // A finished request that asks for no reuse gives back its cells (patch 0005); cells
-              // left by idle slots would widen every attention step of the requests still running.
-              cache_prompt: selection.nParallel === 1,
-              stop: [...TRANSLATION_STOP_TOKENS],
-              stream: true,
-              abortSignal: request.signal,
-              onData: (chunk) => {
-                const choice = chunk.choices?.[0];
-                const reason = choice?.finish_reason;
-                if (typeof reason === 'string' && reason.length > 0) finishReason = reason;
-                if (choice?.text) emitted += 1;
-                forwardCompletionToken(request.signal, choice?.text, request.onToken);
-              },
-            }),
-          ]);
+          lost?.signal.throwIfAborted();
+          const completion = wllama.createCompletion({
+            prompt: request.prompt,
+            max_tokens: request.maxTokens,
+            temperature: 0,
+            // A finished request that asks for no reuse gives back its cells (patch 0005); cells
+            // left by idle slots would widen every attention step of the requests still running.
+            cache_prompt: selection.nParallel === 1,
+            stop: [...TRANSLATION_STOP_TOKENS],
+            stream: true,
+            abortSignal: request.signal,
+            onData: (chunk) => {
+              const choice = chunk.choices?.[0];
+              const reason = choice?.finish_reason;
+              if (typeof reason === 'string' && reason.length > 0) finishReason = reason;
+              if (choice?.text) emitted += 1;
+              forwardCompletionToken(request.signal, choice?.text, request.onToken);
+            },
+          });
+          if (lost) await watchDeviceLoss(completion, lost.signal);
+          else await completion;
           if (request.signal.aborted) throw abortError();
           hitMaxTokens =
             finishReason === 'length' || (finishReason !== 'stop' && emitted >= request.maxTokens);
         } catch (error) {
           if (isAbortError(error) || request.signal.aborted) throw abortError();
-          if (selection.backend === 'webgpu' && isRuntimeDead(error)) {
+          if (lost && isRuntimeDead(error)) {
             clearCachedWebGpuProbe();
-            reportLoss(error);
+            lost.abort(error);
             throw new EngineError('gpu-lost', 'The GPU stopped working.', { cause: error });
           }
           throw new EngineError('model-load-failed', 'The translation request failed.', {

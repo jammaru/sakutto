@@ -66,6 +66,7 @@ import {
   isAriaHiddenLeaf,
   isBlockElement,
   isFrozenInline,
+  isIndependentParagraph,
   isOwnUi,
   isScreenReaderOnly,
   isSubSuperscript,
@@ -494,6 +495,8 @@ export class PageSession {
     this.onKeyDown(event);
   });
   private grantPending = false;
+  /** A primed paragraph already has a job; keep far batches back until the scan catches up. */
+  private primedParagraph: Element | null = null;
   private eagerOnce = true;
   /** The first visible heading of a run has already been given its immediate solo request. */
   private visibleHeadingStarted = false;
@@ -1405,7 +1408,13 @@ export class PageSession {
 
   private requestScan(): Promise<void> {
     this.pendingScans += 1;
-    const run = this.scanChain.then(() => this.scanRoot());
+    const run = this.scanChain.then(async () => {
+      try {
+        await this.scanRoot();
+      } finally {
+        this.primedParagraph = null;
+      }
+    });
     this.scanChain = run.then(
       () => undefined,
       () => undefined,
@@ -1428,10 +1437,60 @@ export class PageSession {
     });
   }
 
+  /**
+   * A deep link can start hundreds of paragraphs down. Hit-test the reading column
+   * once, before building earlier segments. The hit is only a hint: keep every normal
+   * exclusion, language, batching and cancellation check, and never guess the previous
+   * paragraph for context-sensitive requests. A miss simply uses document order.
+   */
+  private primeScrolledParagraph(): void {
+    const view = this.doc.defaultView;
+    if (
+      !view ||
+      view.scrollY < view.innerHeight ||
+      this.prefs.context ||
+      this.liveByBlock.size !== 0 ||
+      !this.eagerOnce ||
+      this.paused
+    )
+      return;
+
+    let paragraph: Element | null;
+    try {
+      paragraph = this.findScrolledParagraph(view);
+    } catch {
+      // A hit test is optional. A page can shadow DOM methods with named elements.
+      return;
+    }
+    if (!paragraph) return;
+    this.addBlock(paragraph, 0);
+    if (this.liveByBlock.has(paragraph)) {
+      this.primedParagraph = paragraph;
+      this.pump();
+    }
+  }
+
+  private findScrolledParagraph(view: Window): Element | null {
+    const x = view.innerWidth / 2;
+    for (let step = 1; step <= 8; step += 1) {
+      const hit = this.doc.elementFromPoint(x, (view.innerHeight * step) / 10);
+      const paragraph = hit?.closest('p');
+      if (!paragraph || !isBodyProse(paragraph)) continue;
+      if (!isIndependentParagraph(this.doc, paragraph, this.prefs.githubCodeCommentsOnly))
+        return null;
+      return bandForRect(paragraph.getBoundingClientRect(), view.innerHeight) === 'visible'
+        ? paragraph
+        : null;
+    }
+    return null;
+  }
+
   private async scanRoot(): Promise<void> {
     if (this.disposed || !this.active || this.navigating) return;
     const signal = this.pageController?.signal;
     const githubCodeCommentsOnly = this.prefs.githubCodeCommentsOnly;
+    this.primeScrolledParagraph();
+    if (signal?.aborted) return;
     const documents = collectDocuments(this.doc);
     const roots: ParentNode[] = [];
     for (const document of documents) {
@@ -1446,6 +1505,12 @@ export class PageSession {
       for (const block of eachTranslatableBlock(root, githubCodeCommentsOnly, rowCache)) {
         if (this.disposed || !this.active || this.navigating) return;
         const pageTextWritesBefore = this.pageTextWrites;
+        if (block === this.primedParagraph) {
+          // Restore the real index for later visibility changes and retranslations.
+          const primed = this.liveByBlock.get(block);
+          if (primed) primed.index = index;
+          this.primedParagraph = null;
+        }
         this.addBlock(block, index, rowCache);
         index += 1;
         if (index % SLICE_SIZE === 0) {
@@ -1908,6 +1973,7 @@ export class PageSession {
 
   private hasVisibleProse(): boolean {
     for (const item of this.live.values()) {
+      if (item.model?.block === this.primedParagraph) continue;
       if (item.role === 'page' && item.kind === 'prose' && item.band === 'visible') return true;
     }
     return false;
@@ -1977,6 +2043,10 @@ export class PageSession {
       const next = this.queue.peek();
       if (!next) break;
       if (this.selectionBusy() && next.value.role !== 'selection') break;
+      // A cached lead may finish before the next visible paragraph was even collected.
+      // Do not fill every slot with the already-scanned, off-screen prefix in the meantime.
+      if (this.primedParagraph && next.value.role === 'page' && next.value.band !== 'visible')
+        break;
       const batch = this.takeBatch();
       if (batch.length === 0) break;
       const priority = Math.min(...batch.map((item) => this.priorityOf(item)));
