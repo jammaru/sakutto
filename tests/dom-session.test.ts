@@ -6269,6 +6269,173 @@ describe('selection icon', () => {
   });
 });
 
+describe('starting translation in the middle of an article', () => {
+  const lead = 'A ferry crosses the harbour every hour.';
+  const next = 'Passengers may wait in the station.';
+  const previous = 'The station opens at seven.';
+
+  function scrolledArticle(wrapper = '<p id="lead">' + lead + '</p>') {
+    document.documentElement.lang = 'en';
+    const prefix = Array.from(
+      { length: 70 },
+      (_, i) => `<p>Earlier paragraph number ${i}.</p>`,
+    ).join('');
+    document.body.innerHTML = `<article>${prefix}<p>${previous}</p>${wrapper}<p id="next">${next}</p></article>`;
+    const hit = document.querySelector('#lead');
+    if (!hit) throw new Error('missing paragraph');
+    vi.spyOn(window, 'scrollY', 'get').mockReturnValue(4000);
+    const probe = vi.spyOn(document, 'elementFromPoint').mockReturnValue(hit);
+    const prefixRead = vi.fn();
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: Element,
+    ) {
+      if (this.localName === 'p' && !this.id) prefixRead();
+      return new DOMRect(0, this.id === 'lead' ? 20 : this.id === 'next' ? 120 : -3000, 640, 80);
+    });
+    return { probe, prefixRead, hit };
+  }
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('starts the visible paragraph before the prefix, keeps coverage and restores twice', async () => {
+    const { prefixRead } = scrolledArticle();
+    // The earlier duplicate must share the lead's work even if the answer is already cached.
+    document.querySelector('article')?.insertAdjacentHTML('afterbegin', `<p>${lead}</p>`);
+    const original = snapshot(document.body);
+    const sent: string[] = [];
+    const startedBeforePrefix: boolean[] = [];
+    const session = start(
+      document,
+      engineOf(async function* (segments) {
+        for (const segment of segments) {
+          if (segment.text === lead) startedBeforePrefix.push(prefixRead.mock.calls.length === 0);
+          sent.push(segment.text);
+          yield { id: segment.id, final: `訳:${segment.text}`, engine: 'plamo' as const };
+        }
+      }),
+      { reveal: 'sentence' },
+    );
+
+    for (let i = 0; i < 2; ++i) {
+      sent.length = 0;
+      prefixRead.mockClear();
+      await session.translate();
+      await session.whenIdle();
+      expect(sent.slice(0, 2)).toEqual([lead, next]);
+      expect(sent).toHaveLength(73);
+      expect(new Set(sent).size).toBe(73);
+      expect(session.state()).toMatchObject({ done: 74, total: 74, pending: 0, skipped: 0 });
+      expect(snapshot(document.body)).toEqual(original.map((text) => `訳:${text}`));
+      session.restore();
+      expect(snapshot(document.body)).toEqual(original);
+    }
+    expect(startedBeforePrefix).toEqual([true, true]);
+  });
+
+  it('keeps the preceding source when context is enabled', async () => {
+    const { probe } = scrolledArticle();
+    const contexts: Array<string | undefined> = [];
+    const session = start(
+      document,
+      engineOf(async function* (segments, options) {
+        for (const segment of segments) {
+          if (segment.text === lead) contexts.push(options.context);
+          yield { id: segment.id, final: `訳:${segment.text}`, engine: 'plamo' as const };
+        }
+      }),
+      { context: true },
+    );
+
+    await session.translate();
+    await session.whenIdle();
+    expect(probe).not.toHaveBeenCalled();
+    expect(contexts).toEqual([previous]);
+  });
+
+  it('never sends an excluded hit, even when the hit itself has no opt-out', async () => {
+    const { hit } = scrolledArticle(`<section translate="no"><p id="lead">${lead}</p></section>`);
+    const sent: string[] = [];
+    const session = start(
+      document,
+      immediate((text) => {
+        sent.push(text);
+        return `訳:${text}`;
+      }),
+    );
+    await session.translate();
+    await session.whenIdle();
+    expect(sent).not.toContain(lead);
+    expect(hit.textContent).toBe(lead);
+    expect(sent).toContain(next);
+  });
+
+  it.each([false, true])(
+    'forgets the pending answer on site edits during scroll (hit: %s)',
+    async (success) => {
+      const { hit, probe } = scrolledArticle();
+      if (!success) probe.mockReturnValue(null);
+      const release = Promise.withResolvers<void>();
+      const revised = 'The ferry is cancelled today.';
+      const session = start(
+        document,
+        engineOf(async function* (segments) {
+          for (const segment of segments) {
+            if (segment.text === lead) await release.promise;
+            yield { id: segment.id, final: `訳:${segment.text}`, engine: 'plamo' as const };
+          }
+        }),
+      );
+      await session.translate();
+      try {
+        expect(hit.hasAttribute('data-sakutto-pending')).toBe(true);
+        // A later user scroll task, after the other paragraphs have painted.
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        hit.getBoundingClientRect = () => new DOMRect(0, -3000, 640, 80);
+        window.dispatchEvent(new Event('scroll'));
+        if (!(hit.firstChild instanceof Text)) throw new Error('missing text');
+        hit.firstChild.nodeValue = revised;
+        // Let the observer invalidate the original claim before the old answer returns.
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      } finally {
+        release.resolve();
+      }
+      await session.whenIdle();
+      expect(hit.textContent).toBe(`訳:${revised}`);
+      session.restore();
+      expect(hit.textContent).toBe(revised);
+    },
+  );
+
+  it('discards a late answer if the reader restores while the scan is yielding', async () => {
+    const { hit } = scrolledArticle();
+    const started = Promise.withResolvers<AbortSignal>();
+    const release = Promise.withResolvers<void>();
+    const session = start(
+      document,
+      engineOf(async function* (segments, options) {
+        started.resolve(options.signal);
+        await release.promise;
+        for (const segment of segments) {
+          yield { id: segment.id, final: '古い訳', engine: 'plamo' as const };
+        }
+      }),
+    );
+
+    const pending = session.translate();
+    const signal = await started.promise;
+    session.restore();
+    release.resolve();
+    await pending;
+    await session.whenIdle();
+    expect(signal.aborted).toBe(true);
+    expect(hit.textContent).toBe(lead);
+    expect(document.body.textContent).not.toContain('古い訳');
+    expect(document.querySelector('[data-sakutto-pending]')).toBeNull();
+  });
+});
+
 describe('long page translation', () => {
   function longParagraph(id: string, label: string): string {
     return `<p id="${id}">${`${label} stays on its own because it is long. `.repeat(30)}</p>`;
