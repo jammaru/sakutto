@@ -1016,7 +1016,8 @@ function* visitBlock(
   repeatedRows: RepeatedRows,
   githubCodeCommentsOnly: boolean,
 ): Generator<Element> {
-  if (repeatedRows.target && !element.contains(repeatedRows.target)) return;
+  // A filter form can expose its control named "contains" instead of the DOM method.
+  if (repeatedRows.target && !Node.prototype.contains.call(element, repeatedRows.target)) return;
   if (probe.excluded(element) || isAriaHiddenLeaf(element)) return;
 
   // GitHub renders its read-only file view as divs, with syntax-highlighted comment spans.

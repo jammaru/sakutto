@@ -87,6 +87,7 @@ test.describe('sentence reveal above the fold', () => {
         const article = document.querySelector('article');
         if (!article) throw new Error('missing article');
         article.innerHTML =
+          '<form><input name="contains" aria-label="Filter"></form>' +
           Array.from(
             { length: 80 },
             (_, index) =>

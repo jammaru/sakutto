@@ -1455,20 +1455,34 @@ export class PageSession {
     )
       return;
 
+    let paragraph: Element | null;
+    try {
+      paragraph = this.findScrolledParagraph(view);
+    } catch {
+      // A hit test is optional. A page can shadow DOM methods with named elements.
+      return;
+    }
+    if (!paragraph) return;
+    this.addBlock(paragraph, 0);
+    if (this.liveByBlock.has(paragraph)) {
+      this.primedParagraph = paragraph;
+      this.pump();
+    }
+  }
+
+  private findScrolledParagraph(view: Window): Element | null {
     const x = view.innerWidth / 2;
     for (let step = 1; step <= 8; step += 1) {
       const hit = this.doc.elementFromPoint(x, (view.innerHeight * step) / 10);
       const paragraph = hit?.closest('p');
       if (!paragraph || !isBodyProse(paragraph)) continue;
-      if (!isIndependentParagraph(this.doc, paragraph, this.prefs.githubCodeCommentsOnly)) return;
-      if (bandForRect(paragraph.getBoundingClientRect(), view.innerHeight) !== 'visible') return;
-      this.addBlock(paragraph, 0);
-      if (this.liveByBlock.has(paragraph)) {
-        this.primedParagraph = paragraph;
-        this.pump();
-      }
-      return;
+      if (!isIndependentParagraph(this.doc, paragraph, this.prefs.githubCodeCommentsOnly))
+        return null;
+      return bandForRect(paragraph.getBoundingClientRect(), view.innerHeight) === 'visible'
+        ? paragraph
+        : null;
     }
+    return null;
   }
 
   private async scanRoot(): Promise<void> {

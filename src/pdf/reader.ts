@@ -102,6 +102,8 @@ export interface ReaderLabels {
 }
 
 export interface ReaderOptions {
+  /** The tab can become hidden while PDF.js is opening the document. */
+  initiallyVisible?: boolean;
   document: PdfDocument;
   engine: PdfEngine;
   labels: ReaderLabels;
@@ -251,7 +253,7 @@ export class PdfReader {
     index: number;
     task: Promise<{ page: Awaited<ReturnType<PdfDocument['getPage']>>; extracted: ExtractedPage }>;
   } | null = null;
-  private visible = true;
+  private visible: boolean;
   private scale = 1;
   private focus = 0;
   private compare = false;
@@ -266,6 +268,7 @@ export class PdfReader {
   private destroyed = false;
 
   constructor(root: HTMLElement, geometries: readonly PageGeometry[], options: ReaderOptions) {
+    this.visible = options.initiallyVisible ?? true;
     this.root = root;
     this.root.dataset.compare = 'false';
     this.root.dataset.bilingual = 'false';
@@ -294,6 +297,7 @@ export class PdfReader {
         this.measurer.measure(text, size, traits, scriptOf(this.target)),
       ...(options.concurrency !== undefined ? { concurrency: options.concurrency } : {}),
     });
+    this.session.setVisible(this.visible);
     this.installStyle();
     this.buildPages();
     this.scale = this.fitScale();
@@ -625,9 +629,10 @@ export class PdfReader {
     else this.ocr.tier = tier;
   }
 
-  /** Pauses translating while the tab is hidden, and resumes when it is shown again. */
+  /** Pause parsing and OCR in hidden tabs. Already parsed text can finish at low priority. */
   setVisible(visible: boolean): void {
     this.visible = visible;
+    this.session.setVisible(visible);
     if (!visible) {
       this.pageOcr?.cancel();
       for (const instance of this.pageOcrCache.values()) instance.cancel();

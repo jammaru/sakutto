@@ -6334,6 +6334,24 @@ describe('starting translation in the middle of an article', () => {
     expect(startedBeforePrefix).toEqual([true, true]);
   });
 
+  it('still scans and restores the full article if the optional hit test throws', async () => {
+    const { probe } = scrolledArticle();
+    probe.mockImplementation(() => {
+      throw new TypeError('hit test unavailable');
+    });
+    const original = snapshot(document.body);
+    const session = start(
+      document,
+      immediate((text) => `訳:${text}`),
+    );
+    await session.translate();
+    await session.whenIdle();
+    expect(probe).toHaveBeenCalledTimes(1);
+    expect(snapshot(document.body)).toEqual(original.map((text) => `訳:${text}`));
+    session.restore();
+    expect(snapshot(document.body)).toEqual(original);
+  });
+
   it('keeps the preceding source when context is enabled', async () => {
     const { probe } = scrolledArticle();
     const contexts: Array<string | undefined> = [];

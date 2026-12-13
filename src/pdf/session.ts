@@ -336,6 +336,7 @@ export class PdfSession {
   private nextJob = 0;
   /** Page the reader is looking at, which decides the priority of everything else. */
   private focus = 0;
+  private visible = true;
   private notifyQueued = false;
   /**
    * Output counted as it arrives, so the reader can show the same tok/s and seg/s the page
@@ -419,6 +420,11 @@ export class PdfSession {
     if (this.focus === index) return;
     this.focus = index;
     this.pump();
+  }
+
+  /** Change priority for new requests only. Do not cancel in-flight work or an export. */
+  setVisible(visible: boolean): void {
+    this.visible = visible;
   }
 
   /** Blocks belonging to one page, in reading order. */
@@ -823,7 +829,7 @@ export class PdfSession {
     const owner = this.pages.get(job.page);
     const stale = () =>
       this.generation !== generation || signal.aborted || this.pages.get(job.page) !== owner;
-    const focused = job.page === this.focus;
+    const focused = this.visible && job.page === this.focus;
     try {
       for await (const chunk of this.engine.translate(segments, {
         tgt: this.target,
@@ -836,12 +842,18 @@ export class PdfSession {
           : {}),
         // Clamping the page-ordered rank would give every focused page after page 1
         // the lowest engine priority, behind old requests for off-screen pages.
-        priority: focused
-          ? pdfRequestPriority(0, state.block.role)
-          : pdfEnginePriority(pdfPageOrderedPriority(job.page, this.focus, state.block.role)),
+        // A hidden tab must not keep jumping ahead of the active tab’s visible text.
+        priority: !this.visible
+          ? MAX_PRIORITY
+          : focused
+            ? pdfRequestPriority(0, state.block.role)
+            : pdfEnginePriority(pdfPageOrderedPriority(job.page, this.focus, state.block.role)),
         signal,
         eager: focused,
-        preempt: focused,
+        // Later pages used to clamp to MAX_PRIORITY and could not abort active work.
+        // Promote them in the queue only; repeated aborts can exhaust another block's
+        // retry budget. Keep the first page's existing preemption behavior.
+        preempt: focused && job.page === 0,
         ...(job.bypassCache ? { bypassCache: true } : {}),
         ...(this.glossary.length > 0 ? { glossary: this.glossary } : {}),
       })) {

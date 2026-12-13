@@ -309,6 +309,7 @@
 
     reader = new PdfReader(root, geometries, {
       document: document_,
+      initiallyVisible: !document.hidden,
       engine: readerEngine,
       targetLanguage,
       form: settings?.form ?? 'polite',

@@ -11,6 +11,10 @@ import {
 } from '@/pdf/session';
 import { translationEchoesSource } from '@/pdf/language';
 import { joinPageReference, referenceHead, referenceTail } from '@/pdf/reference-page-break';
+import { RoutingEngine } from '@/engine/router';
+import { JobScheduler } from '@sakutto/core/engine/queue/scheduler';
+import { SakuttoTranslationEngine } from '@sakutto/core/engine/in-browser/engine';
+import { FakeRuntime } from './support/fakes';
 import { abortError } from '@sakutto/core/engine/errors';
 import {
   MAX_PRIORITY,
@@ -1302,6 +1306,47 @@ describe('PdfSession stream handling', () => {
     expect(requests[1]).toMatchObject({ eager: true, priority: pdfRequestPriority(0, 'prose') });
     expect(requests[2]?.priority).toBeGreaterThan(requests[1]!.priority);
     expect(session.progress()).toMatchObject({ done: 4, failed: 0 });
+  });
+
+  it('prioritizes a later focused page at the next free slot without interrupting a running translation', async () => {
+    const release = Promise.withResolvers<void>();
+    const scheduler = new JobScheduler(1);
+    const runtime = new FakeRuntime(() => '翻訳された文章です。');
+    const complete = runtime.complete.bind(runtime);
+    const prompts: string[] = [];
+    let interrupted = false;
+    runtime.complete = async (request) => {
+      prompts.push(request.prompt);
+      if (prompts.length === 1) {
+        await release.promise;
+        interrupted = request.signal.aborted;
+      }
+      return complete(request);
+    };
+    const engine = new RoutingEngine({
+      plamo: new SakuttoTranslationEngine(runtime, { scheduler }),
+      plamoSupports: () => true,
+      chrome: null,
+      chromeSupport: async () => 'unavailable',
+    });
+    const session = sessionOf(engine, { concurrency: 3 });
+    try {
+      session.addPage(1, layoutOf('The original paragraph is still running.'));
+      await waitFor(() => prompts.length === 1);
+      session.addPage(2, layoutOf('The background paragraph is waiting.'));
+      session.focusPage(11);
+      session.addPage(11, layoutOf('The reader jumped to this paragraph.'));
+      await waitFor(() => scheduler.pendingCount === 2);
+      release.resolve();
+      await waitFor(() => session.progress().pending === 0);
+      expect(interrupted).toBe(false);
+      expect(prompts).toHaveLength(3);
+      expect(prompts[1]).toContain('The reader jumped');
+      expect(session.progress()).toMatchObject({ done: 3, failed: 0 });
+    } finally {
+      release.resolve();
+      session.dispose();
+    }
   });
 
   it('fills the free slot in page order while a long first-page block is still decoding', async () => {

@@ -66,6 +66,13 @@ describe('repeated-row scan', () => {
     expect(listTranslatableBlocks(document)).toContain(cell('#row'));
   });
 
+  it('can prime past a form with a control named contains', () => {
+    document.body.innerHTML = `<form><input name="contains"></form><p id="story">${LONG}</p>`;
+    // Match the named property the browser exposes even if the test DOM does not.
+    Object.defineProperty(cell('form'), 'contains', { value: cell('input'), configurable: true });
+    expect(isIndependentParagraph(document, cell('#story'))).toBe(true);
+  });
+
   it('reads styles once per card on a long card grid, not per sibling candidate', () => {
     const count = 48;
     document.body.innerHTML = `<section style="display: grid">${Array.from({ length: count }, (_, i) => card(i)).join('')}</section>`;
