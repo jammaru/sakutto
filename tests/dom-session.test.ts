@@ -4831,6 +4831,151 @@ describe('page session', () => {
     expect(popover instanceof HTMLElement && popover.hidden).toBe(true);
   });
 
+  it('does not replace the page when prefetch finishes for a selection', async () => {
+    document.documentElement.lang = 'en';
+    document.body.innerHTML = '<p id="lead">Hello world</p>';
+    const seen: string[] = [];
+    const session = start(
+      document,
+      engineOf(async function* (segments) {
+        for (const segment of segments) {
+          seen.push(segment.text);
+          yield { id: segment.id, final: `訳:${segment.text}`, engine: 'plamo' as const };
+        }
+      }),
+      { selectionReplace: true },
+    );
+    const lead = document.querySelector('#lead')!;
+    const range = document.createRange();
+    range.selectNodeContents(lead);
+    const selection = document.getSelection()!;
+    selection.removeAllRanges();
+    selection.addRange(range);
+
+    session.offerExistingSelection();
+    await session.whenIdle();
+
+    expect(seen).toEqual(['Hello world']);
+    expect(lead.textContent).toBe('Hello world');
+    expect(lead.querySelector('[data-sakutto-selection]')).toBeNull();
+
+    session.translateDocumentSelection();
+    await session.whenIdle();
+
+    expect(lead.textContent).toBe('訳:Hello world');
+    expect(lead.querySelector('[data-sakutto-selection]')).not.toBeNull();
+  });
+
+  it('falls back to the popup when the text under the range changed while translating', async () => {
+    document.documentElement.lang = 'en';
+    document.body.innerHTML = '<p id="lead">Hello world</p>';
+    const gate = Promise.withResolvers<void>();
+    const session = start(
+      document,
+      engineOf(async function* (segments) {
+        await gate.promise;
+        for (const segment of segments) {
+          yield { id: segment.id, final: `訳:${segment.text}`, engine: 'plamo' as const };
+        }
+      }),
+      { selectionReplace: true },
+    );
+    const lead = document.querySelector('#lead')!;
+    const text = lead.firstChild!;
+    const range = document.createRange();
+    range.setStart(text, 0);
+    range.setEnd(text, 5);
+    const selection = document.getSelection()!;
+    selection.removeAllRanges();
+    selection.addRange(range);
+    const snapshot = capturePageSelection(document)!;
+    expect(snapshot.text).toBe('Hello');
+
+    session.translateSelection(snapshot.text, snapshot.rect, true, snapshot.range);
+    text.textContent = 'Other world';
+    gate.resolve();
+    await session.whenIdle();
+
+    expect(lead.textContent).toBe('Other world');
+    expect(lead.querySelector('[data-sakutto-selection]')).toBeNull();
+    expect(uiShadow(document.querySelector('sakutto-pop'))?.textContent).toContain('訳:Hello');
+  });
+
+  it('keeps the in-place translation when the browser selects it, and undoes it on pointerdown', async () => {
+    document.documentElement.lang = 'en';
+    document.body.innerHTML = '<p id="lead">Hello world</p>';
+    const seen: string[] = [];
+    const session = start(
+      document,
+      engineOf(async function* (segments) {
+        for (const segment of segments) {
+          seen.push(segment.text);
+          yield { id: segment.id, final: `訳:${segment.text}`, engine: 'plamo' as const };
+        }
+      }),
+      { selectionReplace: true },
+    );
+    const lead = document.querySelector('#lead')!;
+    const range = document.createRange();
+    range.selectNodeContents(lead);
+    const selection = document.getSelection()!;
+    selection.removeAllRanges();
+    selection.addRange(range);
+
+    session.translateDocumentSelection();
+    await session.whenIdle();
+    expect(lead.textContent).toBe('訳:Hello world');
+    const holder = lead.querySelector('[data-sakutto-selection]')!;
+    expect(holder).not.toBeNull();
+
+    // Chromium selects the text it just wrote; the following offer must not undo it.
+    const written = document.createRange();
+    written.selectNodeContents(holder);
+    selection.removeAllRanges();
+    selection.addRange(written);
+    session.offerExistingSelection();
+
+    expect(lead.textContent).toBe('訳:Hello world');
+    expect(lead.querySelector('[data-sakutto-selection]')).toBe(holder);
+    expect(seen).toEqual(['Hello world']);
+
+    document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+    expect(lead.textContent).toBe('Hello world');
+    expect(lead.querySelector('[data-sakutto-selection]')).toBeNull();
+  });
+
+  it('keeps the popup instead of replacing text inside a translated page', async () => {
+    document.documentElement.lang = 'en';
+    document.body.innerHTML = '<p id="lead">Hello world</p>';
+    const session = start(
+      document,
+      engineOf(async function* (segments) {
+        for (const segment of segments) {
+          yield { id: segment.id, final: `訳:${segment.text}`, engine: 'plamo' as const };
+        }
+      }),
+      { selectionReplace: true },
+    );
+
+    await session.translate();
+    await session.whenIdle();
+    const lead = document.querySelector('#lead')!;
+    expect(lead.textContent).toBe('訳:Hello world');
+    const range = document.createRange();
+    range.selectNodeContents(lead);
+    const selection = document.getSelection()!;
+    selection.removeAllRanges();
+    selection.addRange(range);
+
+    session.translateDocumentSelection();
+    await session.whenIdle();
+
+    expect(lead.querySelector('[data-sakutto-selection]')).toBeNull();
+    expect(uiShadow(document.querySelector('sakutto-pop'))?.textContent).toContain(
+      '訳:訳:Hello world',
+    );
+  });
+
   /**
    * Ctrl+A in a focused field reports the typed value through `window.getSelection()`, with
    * the range on `<body>`. Nothing about that is a page passage, so it must not reach the

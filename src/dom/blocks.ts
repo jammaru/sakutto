@@ -6,6 +6,7 @@ import {
   isGitHubCodeRegion,
   isGitHubPageProse,
 } from './github-code';
+import { SELECTION_REPLACE_ATTR } from './selection-replace';
 
 /** A control the reader types into. The text in one is the reader's own, never page copy. */
 const FIELD_SELECTORS = [
@@ -239,7 +240,11 @@ const FROZEN_SELECTOR = [
 ].join(', ');
 
 export function isOwnUi(element: Element): boolean {
-  return OWN_UI_TAGS.has(element.tagName) || element.closest(OWN_UI_SELECTOR) !== null;
+  return (
+    OWN_UI_TAGS.has(element.tagName) ||
+    element.hasAttribute(SELECTION_REPLACE_ATTR) ||
+    element.closest(OWN_UI_SELECTOR) !== null
+  );
 }
 
 const EDITABLE_SELECTOR = FIELD_SELECTORS.join(', ');

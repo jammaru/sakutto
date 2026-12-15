@@ -58,7 +58,7 @@ import {
 } from '@/shared/plain-text-line-breaks';
 import { canonicalPageLanguage, isAlreadyTargetLanguage, languageOf } from './detect';
 import { FrameWindowListener } from './frame-windows';
-import { replaceRangeText } from './selection-replace';
+import { SELECTION_REPLACE_ATTR, replaceRangeText } from './selection-replace';
 import {
   collectDocuments,
   collectShadowRoots,
@@ -337,7 +337,7 @@ interface Live {
    * lines, and such a request says it is finished only when all of its lines are.
    */
   partAlone: boolean[];
-  /** Selection only: the range the reader highlighted, kept for in-place display. */
+  /** Selection only: the range snapshot the reader highlighted, kept for in-place display. */
   range?: Range | null;
   /** Selection only: normalized source, its model input, and the break map. */
   plainSource?: string;
@@ -373,7 +373,7 @@ interface InflightBatch {
 export interface PageSelectionSnapshot {
   text: string;
   rect: DOMRect;
-  /** The live range, when there is one. Callers must re-check that it is still connected. */
+  /** A snapshot of the range, when there is one. Callers must re-check that it is still connected. */
   range?: Range | null;
 }
 
@@ -408,14 +408,33 @@ export function capturePageSelection(
   return selection && { text: selection.text, rect: selection.rect, range: selection.range };
 }
 
+function isSelectionReplaceNode(node: Node | null): boolean {
+  if (node === null) return false;
+  const element = node instanceof Element ? node : node.parentElement;
+  return element !== null && element.closest(`[${SELECTION_REPLACE_ATTR}]`) !== null;
+}
+
+function rangeTouchesSelectionReplace(current: Document, range: Range): boolean {
+  for (const holder of current.querySelectorAll(`[${SELECTION_REPLACE_ATTR}]`)) {
+    if (range.intersectsNode(holder)) return true;
+  }
+  return false;
+}
+
 function readPageSelection(doc: Document, isOwnUi: (node: Node) => boolean): PageSelection | null {
   for (const current of collectDocuments(doc)) {
     const selection = current.getSelection?.() ?? current.defaultView?.getSelection() ?? null;
     if (!selection || selection.isCollapsed || selection.rangeCount === 0) continue;
     const text = selection.toString().trim();
     if (text.length === 0 || !hasTranslatableText(text)) continue;
-    const endpoint = selection.anchorNode ?? selection.focusNode;
-    if (endpoint && isOwnUi(endpoint)) continue;
+    if (
+      isSelectionReplaceNode(selection.anchorNode) ||
+      isSelectionReplaceNode(selection.focusNode) ||
+      (selection.anchorNode !== null && isOwnUi(selection.anchorNode)) ||
+      (selection.focusNode !== null && isOwnUi(selection.focusNode))
+    ) {
+      continue;
+    }
     // A field the reader is typing in reports its value as the document selection.
     if (isTypedTextSelection(current.activeElement, text)) continue;
     let range: Range;
@@ -424,13 +443,20 @@ function readPageSelection(doc: Document, isOwnUi: (node: Node) => boolean): Pag
     } catch {
       continue;
     }
+    if (rangeTouchesSelectionReplace(current, range)) continue;
     return {
       text,
       rect: selectionViewportRect(range, current, doc),
-      range: selection.rangeCount === 1 ? range : null,
+      range: selection.rangeCount === 1 ? range.cloneRange() : null,
     };
   }
   return null;
+}
+
+/** The frozen range still covers the text the translation was requested for. */
+function matchesSelectionSource(range: Range, source: string): boolean {
+  const normalize = (text: string): string => text.replace(/\s+/gu, ' ').trim();
+  return normalize(range.toString()) === normalize(source);
 }
 
 export interface PageSessionOptions {
@@ -1192,7 +1218,11 @@ export class PageSession {
   }
 
   private readSelection(): PageSelection | null {
-    return readPageSelection(this.doc, (node) => this.overlay.contains(node));
+    return readPageSelection(this.doc, (node) => {
+      if (this.overlay.contains(node)) return true;
+      const element = node instanceof Element ? node : node.parentElement;
+      return element !== null && isOwnUi(element);
+    });
   }
 
   /**
@@ -1220,9 +1250,14 @@ export class PageSession {
     const selected = this.readSelection();
     if (!selected) {
       this.overlay.hideSelectionIcon();
-      if (!this.selectionShown && this.selection) this.dismissSelection();
+      // The selectionchange caused by our own in-place write must not undo it.
+      if (!this.selectionShown && this.selection && !this.selectionRestore) {
+        this.dismissSelection();
+      }
       return;
     }
+    // A new selection replaces any in-place translation still on screen.
+    if (this.selectionRestore) this.revertSelectionReplacement();
     const source = plainTextSelectionSource(
       selected.text,
       this.prefs.plainTextLineBreaks ?? 'none',
@@ -1312,7 +1347,11 @@ export class PageSession {
   /** Write the finished selection translation into the page. False keeps the popup. */
   private replaceSelectionInPlace(item: Live, text: string): boolean {
     if (this.selectionRestore) return true;
-    const undo = item.range ? replaceRangeText(this.doc, item.range, text) : null;
+    // Translated blocks already own their DOM; the popup keeps the span out of them.
+    if (this.active) return false;
+    const range = item.range;
+    if (!range || !matchesSelectionSource(range, item.source)) return false;
+    const undo = replaceRangeText(this.doc, range, text);
     if (!undo) return false;
     this.selectionRestore = undo;
     this.selectionShown = false;
@@ -2925,10 +2964,11 @@ export class PageSession {
 
     if (item.role === 'selection') {
       if (item !== this.selection || !item.rect) return;
+      // Prefetch completes without revealing the popup; only an explicit selection replaces.
+      if (!this.selectionShown) return;
       if (!partial && this.prefs.selectionReplace) {
         if (this.replaceSelectionInPlace(item, stripPlaceholderTokens(text))) return;
       }
-      if (!this.selectionShown) return;
       this.overlay.showSelection(
         item.rect,
         stripPlaceholderTokensNotInSource(text, item.source),
