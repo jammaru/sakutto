@@ -1,5 +1,11 @@
 # @sakutto/core
 
+## 1.15.1
+
+### Patch Changes
+
+- 29438a5: Reduce temporary allocations when sanitizing common text and counting tokens. Sanitized text and completion budgets stay the same.
+
 ## 1.15.0
 
 ### Minor Changes
