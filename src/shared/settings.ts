@@ -513,10 +513,6 @@ export function normalizeSettings(value: unknown, uiLanguage: string): Settings 
   if (!isRecord(value) || value.schemaVersion !== SETTINGS_SCHEMA_VERSION) return defaults;
 
   const gmailLanguages = normalizeGmailTranslateLanguages(value);
-  const showOriginalOnHover =
-    value.showOriginalOnHover !== undefined
-      ? value.showOriginalOnHover === true
-      : value.automaticPopups === true;
   return {
     schemaVersion: SETTINGS_SCHEMA_VERSION,
     targetLanguage: isTargetLanguage(value.targetLanguage)
@@ -530,7 +526,7 @@ export function normalizeSettings(value: unknown, uiLanguage: string): Settings 
     selectionReplace: value.selectionReplace === true,
     imagePopupWidth: normalizeTranslationPopupWidth(value.imagePopupWidth),
     showPageBar: value.showPageBar !== false,
-    showOriginalOnHover,
+    showOriginalOnHover: value.showOriginalOnHover === true,
     plainTextLineBreaks: normalizePlainTextLineBreaks(value.plainTextLineBreaks),
     translationReveal: normalizeTranslationReveal(value.translationReveal),
     consent: normalizeConsent(value.consent),

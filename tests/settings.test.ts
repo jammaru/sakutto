@@ -360,27 +360,6 @@ describe('settings defaults', () => {
         'en-US',
       ).showOriginalOnHover,
     ).toBe(false);
-    expect(
-      normalizeSettings(
-        {
-          schemaVersion: SETTINGS_SCHEMA_VERSION,
-          targetLanguage: 'en',
-          automaticPopups: true,
-        },
-        'en-US',
-      ).showOriginalOnHover,
-    ).toBe(true);
-    expect(
-      normalizeSettings(
-        {
-          schemaVersion: SETTINGS_SCHEMA_VERSION,
-          targetLanguage: 'en',
-          automaticPopups: true,
-          showOriginalOnHover: false,
-        },
-        'en-US',
-      ).showOriginalOnHover,
-    ).toBe(false);
   });
 
   it('defaults the Gmail banner on and keeps an explicit opt-out', () => {
