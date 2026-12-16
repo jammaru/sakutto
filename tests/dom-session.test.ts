@@ -64,6 +64,8 @@ function preferences(overrides: Partial<SessionPreferences> = {}): SessionPrefer
     targetExplicit: true,
     form: 'polite',
     display: 'replace',
+    // Existing automatic-popup tests opt in explicitly; the new default is off.
+    automaticPopups: true,
     auto: 'ask',
     host: 'example.com',
     context: false,
@@ -7677,6 +7679,212 @@ describe('selection popup translated-text scroll', () => {
     expect(scrollTop).toBe(360);
     await session.whenIdle();
     expect(scrollTop).toBe(360);
+  });
+});
+
+describe('automatic popups in replace view', () => {
+  function selectLead(): void {
+    const lead = document.querySelector('#lead');
+    if (!lead) throw new Error('missing lead');
+    const range = document.createRange();
+    range.selectNodeContents(lead);
+    const selection = document.getSelection();
+    if (!selection) throw new Error('missing selection');
+    selection.removeAllRanges();
+    selection.addRange(range);
+  }
+
+  function mockSelectionRects(): { restore: () => void } {
+    const anchor = new DOMRect(20, 40, 120, 18);
+    const rects = vi.spyOn(Range.prototype, 'getClientRects').mockImplementation(
+      () =>
+        ({
+          length: 1,
+          item: (index: number) => (index === 0 ? anchor : null),
+        }) as unknown as DOMRectList,
+    );
+    const box = vi.spyOn(Range.prototype, 'getBoundingClientRect').mockReturnValue(anchor);
+    return {
+      restore: () => {
+        rects.mockRestore();
+        box.mockRestore();
+      },
+    };
+  }
+
+  function icon(): HTMLElement {
+    const node = document.querySelector('sakutto-select');
+    if (!(node instanceof HTMLElement)) throw new Error('missing selection icon');
+    return node;
+  }
+
+  function tip(): HTMLElement {
+    const node = document.querySelector('sakutto-tip');
+    if (!(node instanceof HTMLElement)) throw new Error('missing tooltip');
+    return node;
+  }
+
+  it('keeps the hover tooltip and selection offer hidden by default', async () => {
+    document.documentElement.lang = 'en';
+    document.body.innerHTML =
+      '<p id="lead">Osaka is a designated city.</p><p id="next">Leave this page text.</p>';
+    const rects = mockSelectionRects();
+    const seen: string[] = [];
+    const session = start(
+      document,
+      engineOf(async function* (segments) {
+        for (const segment of segments) {
+          seen.push(segment.text);
+          yield { id: segment.id, final: `訳:${segment.text}`, engine: 'plamo' as const };
+        }
+      }),
+      { automaticPopups: false },
+    );
+
+    try {
+      await session.translate();
+      await session.whenIdle();
+      const requests = seen.length;
+
+      const lead = document.querySelector('#lead');
+      lead?.dispatchEvent(
+        new PointerEvent('pointerover', { bubbles: true, clientX: 12, clientY: 12 }),
+      );
+      lead?.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
+      expect(tip().hidden).toBe(true);
+
+      selectLead();
+      document.dispatchEvent(new Event('selectionchange'));
+      document.dispatchEvent(new PointerEvent('pointerup', { bubbles: true }));
+      await new Promise((resolve) => setTimeout(resolve, 80));
+      session.offerExistingSelection();
+      await new Promise((resolve) => setTimeout(resolve, 60));
+
+      expect(icon().hidden).toBe(true);
+      const popover = document.querySelector('sakutto-pop');
+      expect(popover instanceof HTMLElement && popover.hidden).toBe(true);
+      expect(seen).toHaveLength(requests);
+    } finally {
+      rects.restore();
+    }
+  });
+
+  it('enables and disables automatic hover and selection offers with the setting', async () => {
+    document.documentElement.lang = 'en';
+    document.body.innerHTML = '<p id="lead">Osaka is a designated city.</p>';
+    const rects = mockSelectionRects();
+    const seen: string[] = [];
+    const session = start(
+      document,
+      engineOf(async function* (segments) {
+        for (const segment of segments) {
+          seen.push(segment.text);
+          yield { id: segment.id, final: `訳:${segment.text}`, engine: 'plamo' as const };
+        }
+      }),
+      { automaticPopups: false },
+    );
+
+    try {
+      await session.translate();
+      await session.whenIdle();
+      const lead = document.querySelector('#lead');
+      const hover = (): void => {
+        lead?.dispatchEvent(
+          new PointerEvent('pointerover', { bubbles: true, clientX: 12, clientY: 12 }),
+        );
+      };
+
+      hover();
+      expect(tip().hidden).toBe(true);
+
+      session.setPreferences(preferences({ automaticPopups: true }));
+      hover();
+      expect(tip().hidden).toBe(false);
+      expect(uiShadow(tip())?.textContent).toContain('Osaka is a designated city.');
+
+      selectLead();
+      document.dispatchEvent(new Event('selectionchange'));
+      document.dispatchEvent(new PointerEvent('pointerup', { bubbles: true }));
+      await new Promise((resolve) => setTimeout(resolve, 60));
+      expect(icon().hidden).toBe(false);
+      expect(seen).toContain('Osaka is a designated city.');
+
+      session.setPreferences(preferences({ automaticPopups: false }));
+      expect(tip().hidden).toBe(true);
+      expect(icon().hidden).toBe(true);
+    } finally {
+      rects.restore();
+    }
+  });
+
+  it('keeps explicit selection translation and bilingual view working when off', async () => {
+    document.documentElement.lang = 'en';
+    document.body.innerHTML = '<h2>Title</h2><p id="lead">Hello world</p>';
+    const rects = mockSelectionRects();
+    const seen: string[] = [];
+    const session = start(
+      document,
+      engineOf(async function* (segments) {
+        for (const segment of segments) {
+          seen.push(segment.text);
+          yield { id: segment.id, final: `訳:${segment.text}`, engine: 'plamo' as const };
+        }
+      }),
+      { display: 'bilingual', automaticPopups: false },
+    );
+
+    try {
+      await session.translate();
+      await session.whenIdle();
+      const pageRequests = seen.length;
+
+      document
+        .querySelector('h2')
+        ?.dispatchEvent(
+          new PointerEvent('pointerover', { bubbles: true, clientX: 12, clientY: 12 }),
+        );
+      expect(tip().hidden).toBe(false);
+      expect(uiShadow(tip())?.textContent).toContain('Title');
+
+      const lead = document.getElementById('lead');
+      if (!lead) throw new Error('missing lead');
+      const range = document.createRange();
+      range.selectNodeContents(lead);
+      const selection = document.getSelection();
+      if (!selection) throw new Error('missing selection');
+      selection.removeAllRanges();
+      selection.addRange(range);
+      document.dispatchEvent(new Event('selectionchange'));
+      document.dispatchEvent(new PointerEvent('pointerup', { bubbles: true }));
+      await new Promise((resolve) => setTimeout(resolve, 60));
+      expect(icon().hidden).toBe(false);
+      expect(seen.length).toBeGreaterThan(pageRequests);
+
+      session.translateDocumentSelection();
+      await session.whenIdle();
+      expect(uiShadow(document.querySelector('sakutto-pop'))?.textContent).toContain('訳:');
+    } finally {
+      rects.restore();
+    }
+  });
+
+  it('still translates a selection from an explicit command when off', async () => {
+    document.documentElement.lang = 'en';
+    document.body.innerHTML = '<p id="lead">Osaka is a designated city.</p>';
+    const session = start(
+      document,
+      immediate((text) => `訳:${text}`),
+      { automaticPopups: false },
+    );
+
+    selectLead();
+    session.translateDocumentSelection();
+    await session.whenIdle();
+
+    const popover = document.querySelector('sakutto-pop');
+    expect(popover instanceof HTMLElement && popover.hidden).toBe(false);
+    expect(uiShadow(popover)?.textContent).toContain('訳:Osaka is a designated city.');
   });
 });
 

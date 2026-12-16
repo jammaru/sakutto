@@ -296,6 +296,12 @@
   "selectionCopyFailed": {
     "message": "번역본을 복사할 수 없습니다. 선택하여 직접 복사해 주세요."
   },
+  "automaticPopupsLabel": {
+    "message": "대체 보기에서 자동 팝업 표시"
+  },
+  "automaticPopupsHelp": {
+    "message": "대체 보기에서 마우스를 올리면 원문 도움말과 선택 영역 번역 아이콘을 자동으로 표시합니다. 끄면 읽는 동안 숨겨 두며, 명시적인 명령은 계속 작동합니다."
+  },
   "selectionReplaceLabel": {
     "message": "선택 영역 번역을 페이지에 표시"
   },

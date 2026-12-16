@@ -296,6 +296,12 @@
   "selectionCopyFailed": {
     "message": "Tidak dapat menyalin terjemahannya. Pilih dan salin sendiri."
   },
+  "automaticPopupsLabel": {
+    "message": "Tampilkan popup otomatis di tampilan pengganti"
+  },
+  "automaticPopupsHelp": {
+    "message": "Di tampilan pengganti, menampilkan tooltip teks asli saat kursor diarahkan dan ikon terjemahan pilihan secara otomatis. Saat nonaktif keduanya tetap tersembunyi selama membaca; perintah eksplisit tetap berfungsi."
+  },
   "selectionReplaceLabel": {
     "message": "Tampilkan terjemahan pilihan di tempat"
   },

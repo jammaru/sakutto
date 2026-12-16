@@ -296,6 +296,12 @@ export interface Settings {
    */
   showPageBar: boolean;
   /**
+   * When true, replace view shows the original-text tooltip on hover and the selection
+   * translate icon automatically. Off by default so reading a translated page is not
+   * interrupted; explicit commands and bilingual view are unaffected.
+   */
+  automaticPopups: boolean;
+  /**
    * How line breaks in typed, selected, or pasted plain text appear in the translation.
    * `none` keeps the historical joined-paragraph output; `wider` formats the translation
    * like `keep` and additionally marks each break in the typed page's source box.
@@ -397,6 +403,7 @@ export type SettingsPatch = Partial<
     | 'selectionReplace'
     | 'imagePopupWidth'
     | 'showPageBar'
+    | 'automaticPopups'
     | 'plainTextLineBreaks'
     | 'translationReveal'
     | 'consent'
@@ -445,6 +452,7 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = Object.freeze({
   selectionReplace: false,
   imagePopupWidth: TRANSLATION_POPUP_WIDTH_AUTO,
   showPageBar: true,
+  automaticPopups: false,
   plainTextLineBreaks: 'none',
   translationReveal: 'sentence',
   consent: null,
@@ -519,6 +527,7 @@ export function normalizeSettings(value: unknown, uiLanguage: string): Settings 
     selectionReplace: value.selectionReplace === true,
     imagePopupWidth: normalizeTranslationPopupWidth(value.imagePopupWidth),
     showPageBar: value.showPageBar !== false,
+    automaticPopups: value.automaticPopups === true,
     plainTextLineBreaks: normalizePlainTextLineBreaks(value.plainTextLineBreaks),
     translationReveal: normalizeTranslationReveal(value.translationReveal),
     consent: normalizeConsent(value.consent),

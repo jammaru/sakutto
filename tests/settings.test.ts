@@ -41,6 +41,7 @@ function stored(overrides: Partial<Settings> = {}): Settings {
     selectionReplace: false,
     imagePopupWidth: 0,
     showPageBar: true,
+    automaticPopups: false,
     plainTextLineBreaks: 'none',
     translationReveal: 'sentence',
     consent: null,
@@ -327,6 +328,38 @@ describe('settings defaults', () => {
         'en-US',
       ).showPageBar,
     ).toBe(true);
+  });
+
+  it('keeps automatic replace-view popups off by default and preserves an opt-in', () => {
+    const defaults = normalizeSettings(
+      {
+        schemaVersion: SETTINGS_SCHEMA_VERSION,
+        targetLanguage: 'en',
+      },
+      'en-US',
+    );
+    expect(defaults.automaticPopups).toBe(false);
+    expect(DEFAULT_SETTINGS.automaticPopups).toBe(false);
+    expect(
+      normalizeSettings(
+        {
+          schemaVersion: SETTINGS_SCHEMA_VERSION,
+          targetLanguage: 'en',
+          automaticPopups: true,
+        },
+        'en-US',
+      ).automaticPopups,
+    ).toBe(true);
+    expect(
+      normalizeSettings(
+        {
+          schemaVersion: SETTINGS_SCHEMA_VERSION,
+          targetLanguage: 'en',
+          automaticPopups: 'on',
+        },
+        'en-US',
+      ).automaticPopups,
+    ).toBe(false);
   });
 
   it('defaults the Gmail banner on and keeps an explicit opt-out', () => {

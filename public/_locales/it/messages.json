@@ -296,6 +296,12 @@
   "selectionCopyFailed": {
     "message": "Impossibile copiare la traduzione. Selezionala e copiala tu stesso."
   },
+  "automaticPopupsLabel": {
+    "message": "Mostra popup automatici nella vista sostitutiva"
+  },
+  "automaticPopupsHelp": {
+    "message": "Nella vista sostitutiva, mostra il tooltip del testo originale al passaggio del mouse e l'icona di traduzione della selezione automaticamente. Disattivato li mantiene nascosti durante la lettura; i comandi espliciti continuano a funzionare."
+  },
   "selectionReplaceLabel": {
     "message": "Mostra la traduzione della selezione sul posto"
   },

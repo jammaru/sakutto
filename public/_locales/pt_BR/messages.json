@@ -296,6 +296,12 @@
   "selectionCopyFailed": {
     "message": "Não foi possível copiar a tradução. Selecione-a e copie você mesmo."
   },
+  "automaticPopupsLabel": {
+    "message": "Mostrar pop-ups automáticos na visualização de substituição"
+  },
+  "automaticPopupsHelp": {
+    "message": "Na visualização de substituição, mostra a dica do texto original ao passar o mouse e o ícone de tradução da seleção automaticamente. Desativado os mantém ocultos durante a leitura; os comandos explícitos continuam funcionando."
+  },
   "selectionReplaceLabel": {
     "message": "Mostrar a tradução da seleção no lugar"
   },

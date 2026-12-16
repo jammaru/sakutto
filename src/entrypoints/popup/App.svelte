@@ -566,6 +566,17 @@
     }
   }
 
+  async function setAutomaticPopups(event: Event) {
+    const input = event.currentTarget as HTMLInputElement;
+    try {
+      settings = await saveSettings({ automaticPopups: input.checked });
+      settingsError = null;
+    } catch {
+      settingsError = 'save';
+      input.checked = settings?.automaticPopups === true;
+    }
+  }
+
   async function setVideoCaptions(event: Event) {
     const input = event.currentTarget as HTMLInputElement;
     captionPermissionError = false;
@@ -1142,6 +1153,17 @@
               chip
               onChange={(language: TargetLanguage) => void changeTarget(language)}
             />
+            <label class="switch-row">
+              <span>{t('automaticPopupsLabel')}</span>
+              <input
+                class="switch"
+                type="checkbox"
+                role="switch"
+                data-sakutto="automatic-popups"
+                checked={shownSettings.automaticPopups}
+                onchange={setAutomaticPopups}
+              />
+            </label>
             <label class="switch-row">
               <span>{t('videoCaptionsSetting')}</span>
               <input

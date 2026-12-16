@@ -296,6 +296,12 @@
   "selectionCopyFailed": {
     "message": "無法複製譯文。請選取並自行複製。"
   },
+  "automaticPopupsLabel": {
+    "message": "在取代檢視中顯示自動彈出視窗"
+  },
+  "automaticPopupsHelp": {
+    "message": "在取代檢視中，自動顯示游標停留時的原文提示和所選文字的翻譯圖示。關閉後閱讀時會保持隱藏；明確的指令仍可運作。"
+  },
   "selectionReplaceLabel": {
     "message": "在頁面內顯示所選翻譯"
   },

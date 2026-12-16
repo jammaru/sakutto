@@ -296,6 +296,12 @@
   "selectionCopyFailed": {
     "message": "コピーできませんでした。訳文を選んでコピーしてください。"
   },
+  "automaticPopupsLabel": {
+    "message": "置換表示で自動ポップアップを表示"
+  },
+  "automaticPopupsHelp": {
+    "message": "置換表示のページで、原文にマウスを重ねたときのツールチップと、選択時に表示される翻訳アイコンを自動で表示します。オフのままでも、ショートカットや右クリックメニューから翻訳できます。"
+  },
   "selectionReplaceLabel": {
     "message": "選択した訳文をページ上に表示"
   },

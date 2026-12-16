@@ -296,6 +296,12 @@
   "selectionCopyFailed": {
     "message": "Không thể sao chép bản dịch. Hãy chọn nó và tự sao chép."
   },
+  "automaticPopupsLabel": {
+    "message": "Hiển thị cửa sổ bật lên tự động trong chế độ thay thế"
+  },
+  "automaticPopupsHelp": {
+    "message": "Trong chế độ thay thế, tự động hiển thị chú thích văn bản gốc khi di chuột và biểu tượng dịch phần chọn. Khi tắt, chúng được ẩn trong lúc đọc; các lệnh tường minh vẫn hoạt động."
+  },
   "selectionReplaceLabel": {
     "message": "Hiển thị bản dịch của phần chọn tại chỗ"
   },

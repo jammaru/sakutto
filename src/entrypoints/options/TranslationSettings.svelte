@@ -94,6 +94,22 @@
     </div>
   </div>
 
+  <label class="setting" data-sakutto="automatic-popups">
+    <span class="setting-text">
+      <span class="setting-label">{t('automaticPopupsLabel')}</span>
+      <span class="setting-desc">{t('automaticPopupsHelp')}</span>
+    </span>
+    <input
+      class="switch"
+      type="checkbox"
+      role="switch"
+      data-sakutto="automatic-popups-switch"
+      checked={settings.automaticPopups}
+      onchange={(event) =>
+        onChange({ automaticPopups: (event.currentTarget as HTMLInputElement).checked })}
+    />
+  </label>
+
   <label class="setting" data-sakutto="page-bar">
     <span class="setting-text">
       <span class="setting-label">{t('settingsPageBar')}</span>

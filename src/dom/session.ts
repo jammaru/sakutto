@@ -226,6 +226,8 @@ export interface SessionPreferences {
   popupWidth?: number;
   /** False hides normal page progress; action and error states still use the bar. */
   showPageBar?: boolean;
+  /** Shows hover and selection popups automatically in replace view; missing means off. */
+  automaticPopups?: boolean;
   /** Show a selection translation over the highlighted text instead of in the popup. */
   selectionReplace?: boolean;
   /** How source line breaks are reflected in a selection translation. Missing means `none`. */
@@ -510,6 +512,7 @@ export function preferencesFor(
     popupSize: settings.translationPopupSize,
     popupWidth: settings.translationPopupWidth,
     showPageBar: settings.showPageBar,
+    automaticPopups: settings.automaticPopups,
     selectionReplace: settings.selectionReplace,
     plainTextLineBreaks: settings.plainTextLineBreaks,
     reveal: settings.translationReveal,
@@ -918,6 +921,14 @@ export class PageSession {
     if (next.display !== previous.display) this.repaintAll();
     else if (next.reveal !== previous.reveal) this.revealer.flush();
     if (
+      !this.automaticPopupsAllowed() &&
+      (previous.display !== next.display ||
+        (previous.automaticPopups ?? false) !== (next.automaticPopups ?? false))
+    ) {
+      this.overlay.hideOriginal();
+      this.overlay.hideSelectionIcon();
+    }
+    if (
       (next.popupSize ?? TRANSLATION_POPUP_SIZE_DEFAULT) !==
       (previous.popupSize ?? TRANSLATION_POPUP_SIZE_DEFAULT)
     ) {
@@ -1266,6 +1277,11 @@ export class PageSession {
       this.selection.rect = selected.rect;
       this.overlay.hideSelectionIcon();
       this.overlay.moveSelection(selected.rect);
+      return;
+    }
+    if (!this.automaticPopupsAllowed()) {
+      this.overlay.hideSelectionIcon();
+      if (this.selectionShown) this.dismissSelection();
       return;
     }
     const prefetch = selected.range === null || this.shouldPrefetchRange(selected.range);
@@ -4142,6 +4158,7 @@ export class PageSession {
   }
 
   private showHover(event: Event): void {
+    if (!this.automaticPopupsAllowed()) return;
     const block = blockFromEvent(event);
     if (!block) return;
     const item = this.liveByBlock.get(block);
@@ -4592,6 +4609,11 @@ export class PageSession {
   private keepsOriginalVisible(item: Live): boolean {
     const block = item.model?.block;
     return item.kind === 'prose' && !item.heading && block !== undefined && isBodyCopy(block);
+  }
+
+  /** Bilingual view keeps its old behavior; replace view needs the explicit opt-in. */
+  private automaticPopupsAllowed(): boolean {
+    return this.prefs.display === 'bilingual' || this.prefs.automaticPopups === true;
   }
 
   private bindPointerRoot(root: Document | ShadowRoot): void {

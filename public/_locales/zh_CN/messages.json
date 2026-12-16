@@ -296,6 +296,12 @@
   "selectionCopyFailed": {
     "message": "无法复制译文。请选择该内容并自行复制。"
   },
+  "automaticPopupsLabel": {
+    "message": "在替换视图中显示自动弹窗"
+  },
+  "automaticPopupsHelp": {
+    "message": "在替换视图中，自动显示悬停时的原文提示和所选文本的翻译图标。关闭后阅读时会保持隐藏；显式命令仍然有效。"
+  },
   "selectionReplaceLabel": {
     "message": "在页面内显示所选翻译"
   },
