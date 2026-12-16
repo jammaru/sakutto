@@ -296,11 +296,11 @@
   "selectionCopyFailed": {
     "message": "Die Übersetzung konnte nicht kopiert werden. Wählen Sie sie aus und kopieren Sie sie selbst."
   },
-  "automaticPopupsLabel": {
-    "message": "Automatische Popups in der Ersatzansicht anzeigen"
+  "showOriginalOnHoverLabel": {
+    "message": "Originaltext in der Ersatzansicht beim Überfahren anzeigen"
   },
-  "automaticPopupsHelp": {
-    "message": "Zeigt in der Ersatzansicht beim Überfahren den Originaltext-Tooltip und automatisch das Übersetzungssymbol für die Auswahl. Ausgeblendet lässt es sie beim Lesen verborgen; ausdrückliche Befehle funktionieren weiterhin."
+  "showOriginalOnHoverHelp": {
+    "message": "Zeigt in der Ersatzansicht beim Überfahren eines übersetzten Absatzes den Originaltext an. Ausgeblendet bleibt der Tooltip beim Lesen verborgen; die zweisprachige Ansicht bleibt unverändert."
   },
   "selectionReplaceLabel": {
     "message": "Übersetzung der Auswahl an Ort und Stelle anzeigen"

@@ -73,7 +73,7 @@ test.describe('toolbar popup', () => {
     }
   });
 
-  test('the automatic popups switch saves the preference', async () => {
+  test('the show original on hover switch saves the preference', async () => {
     const extension = await loadExtension('en-US');
     try {
       await resetExtensionStorage(extension.worker);
@@ -83,7 +83,7 @@ test.describe('toolbar popup', () => {
       await waitForContentSession(extension.worker, page);
       const popup = await openPopupFor(extension, page);
 
-      const toggle = popup.locator('[data-sakutto="automatic-popups"]');
+      const toggle = popup.locator('[data-sakutto="show-original-on-hover"]');
       await expect(toggle).not.toBeChecked();
       await toggle.check();
       await expect(toggle).toBeChecked();
@@ -100,7 +100,8 @@ test.describe('toolbar popup', () => {
               }
             ).chrome;
             const stored = await chrome.storage.local.get('settings');
-            return (stored.settings as { automaticPopups?: boolean } | undefined)?.automaticPopups;
+            return (stored.settings as { showOriginalOnHover?: boolean } | undefined)
+              ?.showOriginalOnHover;
           }),
         )
         .toBe(true);

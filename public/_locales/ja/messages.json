@@ -296,11 +296,11 @@
   "selectionCopyFailed": {
     "message": "コピーできませんでした。訳文を選んでコピーしてください。"
   },
-  "automaticPopupsLabel": {
-    "message": "置換表示で自動ポップアップを表示"
+  "showOriginalOnHoverLabel": {
+    "message": "置換表示で原文のツールチップを表示"
   },
-  "automaticPopupsHelp": {
-    "message": "置換表示のページで、原文にマウスを重ねたときのツールチップと、選択時に表示される翻訳アイコンを自動で表示します。オフのままでも、ショートカットや右クリックメニューから翻訳できます。"
+  "showOriginalOnHoverHelp": {
+    "message": "置換表示のページで、訳文にマウスを重ねたときに原文のツールチップを表示します。オフのまま読むとツールチップは非表示になります。対訳表示の動作は変わりません。"
   },
   "selectionReplaceLabel": {
     "message": "選択した訳文をページ上に表示"

@@ -25,7 +25,7 @@ async function selectLead(page: Page): Promise<void> {
   });
 }
 
-async function storedAutomaticPopups(worker: {
+async function storedShowOriginalOnHover(worker: {
   evaluate<T>(fn: () => Promise<T>): Promise<T>;
 }): Promise<boolean | undefined> {
   return worker.evaluate(async () => {
@@ -39,17 +39,17 @@ async function storedAutomaticPopups(worker: {
       }
     ).chrome;
     const stored = await chrome.storage.local.get('settings');
-    const settings = stored.settings as { automaticPopups?: boolean } | undefined;
-    return settings?.automaticPopups;
+    const settings = stored.settings as { showOriginalOnHover?: boolean } | undefined;
+    return settings?.showOriginalOnHover;
   });
 }
 
-test('replace view suppresses automatic popups by default and the setting turns them on and off', async ({
+test('replace view hides the original-text hover tooltip by default and the setting turns it on', async ({
   browserName,
 }, testInfo) => {
   void browserName;
   const extension = await loadExtension('en-US');
-  const artifactDir = join(testInfo.outputDir, 'automatic-popups');
+  const artifactDir = join(testInfo.outputDir, 'hover-original');
   await mkdir(artifactDir, { recursive: true });
   try {
     await resetExtensionStorage(extension.worker, { targetLanguage: 'en' });
@@ -61,52 +61,54 @@ test('replace view suppresses automatic popups by default and the setting turns 
     await invokeOnCommandPath(extension.worker, page, 'toggle');
     await waitTranslated(page);
 
+    await page.mouse.move(5, 5);
     await page.locator('#lead').hover();
     await expect(page.locator('sakutto-tip')).toBeHidden();
-
-    await selectLead(page);
-    await page.waitForTimeout(300);
-    await expect(page.locator('sakutto-select')).toBeHidden();
-    await expect(page.locator('sakutto-pop')).toBeHidden();
-
-    await page.locator('#lead').hover();
     await page.waitForTimeout(150);
-    await page.screenshot({ path: join(artifactDir, 'after-fix.png') });
+    await page.screenshot({ path: join(artifactDir, 'hover-after.png') });
+
+    // Selection behavior is unchanged from main; only the hover tooltip is gated.
+    await selectLead(page);
+    await expect(page.locator('sakutto-select')).toBeVisible({ timeout: 15_000 });
 
     const options = await extension.context.newPage();
     await options.setViewportSize({ width: 1100, height: 760 });
     await options.goto(`chrome-extension://${extension.extensionId}/options.html#s-translate`);
-    const toggle = options.locator('[data-sakutto="automatic-popups-switch"]');
+    const toggle = options.locator('[data-sakutto="show-original-on-hover-switch"]');
     await expect(toggle).not.toBeChecked();
-    await expect(options.getByText('Show automatic popups in replace view')).toBeVisible();
-    await options.locator('[data-sakutto="automatic-popups"]').scrollIntoViewIfNeeded();
-    await options.screenshot({ path: join(artifactDir, 'new-setting.png') });
+    await expect(
+      options.getByText('Show the original text on hover in replace view'),
+    ).toBeVisible();
+    await options.locator('[data-sakutto="show-original-on-hover"]').scrollIntoViewIfNeeded();
+    await options.screenshot({ path: join(artifactDir, 'hover-setting.png') });
 
     await toggle.check();
     await expect(toggle).toBeChecked();
-    await expect.poll(() => storedAutomaticPopups(extension.worker)).toBe(true);
+    await expect.poll(() => storedShowOriginalOnHover(extension.worker)).toBe(true);
     await options.close();
 
     await page.bringToFront();
-    await selectLead(page);
-    await expect(page.locator('sakutto-select')).toBeVisible({ timeout: 15_000 });
+    await page.evaluate(() => {
+      window.getSelection()?.removeAllRanges();
+      document.dispatchEvent(new Event('selectionchange'));
+    });
     await page.mouse.move(5, 5);
+    await page.waitForTimeout(120);
     await page.locator('#lead').hover();
     await expect(page.locator('sakutto-tip')).toBeVisible();
-    await page.screenshot({ path: join(artifactDir, 'unprompted-popup-before.png') });
+    await page.screenshot({ path: join(artifactDir, 'hover-before.png') });
 
     const optionsAgain = await extension.context.newPage();
     await optionsAgain.goto(`chrome-extension://${extension.extensionId}/options.html#s-translate`);
-    const toggleAgain = optionsAgain.locator('[data-sakutto="automatic-popups-switch"]');
+    const toggleAgain = optionsAgain.locator('[data-sakutto="show-original-on-hover-switch"]');
     await expect(toggleAgain).toBeChecked();
     await toggleAgain.uncheck();
     await expect(toggleAgain).not.toBeChecked();
-    await expect.poll(() => storedAutomaticPopups(extension.worker)).toBe(false);
+    await expect.poll(() => storedShowOriginalOnHover(extension.worker)).toBe(false);
     await optionsAgain.close();
 
     await page.bringToFront();
     await expect(page.locator('sakutto-tip')).toBeHidden();
-    await expect(page.locator('sakutto-select')).toBeHidden();
     await page.close();
   } finally {
     await extension.close();

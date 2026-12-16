@@ -99,10 +99,7 @@ interface ChromeWithStubs {
 test('without the all-sites grant, a fresh page has no selection button until an explicit action', async () => {
   const extension = await loadExtension('en-US');
   try {
-    await resetExtensionStorage(extension.worker, {
-      targetLanguage: 'en',
-      automaticPopups: true,
-    });
+    await resetExtensionStorage(extension.worker, { targetLanguage: 'en' });
     await expect.poll(() => registeredAllSites(extension.worker)).toBe(false);
 
     const page = await extension.context.newPage();
@@ -121,10 +118,7 @@ test('without the all-sites grant, a fresh page has no selection button until an
 test('with the all-sites grant, a fresh page offers the selection from page load', async () => {
   const extension = await loadExtension('en-US');
   try {
-    await resetExtensionStorage(extension.worker, {
-      targetLanguage: 'en',
-      automaticPopups: true,
-    });
+    await resetExtensionStorage(extension.worker, { targetLanguage: 'en' });
     const options = await enableAllSitesViaOptions(extension.context, extension.extensionId);
     await expect.poll(() => registeredAllSites(extension.worker)).toBe(true);
 
@@ -162,10 +156,7 @@ test('with the all-sites grant, a fresh page offers the selection from page load
 test('a never site stays quiet from the grant, but an explicit command still works', async () => {
   const extension = await loadExtension('en-US');
   try {
-    await resetExtensionStorage(extension.worker, {
-      targetLanguage: 'en',
-      automaticPopups: true,
-    });
+    await resetExtensionStorage(extension.worker, { targetLanguage: 'en' });
     await extension.worker.evaluate(async () => {
       const chrome = (globalThis as unknown as { chrome: ChromeWithRules }).chrome;
       await chrome.storage.local.set({

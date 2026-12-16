@@ -94,19 +94,19 @@
     </div>
   </div>
 
-  <label class="setting" data-sakutto="automatic-popups">
+  <label class="setting" data-sakutto="show-original-on-hover">
     <span class="setting-text">
-      <span class="setting-label">{t('automaticPopupsLabel')}</span>
-      <span class="setting-desc">{t('automaticPopupsHelp')}</span>
+      <span class="setting-label">{t('showOriginalOnHoverLabel')}</span>
+      <span class="setting-desc">{t('showOriginalOnHoverHelp')}</span>
     </span>
     <input
       class="switch"
       type="checkbox"
       role="switch"
-      data-sakutto="automatic-popups-switch"
-      checked={settings.automaticPopups}
+      data-sakutto="show-original-on-hover-switch"
+      checked={settings.showOriginalOnHover}
       onchange={(event) =>
-        onChange({ automaticPopups: (event.currentTarget as HTMLInputElement).checked })}
+        onChange({ showOriginalOnHover: (event.currentTarget as HTMLInputElement).checked })}
     />
   </label>
 

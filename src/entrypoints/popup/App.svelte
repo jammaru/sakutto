@@ -566,14 +566,14 @@
     }
   }
 
-  async function setAutomaticPopups(event: Event) {
+  async function setShowOriginalOnHover(event: Event) {
     const input = event.currentTarget as HTMLInputElement;
     try {
-      settings = await saveSettings({ automaticPopups: input.checked });
+      settings = await saveSettings({ showOriginalOnHover: input.checked });
       settingsError = null;
     } catch {
       settingsError = 'save';
-      input.checked = settings?.automaticPopups === true;
+      input.checked = settings?.showOriginalOnHover === true;
     }
   }
 
@@ -1154,14 +1154,14 @@
               onChange={(language: TargetLanguage) => void changeTarget(language)}
             />
             <label class="switch-row">
-              <span>{t('automaticPopupsLabel')}</span>
+              <span>{t('showOriginalOnHoverLabel')}</span>
               <input
                 class="switch"
                 type="checkbox"
                 role="switch"
-                data-sakutto="automatic-popups"
-                checked={shownSettings.automaticPopups}
-                onchange={setAutomaticPopups}
+                data-sakutto="show-original-on-hover"
+                checked={shownSettings.showOriginalOnHover}
+                onchange={setShowOriginalOnHover}
               />
             </label>
             <label class="switch-row">

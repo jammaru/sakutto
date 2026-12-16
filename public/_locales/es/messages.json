@@ -296,11 +296,11 @@
   "selectionCopyFailed": {
     "message": "No se pudo copiar la traducción. Selecciónela y cópiela usted mismo."
   },
-  "automaticPopupsLabel": {
-    "message": "Mostrar ventanas emergentes automáticas en la vista de reemplazo"
+  "showOriginalOnHoverLabel": {
+    "message": "Mostrar el texto original al pasar el cursor en la vista de reemplazo"
   },
-  "automaticPopupsHelp": {
-    "message": "En la vista de reemplazo, muestra el globo de texto original al pasar el cursor y el icono de traducción de la selección de forma automática. Desactivado los mantiene ocultos mientras lees; los comandos explícitos siguen funcionando."
+  "showOriginalOnHoverHelp": {
+    "message": "En la vista de reemplazo, al pasar el cursor sobre un bloque traducido se muestra su texto original. Desactivado mantiene la sugerencia oculta mientras lees; la vista bilingüe no cambia."
   },
   "selectionReplaceLabel": {
     "message": "Mostrar la traducción de la selección en el lugar"

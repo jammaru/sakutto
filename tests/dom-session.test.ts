@@ -64,8 +64,6 @@ function preferences(overrides: Partial<SessionPreferences> = {}): SessionPrefer
     targetExplicit: true,
     form: 'polite',
     display: 'replace',
-    // Existing automatic-popup tests opt in explicitly; the new default is off.
-    automaticPopups: true,
     auto: 'ask',
     host: 'example.com',
     context: false,
@@ -3440,7 +3438,7 @@ describe('page session', () => {
     const session = start(
       document,
       immediate((text) => `訳:${text}`, 'chrome'),
-      { targetLanguage: 'cs' },
+      { targetLanguage: 'cs', showOriginalOnHover: true },
     );
 
     await session.translate();
@@ -3971,6 +3969,7 @@ describe('page session', () => {
           leadAt = performance.now() - started;
         }
       }),
+      { showOriginalOnHover: true },
     );
 
     try {
@@ -4196,6 +4195,7 @@ describe('page session', () => {
     const session = start(
       document,
       immediate((text) => `訳:${text}`),
+      { showOriginalOnHover: true },
     );
 
     await session.translate();
@@ -7682,7 +7682,7 @@ describe('selection popup translated-text scroll', () => {
   });
 });
 
-describe('automatic popups in replace view', () => {
+describe('original-text hover tooltip in replace view', () => {
   function selectLead(): void {
     const lead = document.querySelector('#lead');
     if (!lead) throw new Error('missing lead');
@@ -7724,27 +7724,18 @@ describe('automatic popups in replace view', () => {
     return node;
   }
 
-  it('keeps the hover tooltip and selection offer hidden by default', async () => {
+  it('keeps the hover tooltip off by default without affecting selection', async () => {
     document.documentElement.lang = 'en';
-    document.body.innerHTML =
-      '<p id="lead">Osaka is a designated city.</p><p id="next">Leave this page text.</p>';
+    document.body.innerHTML = '<p id="lead">Osaka is a designated city.</p>';
     const rects = mockSelectionRects();
-    const seen: string[] = [];
     const session = start(
       document,
-      engineOf(async function* (segments) {
-        for (const segment of segments) {
-          seen.push(segment.text);
-          yield { id: segment.id, final: `訳:${segment.text}`, engine: 'plamo' as const };
-        }
-      }),
-      { automaticPopups: false },
+      immediate((text) => `訳:${text}`),
     );
 
     try {
       await session.translate();
       await session.whenIdle();
-      const requests = seen.length;
 
       const lead = document.querySelector('#lead');
       lead?.dispatchEvent(
@@ -7756,135 +7747,40 @@ describe('automatic popups in replace view', () => {
       selectLead();
       document.dispatchEvent(new Event('selectionchange'));
       document.dispatchEvent(new PointerEvent('pointerup', { bubbles: true }));
-      await new Promise((resolve) => setTimeout(resolve, 80));
-      session.offerExistingSelection();
-      await new Promise((resolve) => setTimeout(resolve, 60));
-
-      expect(icon().hidden).toBe(true);
-      const popover = document.querySelector('sakutto-pop');
-      expect(popover instanceof HTMLElement && popover.hidden).toBe(true);
-      expect(seen).toHaveLength(requests);
-    } finally {
-      rects.restore();
-    }
-  });
-
-  it('enables and disables automatic hover and selection offers with the setting', async () => {
-    document.documentElement.lang = 'en';
-    document.body.innerHTML = '<p id="lead">Osaka is a designated city.</p>';
-    const rects = mockSelectionRects();
-    const seen: string[] = [];
-    const session = start(
-      document,
-      engineOf(async function* (segments) {
-        for (const segment of segments) {
-          seen.push(segment.text);
-          yield { id: segment.id, final: `訳:${segment.text}`, engine: 'plamo' as const };
-        }
-      }),
-      { automaticPopups: false },
-    );
-
-    try {
-      await session.translate();
-      await session.whenIdle();
-      const lead = document.querySelector('#lead');
-      const hover = (): void => {
-        lead?.dispatchEvent(
-          new PointerEvent('pointerover', { bubbles: true, clientX: 12, clientY: 12 }),
-        );
-      };
-
-      hover();
-      expect(tip().hidden).toBe(true);
-
-      session.setPreferences(preferences({ automaticPopups: true }));
-      hover();
-      expect(tip().hidden).toBe(false);
-      expect(uiShadow(tip())?.textContent).toContain('Osaka is a designated city.');
-
-      selectLead();
-      document.dispatchEvent(new Event('selectionchange'));
-      document.dispatchEvent(new PointerEvent('pointerup', { bubbles: true }));
       await new Promise((resolve) => setTimeout(resolve, 60));
       expect(icon().hidden).toBe(false);
-      expect(seen).toContain('Osaka is a designated city.');
-
-      session.setPreferences(preferences({ automaticPopups: false }));
-      expect(tip().hidden).toBe(true);
-      expect(icon().hidden).toBe(true);
     } finally {
       rects.restore();
     }
   });
 
-  it('keeps explicit selection translation and bilingual view working when off', async () => {
-    document.documentElement.lang = 'en';
-    document.body.innerHTML = '<h2>Title</h2><p id="lead">Hello world</p>';
-    const rects = mockSelectionRects();
-    const seen: string[] = [];
-    const session = start(
-      document,
-      engineOf(async function* (segments) {
-        for (const segment of segments) {
-          seen.push(segment.text);
-          yield { id: segment.id, final: `訳:${segment.text}`, engine: 'plamo' as const };
-        }
-      }),
-      { display: 'bilingual', automaticPopups: false },
-    );
-
-    try {
-      await session.translate();
-      await session.whenIdle();
-      const pageRequests = seen.length;
-
-      document
-        .querySelector('h2')
-        ?.dispatchEvent(
-          new PointerEvent('pointerover', { bubbles: true, clientX: 12, clientY: 12 }),
-        );
-      expect(tip().hidden).toBe(false);
-      expect(uiShadow(tip())?.textContent).toContain('Title');
-
-      const lead = document.getElementById('lead');
-      if (!lead) throw new Error('missing lead');
-      const range = document.createRange();
-      range.selectNodeContents(lead);
-      const selection = document.getSelection();
-      if (!selection) throw new Error('missing selection');
-      selection.removeAllRanges();
-      selection.addRange(range);
-      document.dispatchEvent(new Event('selectionchange'));
-      document.dispatchEvent(new PointerEvent('pointerup', { bubbles: true }));
-      await new Promise((resolve) => setTimeout(resolve, 60));
-      expect(icon().hidden).toBe(false);
-      expect(seen.length).toBeGreaterThan(pageRequests);
-
-      session.translateDocumentSelection();
-      await session.whenIdle();
-      expect(uiShadow(document.querySelector('sakutto-pop'))?.textContent).toContain('訳:');
-    } finally {
-      rects.restore();
-    }
-  });
-
-  it('still translates a selection from an explicit command when off', async () => {
+  it('shows the hover tooltip after opting in and hides it when turned off', async () => {
     document.documentElement.lang = 'en';
     document.body.innerHTML = '<p id="lead">Osaka is a designated city.</p>';
     const session = start(
       document,
       immediate((text) => `訳:${text}`),
-      { automaticPopups: false },
     );
 
-    selectLead();
-    session.translateDocumentSelection();
+    await session.translate();
     await session.whenIdle();
+    const lead = document.querySelector('#lead');
+    const hover = (): void => {
+      lead?.dispatchEvent(
+        new PointerEvent('pointerover', { bubbles: true, clientX: 12, clientY: 12 }),
+      );
+    };
 
-    const popover = document.querySelector('sakutto-pop');
-    expect(popover instanceof HTMLElement && popover.hidden).toBe(false);
-    expect(uiShadow(popover)?.textContent).toContain('訳:Osaka is a designated city.');
+    hover();
+    expect(tip().hidden).toBe(true);
+
+    session.setPreferences(preferences({ showOriginalOnHover: true }));
+    hover();
+    expect(tip().hidden).toBe(false);
+    expect(uiShadow(tip())?.textContent).toContain('Osaka is a designated city.');
+
+    session.setPreferences(preferences({ showOriginalOnHover: false }));
+    expect(tip().hidden).toBe(true);
   });
 });
 

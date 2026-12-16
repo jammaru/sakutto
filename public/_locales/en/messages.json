@@ -296,11 +296,11 @@
   "selectionCopyFailed": {
     "message": "Could not copy the translation. Select it and copy it yourself."
   },
-  "automaticPopupsLabel": {
-    "message": "Show automatic popups in replace view"
+  "showOriginalOnHoverLabel": {
+    "message": "Show the original text on hover in replace view"
   },
-  "automaticPopupsHelp": {
-    "message": "In replace view, shows the original-text tooltip on hover and the selection translate icon automatically. Off keeps them hidden while you read; explicit commands still work."
+  "showOriginalOnHoverHelp": {
+    "message": "In replace view, hovering a translated block shows its original text. Off keeps the tooltip hidden while you read; bilingual view is unchanged."
   },
   "selectionReplaceLabel": {
     "message": "Show selection translations in place"

@@ -296,11 +296,10 @@ export interface Settings {
    */
   showPageBar: boolean;
   /**
-   * When true, replace view shows the original-text tooltip on hover and the selection
-   * translate icon automatically. Off by default so reading a translated page is not
-   * interrupted; explicit commands and bilingual view are unaffected.
+   * When true, replace view shows the original-text tooltip on hover. Off by default so
+   * reading a translated page is not interrupted; bilingual view is unaffected.
    */
-  automaticPopups: boolean;
+  showOriginalOnHover: boolean;
   /**
    * How line breaks in typed, selected, or pasted plain text appear in the translation.
    * `none` keeps the historical joined-paragraph output; `wider` formats the translation
@@ -403,7 +402,7 @@ export type SettingsPatch = Partial<
     | 'selectionReplace'
     | 'imagePopupWidth'
     | 'showPageBar'
-    | 'automaticPopups'
+    | 'showOriginalOnHover'
     | 'plainTextLineBreaks'
     | 'translationReveal'
     | 'consent'
@@ -452,7 +451,7 @@ export const DEFAULT_SETTINGS: Readonly<Settings> = Object.freeze({
   selectionReplace: false,
   imagePopupWidth: TRANSLATION_POPUP_WIDTH_AUTO,
   showPageBar: true,
-  automaticPopups: false,
+  showOriginalOnHover: false,
   plainTextLineBreaks: 'none',
   translationReveal: 'sentence',
   consent: null,
@@ -514,6 +513,10 @@ export function normalizeSettings(value: unknown, uiLanguage: string): Settings 
   if (!isRecord(value) || value.schemaVersion !== SETTINGS_SCHEMA_VERSION) return defaults;
 
   const gmailLanguages = normalizeGmailTranslateLanguages(value);
+  const showOriginalOnHover =
+    value.showOriginalOnHover !== undefined
+      ? value.showOriginalOnHover === true
+      : value.automaticPopups === true;
   return {
     schemaVersion: SETTINGS_SCHEMA_VERSION,
     targetLanguage: isTargetLanguage(value.targetLanguage)
@@ -527,7 +530,7 @@ export function normalizeSettings(value: unknown, uiLanguage: string): Settings 
     selectionReplace: value.selectionReplace === true,
     imagePopupWidth: normalizeTranslationPopupWidth(value.imagePopupWidth),
     showPageBar: value.showPageBar !== false,
-    automaticPopups: value.automaticPopups === true,
+    showOriginalOnHover,
     plainTextLineBreaks: normalizePlainTextLineBreaks(value.plainTextLineBreaks),
     translationReveal: normalizeTranslationReveal(value.translationReveal),
     consent: normalizeConsent(value.consent),

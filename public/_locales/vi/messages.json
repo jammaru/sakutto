@@ -296,11 +296,11 @@
   "selectionCopyFailed": {
     "message": "Không thể sao chép bản dịch. Hãy chọn nó và tự sao chép."
   },
-  "automaticPopupsLabel": {
-    "message": "Hiển thị cửa sổ bật lên tự động trong chế độ thay thế"
+  "showOriginalOnHoverLabel": {
+    "message": "Hiển thị văn bản gốc khi di chuột trong chế độ thay thế"
   },
-  "automaticPopupsHelp": {
-    "message": "Trong chế độ thay thế, tự động hiển thị chú thích văn bản gốc khi di chuột và biểu tượng dịch phần chọn. Khi tắt, chúng được ẩn trong lúc đọc; các lệnh tường minh vẫn hoạt động."
+  "showOriginalOnHoverHelp": {
+    "message": "Trong chế độ thay thế, di chuột lên đoạn đã dịch sẽ hiển thị văn bản gốc. Khi tắt, chú thích được ẩn trong lúc đọc; chế độ song ngữ không thay đổi."
   },
   "selectionReplaceLabel": {
     "message": "Hiển thị bản dịch của phần chọn tại chỗ"

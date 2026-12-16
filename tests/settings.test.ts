@@ -41,7 +41,7 @@ function stored(overrides: Partial<Settings> = {}): Settings {
     selectionReplace: false,
     imagePopupWidth: 0,
     showPageBar: true,
-    automaticPopups: false,
+    showOriginalOnHover: false,
     plainTextLineBreaks: 'none',
     translationReveal: 'sentence',
     consent: null,
@@ -330,7 +330,7 @@ describe('settings defaults', () => {
     ).toBe(true);
   });
 
-  it('keeps automatic replace-view popups off by default and preserves an opt-in', () => {
+  it('keeps the replace-view hover tooltip off by default and preserves an opt-in', () => {
     const defaults = normalizeSettings(
       {
         schemaVersion: SETTINGS_SCHEMA_VERSION,
@@ -338,8 +338,28 @@ describe('settings defaults', () => {
       },
       'en-US',
     );
-    expect(defaults.automaticPopups).toBe(false);
-    expect(DEFAULT_SETTINGS.automaticPopups).toBe(false);
+    expect(defaults.showOriginalOnHover).toBe(false);
+    expect(DEFAULT_SETTINGS.showOriginalOnHover).toBe(false);
+    expect(
+      normalizeSettings(
+        {
+          schemaVersion: SETTINGS_SCHEMA_VERSION,
+          targetLanguage: 'en',
+          showOriginalOnHover: true,
+        },
+        'en-US',
+      ).showOriginalOnHover,
+    ).toBe(true);
+    expect(
+      normalizeSettings(
+        {
+          schemaVersion: SETTINGS_SCHEMA_VERSION,
+          targetLanguage: 'en',
+          showOriginalOnHover: 'on',
+        },
+        'en-US',
+      ).showOriginalOnHover,
+    ).toBe(false);
     expect(
       normalizeSettings(
         {
@@ -348,17 +368,18 @@ describe('settings defaults', () => {
           automaticPopups: true,
         },
         'en-US',
-      ).automaticPopups,
+      ).showOriginalOnHover,
     ).toBe(true);
     expect(
       normalizeSettings(
         {
           schemaVersion: SETTINGS_SCHEMA_VERSION,
           targetLanguage: 'en',
-          automaticPopups: 'on',
+          automaticPopups: true,
+          showOriginalOnHover: false,
         },
         'en-US',
-      ).automaticPopups,
+      ).showOriginalOnHover,
     ).toBe(false);
   });
 

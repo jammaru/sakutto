@@ -296,11 +296,11 @@
   "selectionCopyFailed": {
     "message": "La traduction n'a pas pu être copiée. Sélectionnez-la et copiez-la vous-même."
   },
-  "automaticPopupsLabel": {
-    "message": "Afficher les fenêtres automatiques en vue de remplacement"
+  "showOriginalOnHoverLabel": {
+    "message": "Afficher le texte original au survol en vue de remplacement"
   },
-  "automaticPopupsHelp": {
-    "message": "En vue de remplacement, affiche l'infobulle du texte original au survol et l'icône de traduction de la sélection automatiquement. Désactivé, ils restent masqués pendant la lecture ; les commandes explicites fonctionnent toujours."
+  "showOriginalOnHoverHelp": {
+    "message": "En vue de remplacement, survoler un bloc traduit affiche son texte original. Désactivé, l'infobulle reste masquée pendant la lecture ; la vue bilingue reste inchangée."
   },
   "selectionReplaceLabel": {
     "message": "Afficher la traduction de la sélection sur place"

@@ -296,11 +296,11 @@
   "selectionCopyFailed": {
     "message": "Impossibile copiare la traduzione. Selezionala e copiala tu stesso."
   },
-  "automaticPopupsLabel": {
-    "message": "Mostra popup automatici nella vista sostitutiva"
+  "showOriginalOnHoverLabel": {
+    "message": "Mostra il testo originale al passaggio del mouse nella vista sostitutiva"
   },
-  "automaticPopupsHelp": {
-    "message": "Nella vista sostitutiva, mostra il tooltip del testo originale al passaggio del mouse e l'icona di traduzione della selezione automaticamente. Disattivato li mantiene nascosti durante la lettura; i comandi espliciti continuano a funzionare."
+  "showOriginalOnHoverHelp": {
+    "message": "Nella vista sostitutiva, passando il mouse su un blocco tradotto viene mostrato il testo originale. Disattivato, il tooltip resta nascosto durante la lettura; la vista bilingue non cambia."
   },
   "selectionReplaceLabel": {
     "message": "Mostra la traduzione della selezione sul posto"

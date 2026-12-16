@@ -45,7 +45,6 @@ export async function resetExtensionStorage(
     captionCustomHosts?: string[];
     translationPopupSize?: number;
     translationPopupWidth?: number;
-    automaticPopups?: boolean;
     selectionReplace?: boolean;
     translationReveal?: 'stream' | 'smooth' | 'sentence';
     gmailTranslateBanner?: boolean;
@@ -59,7 +58,6 @@ export async function resetExtensionStorage(
   const captionCustomHosts = options.captionCustomHosts ?? [];
   const translationPopupSize = options.translationPopupSize ?? 100;
   const translationPopupWidth = options.translationPopupWidth ?? 0;
-  const automaticPopups = options.automaticPopups === true;
   const selectionReplace = options.selectionReplace === true;
   const translationReveal = options.translationReveal ?? 'smooth';
   const gmailTranslateBanner = options.gmailTranslateBanner !== false;
@@ -101,7 +99,6 @@ export async function resetExtensionStorage(
     captionCustomHosts,
     translationPopupSize,
     translationPopupWidth,
-    automaticPopups,
     translationReveal,
     gmailTranslateBanner,
     gmailAutoTranslateLangs,
