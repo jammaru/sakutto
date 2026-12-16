@@ -56,6 +56,8 @@ export interface PdfOperatorList {
  * a paragraph.
  */
 export interface FigureAreas {
+    /** Individual painted frames that bound text, separate from clustered figure obstacles. */
+    frames?: Box[];
     /** Rects a raster image was painted into, in page units with the origin top-left. */
     images: Box[];
     /**
@@ -528,6 +530,8 @@ export interface FloatInset {
     height: number;
 }
 export interface LayoutBlock {
+    /** Innermost painted frame enclosing the source text, in page points. */
+    frame?: Box;
     box: Box;
     /** First-page prose can sit below author information centred within asymmetric margins. */
     onFirstPage?: true;

@@ -6,6 +6,7 @@ import { REVEAL_STREAM_AFTER_MS } from '@/dom/reveal';
 import { buildSegment } from '@/dom/segment';
 import { applyTranslation, paintPlain, restoreSegment, showBilingual } from '@/dom/render';
 import {
+  PageOverlay,
   POPUP_TEXT_SCALE_VAR,
   popupCardMetrics,
   SELECTION_ICON_PX,
@@ -1649,6 +1650,101 @@ describe('page session', () => {
       Math.abs(perf.requestMs! + perf.ttfbMs! + perf.paintMs! - perf.domWriteMs!),
     ).toBeLessThanOrEqual(2);
     expect(perf.domWriteMs).toBeGreaterThanOrEqual(0);
+  });
+
+  it('coalesces intermediate perf writes but keeps the final block trace complete', async () => {
+    document.documentElement.lang = 'en';
+    const blockCount = 24;
+    document.body.innerHTML = Array.from(
+      { length: blockCount },
+      (_, index) => `<p>Article paragraph ${String(index)} has enough prose to translate.</p>`,
+    ).join('');
+    const descriptor = Object.getOwnPropertyDescriptor(Node.prototype, 'textContent');
+    if (!descriptor?.set) throw new Error('textContent setter is missing');
+    let perfWrites = 0;
+    Object.defineProperty(Node.prototype, 'textContent', {
+      configurable: true,
+      ...(descriptor.get === undefined ? {} : { get: descriptor.get }),
+      set(this: Node, value: string | null) {
+        if (this instanceof HTMLElement && this.localName === 'sakutto-perf') perfWrites += 1;
+        descriptor.set?.call(this, value);
+      },
+    });
+    const showBar = vi.spyOn(PageOverlay.prototype, 'showBar');
+    const session = start(
+      document,
+      immediate((text) => `訳 ${text}`),
+    );
+
+    try {
+      await session.translate();
+      await session.whenIdle();
+      const perfWritesAtIdle = perfWrites;
+      const barWritesAtIdle = showBar.mock.calls.length;
+      const scheduler = session as unknown as { reprioritize(): void };
+      scheduler.reprioritize();
+      scheduler.reprioritize();
+      expect(perfWrites).toBe(perfWritesAtIdle);
+      expect(showBar.mock.calls.length).toBe(barWritesAtIdle);
+    } finally {
+      showBar.mockRestore();
+      Object.defineProperty(Node.prototype, 'textContent', descriptor);
+    }
+
+    // First milestones and the final snapshot are immediate, but the two dozen completions
+    // must not each serialize the growing all-block payload again.
+    expect(perfWrites).toBeLessThan(blockCount);
+    const raw = document.querySelector('sakutto-perf')?.textContent ?? '';
+    const perf = JSON.parse(raw) as {
+      segments: { id: string; ms: number }[];
+      blocks: {
+        id: string;
+        index: number;
+        tag: string;
+        requestMs: number | null;
+        tokenMs: number | null;
+        writeMs: number | null;
+      }[];
+    };
+    expect(perf.segments).toHaveLength(blockCount);
+    expect(perf.blocks).toHaveLength(blockCount);
+    expect(perf.blocks.map((block) => block.index)).toEqual(
+      Array.from({ length: blockCount }, (_, index) => index),
+    );
+    for (const block of perf.blocks) {
+      expect(block.tag).toBe('p');
+      expect(block.requestMs).not.toBeNull();
+      expect(block.tokenMs).not.toBeNull();
+      expect(block.writeMs).not.toBeNull();
+    }
+  });
+
+  it('republishes the final state after a no-op scan that was visible as pending', async () => {
+    document.documentElement.lang = 'en';
+    document.body.innerHTML = '<p>Readable sentence</p>';
+    const session = new PageSession(document, {
+      engine: immediate((text) => `訳:${text}`),
+      labels,
+      preferences: preferences(),
+      scheduleFrame: (callback) => callback(),
+      debounceMs: 100,
+    });
+    sessions.push(session);
+
+    await session.translate();
+    await session.whenIdle();
+    expect(document.documentElement.dataset.sakuttoState).toBe('translated');
+
+    const scheduler = session as unknown as { scanTimer: unknown };
+    document.body.appendChild(document.createElement('span'));
+    await vi.waitFor(() => expect(scheduler.scanTimer).not.toBeNull());
+    session.setPreferences({ ...preferences(), showPageBar: false });
+    expect(document.documentElement.dataset.sakuttoState).toBe('translating');
+
+    await vi.waitFor(() => {
+      expect(document.documentElement.dataset.sakuttoState).toBe('translated');
+    });
+    await session.whenIdle();
   });
 
   it('tells the reveal which translations are the last of the page', async () => {

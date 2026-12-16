@@ -1,5 +1,14 @@
 # @sakutto/ocr
 
+## 1.15.1
+
+### Patch Changes
+
+- 6c7de91: Dispose a newly created WarpOCR engine if its initialization was canceled before the caller received it.
+- Updated dependencies [29438a5]
+  - @sakutto/core@1.15.1
+  - @sakutto/models@1.15.1
+
 ## 1.15.0
 
 ### Minor Changes

@@ -1,5 +1,12 @@
 # @sakutto/models
 
+## 1.15.1
+
+### Patch Changes
+
+- Updated dependencies [29438a5]
+  - @sakutto/core@1.15.1
+
 ## 1.15.0
 
 ### Patch Changes

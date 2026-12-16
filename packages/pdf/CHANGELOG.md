@@ -1,5 +1,11 @@
 # @sakutto/pdf
 
+## 1.15.1
+
+### Patch Changes
+
+- 5d39331: Preserve enclosing PDF frames so translated text can be fitted inside diagram boxes and bordered paragraphs.
+
 ## 1.15.0
 
 ### Patch Changes

@@ -121,6 +121,8 @@ export interface ReaderOptions {
    * one and that is the difference between a long document finishing and not.
    */
   concurrency?: number | undefined;
+  /** Following pages a wide parallel GPU session may use to fill idle model slots. */
+  pageLookahead?: number | undefined;
   glossary?: readonly { source: string; target: string }[] | undefined;
   /**
    * Pages to work on, or every page when absent.
@@ -320,10 +322,11 @@ export class PdfReader {
       targetLanguage: options.targetLanguage,
       form: options.form,
       ...(options.glossary ? { glossary: options.glossary } : {}),
-      onChange: () => this.paint(),
+      onChange: (pages) => this.paint(pages),
       measure: (text, size, traits) =>
         this.measurer.measure(text, size, traits, scriptOf(this.target)),
       ...(options.concurrency !== undefined ? { concurrency: options.concurrency } : {}),
+      ...(options.pageLookahead !== undefined ? { pageLookahead: options.pageLookahead } : {}),
     });
     this.installStyle();
     this.buildPages();
@@ -1582,11 +1585,14 @@ export class PdfReader {
    * changed keeps its element, so streaming text updates only the boxes that grew. Recreating
    * a page's boxes on every delta is what makes a streaming translation feel like it flickers.
    */
-  private paint(): void {
+  private paint(pages?: readonly number[]): void {
     if (this.destroyed) return;
+    const repaintAll = pages === undefined;
+    const dirtyPages = repaintAll ? null : new Set(pages);
     const inkChecks: CoverInkCheck[] = [];
     for (const [index, element] of this.pageElements) {
       if (!this.parsed.has(index)) continue;
+      if (dirtyPages !== null && !dirtyPages.has(index)) continue;
       const states = this.session.pageBlocks(index);
       const live = new Set<BlockState>();
       const marked = new Set<BlockState>();

@@ -15,7 +15,7 @@
     type PageGeometry,
     type ReaderProgress,
   } from '@/pdf/reader';
-  import { pdfConcurrencyFor } from '@/pdf/session';
+  import { pdfReaderConcurrencyFor, pdfReaderPageLookaheadFor } from '@/pdf/session';
   import { pdfStatusKind } from '@/pdf/status';
   import { hasLicenseConsent } from '@/shared/agreement';
   import { currentUiLanguage, t } from '@/shared/i18n';
@@ -299,6 +299,11 @@
     root.replaceChildren();
     const ocrTier = ocrTierOf(settings?.selectedOcrTier);
 
+    const concurrency = pdfReaderConcurrencyFor(
+      engineTier,
+      engineSource,
+      settings?.localServerParallel,
+    );
     reader = new PdfReader(root, geometries, {
       document: document_,
       engine: readerEngine,
@@ -306,7 +311,8 @@
       targetLanguage,
       form: settings?.form ?? 'polite',
       ops,
-      ...(engineTier !== null ? { concurrency: pdfConcurrencyFor(engineTier, engineSource) } : {}),
+      ...(concurrency !== undefined ? { concurrency } : {}),
+      pageLookahead: pdfReaderPageLookaheadFor(engineTier, engineSource),
       ...(settings && settings.glossary.length > 0 ? { glossary: settings.glossary } : {}),
       labels: {
         translate: t('translateThisPage'),
