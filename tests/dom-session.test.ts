@@ -8460,6 +8460,12 @@ describe('page translation pause', () => {
     await session.handle('pause');
     expect(document.documentElement.dataset.sakuttoState).toBe('paused');
     expect(session.state().paused).toBe(true);
+    const progress = document.documentElement.dataset.sakuttoProgress ?? '';
+    const [doneBlocks, totalBlocks] = progress.split('/').map((part) => Number(part));
+    expect(totalBlocks).toBeGreaterThanOrEqual(2);
+    expect(doneBlocks).toBeGreaterThanOrEqual(1);
+    const status = document.querySelector('sakutto-status');
+    expect(status instanceof HTMLElement && status.hidden).toBe(true);
     expect(document.querySelector('#b')?.textContent).toBe('Beta block');
 
     gate.resolve();

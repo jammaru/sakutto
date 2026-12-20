@@ -1054,6 +1054,7 @@ export class PageSession {
   pauseTranslation(): void {
     if (!this.active || this.userPaused) return;
     this.userPaused = true;
+    this.overlay.hideStatus();
     if (this.scanTimer !== null) {
       clearTimeout(this.scanTimer);
       this.scanTimer = null;
@@ -1074,6 +1075,12 @@ export class PageSession {
       }
     }
     this.noteProgressDirty();
+    void this.requestScan().then(() => {
+      if (!this.disposed && this.active && this.userPaused) {
+        this.publishState();
+        this.resolveIdle();
+      }
+    });
     this.publishState();
     this.resolveIdle();
   }
@@ -1081,6 +1088,7 @@ export class PageSession {
   resumeTranslation(): void {
     if (!this.active || !this.userPaused) return;
     this.userPaused = false;
+    this.overlay.showStatus(this.labels.translating ?? this.labels.selectionPending);
     if (this.paused) {
       this.publishState();
       return;
@@ -1611,7 +1619,7 @@ export class PageSession {
   }
 
   private async scanRoot(): Promise<void> {
-    if (this.disposed || !this.active || this.navigating || this.userPaused) return;
+    if (this.disposed || !this.active || this.navigating) return;
     const signal = this.pageController?.signal;
     const githubCodeCommentsOnly = this.prefs.githubCodeCommentsOnly;
     const documents = collectDocuments(this.doc);
@@ -1746,6 +1754,7 @@ export class PageSession {
     this.markPerfDirty();
     this.liveByBlock.set(block, item);
     this.observeBlock(block);
+    if (this.userPaused) return;
     this.enqueue(item);
   }
 
@@ -4183,6 +4192,7 @@ export class PageSession {
     }
     const view = this.state();
     this.progressDirty = false;
+    if (this.userPaused) this.overlay.hideStatus();
     // `translated` is what the popup and the e2e suite read, so it may only appear when
     // the page really is translated. Leftover source prose keeps the page `partial`.
     const scanPending =
