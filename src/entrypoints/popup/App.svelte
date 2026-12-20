@@ -270,10 +270,14 @@
     return 'none';
   });
   /** How far the page translation is while segments are still pending. */
+  let paused = $derived(view?.paused === true);
   let progress = $derived(
-    view?.active === true && view.pending > 0 && view.total > 0
+    view?.active === true && view.total > 0 && (view.pending > 0 || paused)
       ? { done: Math.min(view.total, Math.floor(view.done)), total: view.total }
       : null,
+  );
+  let showPauseResume = $derived(
+    view?.active === true && view.total > 0 && (view.pending > 0 || paused),
   );
   /** Announced four times over a translation rather than on every poll. */
   let progressSpoken = $derived.by(() => {
@@ -509,6 +513,21 @@
   /** A restore this soon after a start is the second half of a double click. */
   const START_GUARD_MS = 450;
   let startedAt = 0;
+
+  async function runPageCommand(command: 'pause' | 'resume') {
+    if (commandBusy || tabId === undefined || !host) return;
+    commandBusy = true;
+    try {
+      if (!(await ensureContentScript(tabId))) {
+        pageReady = false;
+        pageMessage = 'unread';
+        return;
+      }
+      view = await requestPageCommand(tabId, command);
+    } finally {
+      commandBusy = false;
+    }
+  }
 
   async function translatePage() {
     if (commandBusy || tabId === undefined || !host) return;
@@ -1054,6 +1073,16 @@
                 <span class="hero-aux" aria-hidden="true"><kbd>{translateKey}</kbd></span>
               {/if}
             </button>
+            {#if showPauseResume}
+              <button
+                class="button secondary wrap"
+                type="button"
+                disabled={!pageReady || commandBusy}
+                onclick={() => void runPageCommand(paused ? 'resume' : 'pause')}
+              >
+                {t(paused ? 'pageResumeTranslation' : 'pagePauseTranslation')}
+              </button>
+            {/if}
             <span class="spoken" aria-live="polite">{progressSpoken}</span>
           {:else}
             <p class="page-note" role="status">

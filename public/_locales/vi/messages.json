@@ -335,6 +335,23 @@
   "pageTranslating": {
     "message": "Dịch…"
   },
+  "pagePauseTranslation": {
+    "message": "Tam dung dich"
+  },
+  "pageResumeTranslation": {
+    "message": "Tiep tuc dich"
+  },
+  "pagePausedProgress": {
+    "message": "Tam dung $DONE$ / $TOTAL$",
+    "placeholders": {
+      "done": {
+        "content": "$1"
+      },
+      "total": {
+        "content": "$2"
+      }
+    }
+  },
   "pageProgress": {
     "message": "Dịch $DONE$ / $TOTAL$",
     "placeholders": {

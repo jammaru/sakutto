@@ -54,6 +54,9 @@ const labels = {
   barOriginal: '原文に戻す',
   barAlways: 'このサイトを常に翻訳します',
   barAlwaysOn: 'このサイトは常に翻訳します。',
+  barPause: '翻訳を一時停止',
+  barResume: '翻訳を再開',
+  barPaused: (done: number, total: number) => `一時停止中 ${String(done)} / ${String(total)}`,
   engineFailed:
     'ローカルサーバーでは翻訳できませんでした。設定を開いてください。原文のままにしています。',
 };
@@ -5143,7 +5146,9 @@ describe('page session', () => {
     expect(uiShadow(bar)?.textContent).toContain('翻訳しました。');
     expect(document.querySelector('sakutto-bar button')).toBeNull();
     expect(document.documentElement.style.paddingTop).toBe('40px');
-    const original = uiShadow(bar)?.querySelector('button');
+    const original = [...(uiShadow(bar)?.querySelectorAll('button') ?? [])].find(
+      (button) => button.textContent === '原文に戻す',
+    );
     expect(original).toBeInstanceOf(HTMLButtonElement);
     original?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
 
@@ -5579,7 +5584,9 @@ describe('page translation corrections', () => {
 
     await session.translate();
     await session.whenIdle();
-    const always = uiShadow(document.querySelector('sakutto-bar'))?.querySelectorAll('button')[1];
+    const always = [
+      ...(uiShadow(document.querySelector('sakutto-bar'))?.querySelectorAll('button') ?? []),
+    ].find((button) => button.textContent === 'このサイトを常に翻訳します');
     always?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(session.state().auto).toBe('ask');
@@ -8427,5 +8434,59 @@ describe('an empty answer for one piece of a block', () => {
     const text = document.querySelector('#long')?.textContent ?? '';
     expect(text.startsWith(sentences[0] ?? '')).toBe(true);
     expect(text).toContain(`EN:${pieces[1] ?? ''}`);
+  });
+});
+
+describe('page translation pause', () => {
+  it('keeps finished blocks translated and leaves the rest in the source language', async () => {
+    document.documentElement.lang = 'en';
+    document.body.innerHTML = '<p id="a">Alpha block</p><p id="b">Beta block</p>';
+    const gate = Promise.withResolvers<void>();
+    const session = start(
+      document,
+      engineOf(async function* (segments) {
+        for (const segment of segments) {
+          if (segment.text.startsWith('Beta')) await gate.promise;
+          yield { id: segment.id, final: `訳:${segment.text}`, engine: 'plamo' as const };
+        }
+      }),
+    );
+
+    void session.translate();
+    await vi.waitFor(() => {
+      expect(document.querySelector('#a')?.textContent).toBe('訳:Alpha block');
+    });
+
+    await session.handle('pause');
+    expect(document.documentElement.dataset.sakuttoState).toBe('paused');
+    expect(session.state().paused).toBe(true);
+    expect(document.querySelector('#b')?.textContent).toBe('Beta block');
+
+    gate.resolve();
+    await new Promise((resolve) => setTimeout(resolve, 30));
+    expect(document.querySelector('#b')?.textContent).toBe('Beta block');
+
+    await session.handle('resume');
+    await session.whenIdle();
+    expect(document.querySelector('#b')?.textContent).toBe('訳:Beta block');
+    expect(document.documentElement.dataset.sakuttoState).toBe('translated');
+  });
+
+  it('restores the original page from a paused translation', async () => {
+    document.documentElement.lang = 'en';
+    document.body.innerHTML = '<p id="a">One</p><p id="b">Two</p>';
+    const session = start(
+      document,
+      immediate((text) => `訳:${text}`),
+    );
+
+    await session.translate();
+    await session.whenIdle();
+    await session.handle('pause');
+    session.restore();
+    expect(session.state().active).toBe(false);
+    expect(document.querySelector('#a')?.textContent).toBe('One');
+    expect(document.querySelector('#b')?.textContent).toBe('Two');
+    expect(document.documentElement.dataset.sakuttoState).toBeUndefined();
   });
 });

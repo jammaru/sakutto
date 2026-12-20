@@ -335,6 +335,23 @@
   "pageTranslating": {
     "message": "翻譯…"
   },
+  "pagePauseTranslation": {
+    "message": "暫停翻譯"
+  },
+  "pageResumeTranslation": {
+    "message": "繼續翻譯"
+  },
+  "pagePausedProgress": {
+    "message": "已暫停 $DONE$ / $TOTAL$",
+    "placeholders": {
+      "done": {
+        "content": "$1"
+      },
+      "total": {
+        "content": "$2"
+      }
+    }
+  },
   "pageProgress": {
     "message": "轉換 $DONE$ / $TOTAL$",
     "placeholders": {

@@ -352,6 +352,9 @@ function overlayLabels(): OverlayLabels {
     folderPermission: t('modelFolderPermissionPage'),
     folderEnableTitle: t('modelFolderEnableOneClick'),
     barAlwaysOn: t('pageAlwaysOn'),
+    barPause: t('pagePauseTranslation'),
+    barResume: t('pageResumeTranslation'),
+    barPaused: (done, total) => t('pagePausedProgress', [String(done), String(total)]),
   };
 }
 

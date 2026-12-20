@@ -335,6 +335,23 @@
   "pageTranslating": {
     "message": "翻訳しています…"
   },
+  "pagePauseTranslation": {
+    "message": "翻訳を一時停止"
+  },
+  "pageResumeTranslation": {
+    "message": "翻訳を再開"
+  },
+  "pagePausedProgress": {
+    "message": "一時停止中 $DONE$ / $TOTAL$",
+    "placeholders": {
+      "done": {
+        "content": "$1"
+      },
+      "total": {
+        "content": "$2"
+      }
+    }
+  },
   "pageProgress": {
     "message": "翻訳中 $DONE$ / $TOTAL$",
     "placeholders": {

@@ -335,6 +335,23 @@
   "pageTranslating": {
     "message": "Menerjemahkan…"
   },
+  "pagePauseTranslation": {
+    "message": "Jeda terjemahan"
+  },
+  "pageResumeTranslation": {
+    "message": "Lanjutkan terjemahan"
+  },
+  "pagePausedProgress": {
+    "message": "Terjemahan dijeda $DONE$ / $TOTAL$",
+    "placeholders": {
+      "done": {
+        "content": "$1"
+      },
+      "total": {
+        "content": "$2"
+      }
+    }
+  },
   "pageProgress": {
     "message": "Menerjemahkan $DONE$ / $TOTAL$",
     "placeholders": {

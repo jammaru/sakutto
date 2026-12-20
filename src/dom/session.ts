@@ -261,6 +261,7 @@ export interface PageViewState {
   segmentsPerSecond: number | null;
   /** Visible prose the page had when translation started that never got a translation. */
   skipped: number;
+  paused: boolean;
 }
 
 type LiveState = 'idle' | 'deferred' | 'queued' | 'running' | 'done';
@@ -570,7 +571,10 @@ export class PageSession {
   private detectedLanguage: string | null = null;
   private disposed = false;
   private active = false;
+  /** Tab hidden — stop scheduling until visible again. */
   private paused = false;
+  /** Reader-requested pause mid-translation. */
+  private userPaused = false;
   private pendingScans = 0;
   private initialScanComplete = false;
   private scanChain: Promise<void> = Promise.resolve();
@@ -754,6 +758,8 @@ export class PageSession {
       onAlways: () => {
         void this.rememberAlways();
       },
+      onPause: () => this.pauseTranslation(),
+      onResume: () => this.resumeTranslation(),
     });
 
     this.onVisibility = () => {
@@ -1002,11 +1008,12 @@ export class PageSession {
       tokensPerSecond: rates.tokensPerSecond,
       segmentsPerSecond: rates.segmentsPerSecond,
       skipped: this.active ? this.skippedProse() : 0,
+      paused: this.userPaused,
     };
   }
 
   async handle(
-    command: 'toggle' | 'restore' | 'bilingual' | 'selection' | 'compose',
+    command: 'toggle' | 'restore' | 'bilingual' | 'selection' | 'compose' | 'pause' | 'resume',
   ): Promise<void> {
     if (command === 'toggle' || command === 'bilingual' || command === 'selection') {
       const now = Date.now();
@@ -1035,6 +1042,66 @@ export class PageSession {
       case 'compose':
         // Handled by ComposeController in the content script, which owns the focused field.
         return;
+      case 'pause':
+        this.pauseTranslation();
+        return;
+      case 'resume':
+        this.resumeTranslation();
+        return;
+    }
+  }
+
+  pauseTranslation(): void {
+    if (!this.active || this.userPaused) return;
+    this.userPaused = true;
+    if (this.scanTimer !== null) {
+      clearTimeout(this.scanTimer);
+      this.scanTimer = null;
+    }
+    this.abortBatches(() => true, false);
+    for (const item of this.live.values()) {
+      if (item.role !== 'page') continue;
+      if (item.translation.length > 0) {
+        item.state = 'done';
+        continue;
+      }
+      if (item.state === 'queued' || item.state === 'running') {
+        item.state = 'idle';
+      }
+      if (item.state === 'idle' && item.model?.block.isConnected !== false) {
+        this.queue.remove((candidate) => candidate === item);
+        this.enqueue(item, true);
+      }
+    }
+    this.noteProgressDirty();
+    this.publishState();
+    this.resolveIdle();
+  }
+
+  resumeTranslation(): void {
+    if (!this.active || !this.userPaused) return;
+    this.userPaused = false;
+    if (this.paused) {
+      this.publishState();
+      return;
+    }
+    this.requeueIdlePageWork();
+    void this.scanThenPump();
+  }
+
+  private translationBlocked(): boolean {
+    return this.paused || this.userPaused;
+  }
+
+  private requeueIdlePageWork(): void {
+    for (const item of this.live.values()) {
+      if (item.role !== 'page' || item.state !== 'idle') continue;
+      if (item.translation.length > 0) {
+        item.state = 'done';
+        continue;
+      }
+      if (item.model?.block.isConnected === false) continue;
+      this.enqueue(item, true);
     }
   }
 
@@ -1093,6 +1160,7 @@ export class PageSession {
 
   restore(): void {
     this.revertSelectionReplacement();
+    this.userPaused = false;
     this.active = false;
     this.cancelScheduledStatePublish();
     this.cancelScheduledPerfWrite();
@@ -1543,7 +1611,7 @@ export class PageSession {
   }
 
   private async scanRoot(): Promise<void> {
-    if (this.disposed || !this.active || this.navigating) return;
+    if (this.disposed || !this.active || this.navigating || this.userPaused) return;
     const signal = this.pageController?.signal;
     const githubCodeCommentsOnly = this.prefs.githubCodeCommentsOnly;
     const documents = collectDocuments(this.doc);
@@ -2084,7 +2152,7 @@ export class PageSession {
       this.resolveIdle();
       return;
     }
-    if (this.paused) return;
+    if (this.translationBlocked()) return;
 
     this.startQueuedSelection();
 
@@ -3918,8 +3986,10 @@ export class PageSession {
     if (this.serverFault && this.labels.engineFailed && view.pending === 0) {
       return this.labels.engineFailed;
     }
-    const base =
-      view.pending > 0
+    const base = this.userPaused
+      ? (this.labels.barPaused?.(wholeBlocks(view), view.total) ??
+        this.labels.barProgress(wholeBlocks(view), view.total))
+      : view.pending > 0
         ? this.labels.barProgress(wholeBlocks(view), view.total)
         : view.skipped > 0
           ? this.labels.barPartial(view.skipped)
@@ -4123,11 +4193,13 @@ export class PageSession {
     // The final payload must be complete before the translated marker becomes visible to
     // a bench or an e2e reader. Intermediate snapshots stay on the coalesced path above.
     if (finished) this.writePerf(true);
-    root.dataset.sakuttoState = finished
-      ? view.skipped > 0
-        ? 'partial'
-        : 'translated'
-      : 'translating';
+    root.dataset.sakuttoState = this.userPaused
+      ? 'paused'
+      : finished
+        ? view.skipped > 0
+          ? 'partial'
+          : 'translated'
+        : 'translating';
     root.dataset.sakuttoProgress = `${String(wholeBlocks(view))}/${String(view.total)}`;
     if (view.tokensPerSecond !== null && view.segmentsPerSecond !== null) {
       root.dataset.sakuttoRate = `${formatRate(view.tokensPerSecond)} tok/s, ${formatRate(view.segmentsPerSecond)} seg/s`;
@@ -4139,13 +4211,28 @@ export class PageSession {
       this.overlay.hideBar();
       return;
     }
-    this.overlay.showBar({
+    const canPause = !finished && !this.userPaused && view.pending > 0 && !this.modelMissingFault;
+    const canResume = this.userPaused;
+    const barView = {
       text: this.barText(view),
       original: this.labels.barOriginal,
       always: view.auto === 'always' ? this.labels.barAlwaysOn : this.labels.barAlways,
       alwaysEnabled: view.auto !== 'always',
       closable: !required,
-    });
+    };
+    if (canPause && this.labels.barPause) {
+      this.overlay.showBar({
+        ...barView,
+        pauseResume: { mode: 'pause', label: this.labels.barPause },
+      });
+    } else if (canResume && this.labels.barResume) {
+      this.overlay.showBar({
+        ...barView,
+        pauseResume: { mode: 'resume', label: this.labels.barResume },
+      });
+    } else {
+      this.overlay.showBar(barView);
+    }
   }
 
   private showHover(event: Event): void {
@@ -4169,7 +4256,7 @@ export class PageSession {
   }
 
   private onMutations(records: MutationRecord[]): void {
-    if (!this.active) return;
+    if (!this.active || this.userPaused) return;
     if (this.applying > 0) {
       // An X detail page can mount a lazy reply in the same tick our own paint writes the
       // main tweet's translation. Those mutation records reach us while `applying` is set,
@@ -4509,7 +4596,7 @@ export class PageSession {
   }
 
   private scheduleScan(): void {
-    if (this.disposed || this.scanTimer !== null) return;
+    if (this.disposed || this.scanTimer !== null || this.userPaused) return;
     this.scanTimer = setTimeout(() => {
       this.scanTimer = null;
       if (this.disposed) return;

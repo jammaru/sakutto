@@ -335,6 +335,23 @@
   "pageTranslating": {
     "message": "Übersetzen…"
   },
+  "pagePauseTranslation": {
+    "message": "Uebersetzung pausieren"
+  },
+  "pageResumeTranslation": {
+    "message": "Uebersetzung fortsetzen"
+  },
+  "pagePausedProgress": {
+    "message": "Uebersetzung pausiert $DONE$ / $TOTAL$",
+    "placeholders": {
+      "done": {
+        "content": "$1"
+      },
+      "total": {
+        "content": "$2"
+      }
+    }
+  },
   "pageProgress": {
     "message": "Übersetzung von $DONE$ / $TOTAL$",
     "placeholders": {

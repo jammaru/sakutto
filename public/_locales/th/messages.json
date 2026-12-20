@@ -335,6 +335,23 @@
   "pageTranslating": {
     "message": "แปล…"
   },
+  "pagePauseTranslation": {
+    "message": "หยุดการแปลชั่วคราว"
+  },
+  "pageResumeTranslation": {
+    "message": "แปลต่อ"
+  },
+  "pagePausedProgress": {
+    "message": "หยุดชั่วคราว $DONE$ / $TOTAL$",
+    "placeholders": {
+      "done": {
+        "content": "$1"
+      },
+      "total": {
+        "content": "$2"
+      }
+    }
+  },
   "pageProgress": {
     "message": "แปล $DONE$ / $TOTAL$",
     "placeholders": {
