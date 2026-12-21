@@ -36,11 +36,11 @@ node scripts/ci-stats.ts jammaru/sakutto 200
 
 ## CI ジョブ
 
-`checks-static` と `checks-unit` は `changes` を待たずに開始します。e2e は docs だけの PR を skip できるよう `changes` の判定後に開始します。
+`checks-static` と `checks-unit` は `changes` を待たずに開始します。e2e は docs または `site/` だけの PR を skip できるよう `changes` の判定後に開始します。`site/` の変更は別の Site ワークフローで検証します。パッケージの実行条件は変わりません。
 
 - `checks-static`: `pnpm lint`、`pnpm format:check`、`pnpm typecheck`、`pnpm api:check`。常に実行。
 - `checks-unit`: `pnpm test`、`pnpm bench:equality --check`。`fetch-depth: 0` で常に実行。
-- `e2e`: Playwright の `--shard=i/4` で 4 並列、CI では 3 workers。`fullyParallel: true` なのでファイル単位ではなくテスト単位で分かれます。shard ごとの偏りを抑え、各 shard の wall clock を短くします。PR が docs だけ（`code=false`）のときだけ skip。`main` への push と `workflow_dispatch` では skip しません。
+- `e2e`: Playwright の `--shard=i/4` で 4 並列、CI では 3 workers（ローカルは 1）。`fullyParallel: true` なのでファイル単位ではなくテスト単位で分かれます。約55秒のモック翻訳を行う 1,200 ブロックのベンチは独立したテストにし、他のフィクスチャを待たせません。翻訳ペースとアサーションは同じです。`main` への push と `workflow_dispatch` では skip しません。
 - `caption-quality`: `pnpm caption:quality` で YouTube 字幕品質の 2 つの spec を実行します。docs だけの PR でも実行します。
 - `checks`: 上記と `changes` を `needs` に持つ集約ジョブ。branch protection 用の名前を固定し、失敗・キャンセルがあれば赤、e2e の意図的な skip なら緑。
 - `Package chrome` / `Package firefox`: `wllama` の成果物を復元し、wasm の再コンパイルは行いません。Firefox では `web-ext lint`、2 回目のビルドとの比較、ソース ZIP からの再ビルドを行います。
@@ -48,7 +48,7 @@ node scripts/ci-stats.ts jammaru/sakutto 200
 CI の e2e shard では、必須の `caption-quality` ジョブが実行する 2 つの spec を重複実行しません。ローカルとリリースの `pnpm test:e2e` は引き続き全テストを実行します。
 Firefox の同一チェックアウトでの再現性チェックは展開済みのファイルを比較するため、CI の 2 回目は `pnpm build:firefox` を使い、再度 ZIP を作りません。最初の ZIP は従来どおり検査してアップロードし、ソース ZIP からの再ビルドには引き続き `pnpm zip:firefox` を使います。AMO の手動パッケージングは変更しません。
 
-`main` への push と手動実行では e2e を必ず実行します。docs だけの PR でも static と unit は実行します。
+`main` への push と手動実行では e2e を必ず実行します。docs または `site/` だけの PR でも static、unit、caption-quality は実行します。
 
 ## 必須チェック（推奨。リポジトリ設定はこの PR では変えない）
 

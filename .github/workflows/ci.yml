@@ -27,6 +27,7 @@ jobs:
       wllama: ${{ steps.scope.outputs.wllama }}
       bundle: ${{ steps.scope.outputs.bundle }}
       changeset: ${{ steps.scope.outputs.changeset }}
+      site-only: ${{ steps.scope.outputs.site-only }}
     steps:
       # Only the two trees are diffed. A one-commit checkout plus a depth-1 fetch of
       # the base is enough and avoids downloading the full history on every run.
@@ -47,6 +48,7 @@ jobs:
             echo "code=true" >> "$GITHUB_OUTPUT"
             echo "bundle=false" >> "$GITHUB_OUTPUT"
             echo "changeset=false" >> "$GITHUB_OUTPUT"
+            echo "site-only=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
           if [ -z "$BASE_SHA" ] || [ "$BASE_SHA" = "0000000000000000000000000000000000000000" ]; then
@@ -54,6 +56,7 @@ jobs:
             echo "code=true" >> "$GITHUB_OUTPUT"
             echo "bundle=true" >> "$GITHUB_OUTPUT"
             echo "changeset=false" >> "$GITHUB_OUTPUT"
+            echo "site-only=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
           if ! git cat-file -e "$BASE_SHA^{commit}" 2>/dev/null; then
@@ -76,6 +79,7 @@ jobs:
           WLLAMA: ${{ steps.scope.outputs.wllama }}
           BUNDLE: ${{ steps.scope.outputs.bundle }}
           CHANGESET: ${{ steps.scope.outputs.changeset }}
+          SITE_ONLY: ${{ steps.scope.outputs.site-only }}
           DRAFT: ${{ github.event.pull_request.draft }}
         run: |
           set -euo pipefail
@@ -96,9 +100,10 @@ jobs:
             echo "- wllama inputs: \`$WLLAMA\`"
             echo "- bundle: \`$BUNDLE\`"
             echo "- changeset required: \`${CHANGESET:-false}\`"
+            echo "- site-only: \`${SITE_ONLY:-false}\`"
             echo "- package jobs: $package"
             echo "- pinned-wllama: always"
-            echo "- checks: split static/unit/e2e; e2e skipped only for docs-only pull_request"
+            echo "- checks: split static/unit/e2e; e2e skipped for docs-only or site-only pull_request"
           } >> "$GITHUB_STEP_SUMMARY"
 
   # Static, unit, and pinned checks do not read the change scope, so they start
@@ -172,7 +177,7 @@ jobs:
   e2e:
     name: e2e (${{ matrix.shard }}/4)
     needs: changes
-    if: ${{ github.event_name != 'pull_request' || needs.changes.outputs.code == 'true' }}
+    if: ${{ github.event_name != 'pull_request' || (needs.changes.outputs.code == 'true' && needs.changes.outputs.site-only != 'true') }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
@@ -225,7 +230,7 @@ jobs:
             echo "## e2e shard ${{ matrix.shard }}/4"
             echo ""
             echo "- Playwright chromium, no apt fonts"
-            echo "- e2e is skipped only for docs-only pull_request changes"
+            echo "- e2e is skipped for docs-only or site-only pull_request changes"
           } >> "$GITHUB_STEP_SUMMARY"
 
   caption-quality:
@@ -276,7 +281,7 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
   # Branch protection requires the stable `checks` name. This aggregate is green
-  # when every split job passed or e2e was intentionally skipped for docs-only PRs.
+  # when every split job passed or e2e was intentionally skipped for docs/site-only PRs.
   checks:
     name: checks
     needs: [changes, checks-static, checks-unit, e2e, caption-quality]
@@ -299,7 +304,7 @@ jobs:
             echo "- checks-unit: ${{ needs.checks-unit.result }}"
             echo "- e2e: ${{ needs.e2e.result }}"
             echo "- caption-quality: ${{ needs.caption-quality.result }}"
-            echo "- e2e is skipped only for docs-only pull_request changes"
+            echo "- e2e is skipped for docs-only or site-only pull_request changes"
           } >> "$GITHUB_STEP_SUMMARY"
 
   pinned-wllama:

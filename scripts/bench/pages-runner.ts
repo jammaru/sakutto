@@ -88,7 +88,7 @@ export interface RunPageBenchOptions {
   /** Extension directory. The mock mode expects the fake-engine build. */
   extension?: string | undefined;
   /** Which fixtures to run. Defaults to every page. */
-  only?: string | undefined;
+  only?: string | readonly string[] | undefined;
   /** Repetitions per fixture; the summary reports the median. */
   samples?: number | undefined;
   /** Label grouping this run in the history. */
@@ -557,10 +557,9 @@ export async function runPageBench(options: RunPageBenchOptions): Promise<RunPag
     options.modelPath ?? resolve(ROOT, 'bench/.cache/plamo-3-translate-0.8b-Q4_K_M.gguf'),
   );
 
-  const fixtures = options.only
-    ? BENCH_PAGES.filter((page) => page.name === options.only)
-    : [...BENCH_PAGES];
-  if (fixtures.length === 0) {
+  const names = typeof options.only === 'string' && options.only ? [options.only] : options.only;
+  const fixtures = names ? BENCH_PAGES.filter((page) => names.includes(page.name)) : BENCH_PAGES;
+  if (fixtures.length === 0 || (names && fixtures.length !== names.length)) {
     throw new Error(
       `Unknown page "${options.only ?? ''}". Known pages: ${BENCH_PAGES.map(
         (page) => page.name,

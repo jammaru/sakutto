@@ -133,7 +133,7 @@ describe('CI workflow guardrails', () => {
     expect(e2eJob).toContain('shard: [1, 2, 3, 4]');
     expect(e2eJob).toContain('pnpm test:e2e --shard=${{ matrix.shard }}/4');
     expect(e2eJob).toContain(
-      "if: ${{ github.event_name != 'pull_request' || needs.changes.outputs.code == 'true' }}",
+      "if: ${{ github.event_name != 'pull_request' || (needs.changes.outputs.code == 'true' && needs.changes.outputs.site-only != 'true') }}",
     );
     expect(e2eJob).toContain('playwright-chromium-');
     expect(e2eJob).toContain('pnpm exec playwright install chromium');
