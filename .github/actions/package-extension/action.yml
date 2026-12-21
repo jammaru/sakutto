@@ -14,10 +14,6 @@ inputs:
     description: Use wllama artifacts already on disk (from a previous job in this workflow).
     required: false
     default: 'false'
-  rebuild-unpacked:
-    description: Rebuild only the unpacked Firefox extension for the same-checkout comparison.
-    required: false
-    default: 'false'
 
 runs:
   using: composite
@@ -65,12 +61,13 @@ runs:
       run: pnpm zip:firefox
 
     - if: ${{ inputs.target != 'firefox' }}
+      id: playwright-cache
       uses: actions/cache@v6
       with:
         path: ~/.cache/ms-playwright
         key: ${{ steps.playwright.outputs.key }}
 
-    - if: ${{ inputs.target != 'firefox' }}
+    - if: ${{ inputs.target != 'firefox' && steps.playwright-cache.outputs.cache-hit != 'true' }}
       shell: bash
       # Invariant: browser only, never `--with-deps`. CI does not apt-get fonts.
       run: pnpm exec playwright install chromium
@@ -82,21 +79,6 @@ runs:
     - if: ${{ inputs.target == 'firefox' }}
       shell: bash
       run: pnpm lint:firefox
-
-    - if: ${{ inputs.target == 'firefox' }}
-      shell: bash
-      env:
-        REBUILD_UNPACKED: ${{ inputs.rebuild-unpacked }}
-      run: |
-        set -euo pipefail
-        rm -rf /tmp/firefox-mv3-first
-        cp -a .output/firefox-mv3 /tmp/firefox-mv3-first
-        if [ "$REBUILD_UNPACKED" = "true" ]; then
-          pnpm build:firefox
-        else
-          pnpm zip:firefox
-        fi
-        node scripts/compare-extension-builds.ts /tmp/firefox-mv3-first .output/firefox-mv3
 
     - if: ${{ inputs.target == 'firefox' }}
       shell: bash
@@ -116,7 +98,7 @@ runs:
         (
           cd /tmp/sakutto-firefox-src
           pnpm install --frozen-lockfile
-          pnpm zip:firefox
+          pnpm build:firefox
         )
         node scripts/compare-extension-builds.ts .output/firefox-mv3 /tmp/sakutto-firefox-src/.output/firefox-mv3
 

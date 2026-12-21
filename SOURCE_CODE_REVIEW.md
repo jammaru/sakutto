@@ -105,6 +105,6 @@ hashed before the transfer continues.
 
 ## Reproducing the xpi bytes
 
-CI builds the Firefox package twice and unpacks a source zip to build it a third time, then
-compares the unpacked trees (`scripts/compare-extension-builds.ts`). Zip timestamps may
-differ; file contents must not.
+CI builds the Firefox package, unpacks `sakutto-firefox-sources.zip` into a clean directory
+to rebuild it with `pnpm build:firefox`, and compares the unpacked trees
+(`scripts/compare-extension-builds.ts`). Zip timestamps may differ; file contents must not.

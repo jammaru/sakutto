@@ -84,7 +84,10 @@ jobs:
           for zip in "${zips[@]}"; do
             cp -- "${zip}" dist-zip/
           done
-          source_zip=$(find dist-zip -type f -name '*sources*' | sort | head -n 1)
+          source_zip=$(find dist-zip -type f -name 'sakutto-firefox-sources.zip' | head -n 1)
+          if [ -z "${source_zip}" ]; then
+            source_zip=$(find dist-zip -type f -name '*sources*' | sort | head -n 1)
+          fi
           ext_zip=$(find dist-zip -type f -name '*.zip' ! -name '*sources*' | sort | head -n 1)
           if [ -z "${ext_zip}" ]; then
             echo "the Firefox extension zip is missing" >&2

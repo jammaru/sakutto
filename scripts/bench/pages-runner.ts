@@ -50,6 +50,7 @@ import {
   installPageRecorder,
   startPageRecorder,
   waitForPageRecorder,
+  type MockPace,
 } from './page-metrics.ts';
 import { BENCH_PAGES, type BenchPage } from './pages.ts';
 import { startStaticServer } from './static.ts';
@@ -116,6 +117,8 @@ export interface RunPageBenchOptions {
   reveal?: 'smooth' | 'stream' | 'sentence' | undefined;
   /** Keep the raw per-block request/write trace on the returned records. */
   captureTrace?: boolean | undefined;
+  /** Override the synthetic fake-engine pace for mock-mode smoke tests. Defaults to MOCK_PACE. */
+  mockPace?: MockPace | undefined;
 }
 
 export interface RunPageBenchResult {
@@ -376,6 +379,7 @@ async function measurePage(input: {
   samples: number;
   tree: { commit: string; dirty: boolean };
   captureTrace: boolean;
+  mockPace?: MockPace | undefined;
 }): Promise<BenchRecord> {
   const { harness, fixture } = input;
   if (input.mode === 'live') await clearCache(harness.options);
@@ -387,7 +391,7 @@ async function measurePage(input: {
     const timeoutMs =
       input.mode === 'mock' ? (fixture.mockTimeoutMs ?? MOCK_TIMEOUT_MS) : PAGE_TIMEOUT_MS;
     await installPageRecorder(page, timeoutMs);
-    if (input.mode === 'mock') await installMockPace(page);
+    if (input.mode === 'mock') await installMockPace(page, input.mockPace);
     await startPageRecorder(page);
     const startedAt = Date.now();
     await commandPage(harness.worker, page, 'toggle');
@@ -613,6 +617,7 @@ export async function runPageBench(options: RunPageBenchOptions): Promise<RunPag
           samples,
           tree,
           captureTrace: options.captureTrace === true,
+          mockPace: options.mockPace,
         });
         records.push(record);
         if (mode === 'live' && localServer) {

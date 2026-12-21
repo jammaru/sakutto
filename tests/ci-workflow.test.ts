@@ -48,7 +48,7 @@ describe('CI workflow guardrails', () => {
     expect(ci).toContain('target: [chrome, firefox]');
   });
 
-  it('retains Firefox ZIP checks and opts into an unpacked second build only in CI', () => {
+  it('retains Firefox ZIP verification, web-ext lint, and clean-room source-zip rebuild without redundant zips', () => {
     const ci = workflowSource('ci.yml');
     const action = normalizeEol(
       readFileSync(
@@ -56,20 +56,22 @@ describe('CI workflow guardrails', () => {
         'utf8',
       ),
     );
-    expect(workflowJob(ci, 'package')).toContain('rebuild-unpacked: true');
-    for (const name of ['amo.yml', 'chrome-web-store.yml', 'release.yml']) {
-      expect(workflowSource(name)).not.toContain('rebuild-unpacked:');
-    }
-    expect(action).toMatch(/rebuild-unpacked:\n(?: {4}.+\n){2} {4}default: 'false'/);
+    const wxtConfig = normalizeEol(
+      readFileSync(new URL('../wxt.config.ts', import.meta.url), 'utf8'),
+    );
+    expect(wxtConfig).toContain('zipSources: false');
+    expect(workflowJob(ci, 'package')).not.toContain('rebuild-unpacked:');
+    expect(action).not.toContain('rebuild-unpacked:');
     expect(action).toContain('run: pnpm zip:firefox');
-    expect(action).toContain('REBUILD_UNPACKED: ${{ inputs.rebuild-unpacked }}');
-    expect(action).toContain('pnpm build:firefox');
+    expect(action).toContain('run: pnpm lint:firefox');
+    expect(action).toContain('pnpm source:firefox');
     expect(action).toContain(
-      'node scripts/compare-extension-builds.ts /tmp/firefox-mv3-first .output/firefox-mv3',
+      'cd /tmp/sakutto-firefox-src\n          pnpm install --frozen-lockfile\n          pnpm build:firefox',
     );
     expect(action).toContain(
-      'cd /tmp/sakutto-firefox-src\n          pnpm install --frozen-lockfile\n          pnpm zip:firefox',
+      'node scripts/compare-extension-builds.ts .output/firefox-mv3 /tmp/sakutto-firefox-src/.output/firefox-mv3',
     );
+    expect(action).toContain("steps.playwright-cache.outputs.cache-hit != 'true'");
   });
 
   it('runs the caption quality specs in their own job without duplicating them in the shards', () => {
@@ -87,7 +89,9 @@ describe('CI workflow guardrails', () => {
     expect(files.map((file) => `e2e/${file}`).sort()).toEqual(
       (scripts['caption:quality']?.match(/e2e\/[^ ]+\.spec\.ts/gu) ?? []).sort(),
     );
-    expect(workflowJob(ci, 'caption-quality')).not.toMatch(/^ {4}if:/mu);
+    expect(workflowJob(ci, 'caption-quality')).toContain(
+      "if: ${{ github.event_name != 'pull_request' || (needs.changes.outputs.code == 'true' && needs.changes.outputs.site-only != 'true') }}",
+    );
   });
 
   it('keeps quality jobs on every PR', () => {
@@ -116,7 +120,8 @@ describe('CI workflow guardrails', () => {
 
     const unitJob = workflowJob(ci, 'checks-unit');
     expect(unitJob).toContain('fetch-depth: 0');
-    expect(unitJob).toContain('pnpm test\n');
+    expect(unitJob).toContain('shard: [1, 2]');
+    expect(unitJob).toContain('pnpm test --shard=${{ matrix.shard }}/2');
     expect(unitJob).toContain('pnpm bench:pdf:layout');
     expect(unitJob).toContain('pnpm bench:equality --check');
     expect(unitJob).not.toContain('pnpm test:e2e');
@@ -130,8 +135,8 @@ describe('CI workflow guardrails', () => {
     expect(pinnedJob).not.toContain('needs: changes');
 
     const e2eJob = workflowJob(ci, 'e2e');
-    expect(e2eJob).toContain('shard: [1, 2, 3, 4]');
-    expect(e2eJob).toContain('pnpm test:e2e --shard=${{ matrix.shard }}/4');
+    expect(e2eJob).toContain('shard: [1, 2, 3, 4, 5, 6]');
+    expect(e2eJob).toContain('pnpm test:e2e --shard=${{ matrix.shard }}/6');
     expect(e2eJob).toContain(
       "if: ${{ github.event_name != 'pull_request' || (needs.changes.outputs.code == 'true' && needs.changes.outputs.site-only != 'true') }}",
     );

@@ -2,12 +2,16 @@ import { expect, test } from '@playwright/test';
 
 import { BENCH_PAGES } from '../scripts/bench/pages';
 import { isBenchRecord, type BenchRecord } from '../scripts/bench/history';
+import type { MockPace } from '../scripts/bench/page-metrics';
 import { workingTree } from '../scripts/bench/pages-runner';
 
 const largePage = 'huge-1200-blocks';
 const otherPages = BENCH_PAGES.map((page) => page.name).filter((page) => page !== largePage);
+// The 1,200-block CI smoke test checks completion and schema, not historical mock timings,
+// so avoid ~50s of synthetic setTimeout sleep while keeping async streaming deltas intact.
+const largePageSmokePace: MockPace = { ttfbMs: 2, msPerChar: 0.02, deltas: 3 };
 
-async function measurePages(only: readonly string[]) {
+async function measurePages(only: readonly string[], mockPace?: MockPace) {
   const { runPageBench } = await import('../scripts/bench/pages-runner');
   const result = await runPageBench({
     mode: 'mock',
@@ -18,6 +22,7 @@ async function measurePages(only: readonly string[]) {
     captureTrace: true,
     writeHistory: false,
     writeSummary: false,
+    ...(mockPace ? { mockPace } : {}),
   });
   expect(result.records.map((record) => record.page)).toEqual(only);
   for (const record of result.records) expectTranslated(record);
@@ -71,7 +76,7 @@ test.describe('page bench', () => {
   );
 
   test('measures the 1,200-block fixture in Chromium with the unpacked extension', async () => {
-    const result = await measurePages([largePage]);
+    const result = await measurePages([largePage], largePageSmokePace);
     expect(result.records.filter((record) => record.headline)).toHaveLength(0);
   });
 
