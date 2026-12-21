@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from 'vitest';
-import { isOwnUi } from '@/dom/blocks';
+import { isOwnUi, SELECTION_REPLACE_ATTR } from '@/dom/blocks';
 import { buildSegment } from '@/dom/segment';
-import { SELECTION_REPLACE_ATTR, replaceRangeText } from '@/dom/selection-replace';
+import { replaceRangeText, replaceSelectionBlocks, selectionBlocks } from '@/dom/selection-replace';
 import { capturePageSelection } from '@/dom/session';
 
 function rangeOver(node: Node, start: number, end: number): Range {
@@ -124,17 +124,47 @@ describe('replaceRangeText', () => {
     range.setStart(first!.firstChild!, 6);
     range.setEnd(last!.firstChild!, 6);
 
-    const undo = replaceRangeText(document, range, 'One\nTwo');
+    const undo = replaceSelectionBlocks(document, selectionBlocks(document, range), [
+      'One\nTwo',
+      'Middle translated',
+      'Last',
+    ]);
 
     const holder = first!.querySelector<HTMLElement>(`[${SELECTION_REPLACE_ATTR}]`);
     expect(holder?.textContent).toBe('One\nTwo');
     expect(holder?.style.whiteSpace).toBe('pre-wrap');
     expect(first!.textContent).toBe('Start One\nTwo');
-    expect(middle!.textContent).toBe('');
-    expect(last!.textContent).toBe(' here');
+    expect(middle!.textContent).toBe('Middle translated');
+    expect(last!.textContent).toBe('Last here');
     undo?.();
     expect(document.body.innerHTML).toBe(original);
     expect(document.querySelector('code')).toBe(code);
+  });
+
+  it('keeps the heading and list-item translations in their own elements', () => {
+    const original = '<h2>Heading</h2>\n<ul><li>First</li>\n<li>Second <b>item</b></li></ul>';
+    document.body.innerHTML = original;
+    const elements = Array.from(document.querySelectorAll('h2, li'));
+    const range = document.createRange();
+    range.selectNodeContents(document.body);
+
+    const blocks = selectionBlocks(document, range);
+    expect(blocks.map(({ source }) => source)).toEqual(['Heading', 'First', 'Second item']);
+    expect(replaceSelectionBlocks(document, blocks, ['missing answers'])).toBeNull();
+    expect(document.body.innerHTML).toBe(original);
+    const undo = replaceSelectionBlocks(document, blocks, ['見出し', '一つ目', '二つ目']);
+
+    expect(elements.map((node) => node.textContent)).toEqual(['見出し', '一つ目', '二つ目']);
+    expect(Array.from(document.querySelectorAll('h2, li'))).toEqual(elements);
+    undo?.();
+    expect(document.body.innerHTML).toBe(original);
+  });
+
+  it('does not produce in-place blocks when a selection crosses a form control', () => {
+    document.body.innerHTML = '<h2>Heading</h2><p><input>Body</p>';
+    const range = document.createRange();
+    range.selectNodeContents(document.body);
+    expect(selectionBlocks(document, range)).toEqual([]);
   });
 
   it.each(['button', 'span contenteditable'])('refuses a selection inside %s', (tag) => {

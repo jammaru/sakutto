@@ -6,7 +6,8 @@ import {
   isGitHubCodeRegion,
   isGitHubPageProse,
 } from './github-code';
-import { SELECTION_REPLACE_ATTR } from './selection-replace';
+/** Marks the selection span so scanning and mutation handling ignore it. */
+export const SELECTION_REPLACE_ATTR = 'data-sakutto-selection';
 
 /** A control the reader types into. The text in one is the reader's own, never page copy. */
 const FIELD_SELECTORS = [

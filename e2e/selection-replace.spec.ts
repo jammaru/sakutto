@@ -103,7 +103,37 @@ test.describe('selection translation shown in place', () => {
       await expect(translate).toBeVisible();
       await translate.click();
       await expect(page.locator('#lead [data-sakutto-selection]')).toContainText('§en§');
+      await expect(page.locator('#link [data-sakutto-selection]').first()).toContainText('§en§');
       await expect(page.locator('#link a')).toHaveText('メント');
+      await expect(page.locator('sakutto-pop')).toBeHidden();
+
+      await page.keyboard.press('Escape');
+      await expect.poll(() => article.innerHTML()).toBe(original);
+    } finally {
+      await extension.close();
+    }
+  });
+
+  test('keeps heading and list-item translations separate and restores them together', async () => {
+    const extension = await loadExtension('en-US');
+    try {
+      await resetExtensionStorage(extension.worker, { selectionReplace: true });
+      const page = await extension.context.newPage();
+      await page.goto(`${FIXTURE_ORIGIN}/article.html`);
+      await waitForContentSession(extension.worker, page);
+      const article = page.locator('article');
+      const original = '<h2>仕事の変化</h2>\n<ul><li>最初の項目</li>\n<li>次の項目</li></ul>';
+      await article.evaluate((element, html) => {
+        element.innerHTML = html;
+        const range = document.createRange();
+        range.selectNodeContents(element);
+        window.getSelection()?.removeAllRanges();
+        window.getSelection()?.addRange(range);
+      }, original);
+
+      await invokeOnCommandPath(extension.worker, page, 'selection');
+      await expect(article.locator('h2')).toHaveText('§en§仕事の変化');
+      await expect(article.locator('li')).toHaveText(['§en§最初の項目', '§en§次の項目']);
       await expect(page.locator('sakutto-pop')).toBeHidden();
 
       await page.keyboard.press('Escape');

@@ -4934,6 +4934,57 @@ describe('page session', () => {
     expect(second.textContent).toBe('こんにちは');
   });
 
+  it.each([false, true])(
+    'replaces the heading and each list item separately without a streaming popup (failed item: %s)',
+    async (failed) => {
+      document.documentElement.lang = 'en';
+      const original = '<h2>Heading</h2><ul><li>First item</li><li>Second item</li></ul>';
+      document.body.innerHTML = `<article>${original}</article>`;
+      const article = document.querySelector('article')!;
+      const sources: string[] = [];
+      const gate = Promise.withResolvers<void>();
+      const streamed = Promise.withResolvers<void>();
+      const session = start(
+        document,
+        engineOf(async function* (segments) {
+          sources.push(...segments.map(({ text }) => text));
+          for (const segment of segments) yield { id: segment.id, textDelta: 'Draft' };
+          streamed.resolve();
+          await gate.promise;
+          for (const segment of segments) {
+            if (failed && segment.text === 'First item') {
+              yield { id: segment.id, final: '', error: true };
+            } else {
+              yield { id: segment.id, final: `訳:${segment.text}` };
+            }
+          }
+        }),
+        { selectionReplace: true },
+      );
+      const range = document.createRange();
+      range.selectNodeContents(article);
+      const selection = document.getSelection()!;
+      selection.removeAllRanges();
+      selection.addRange(range);
+      session.translateDocumentSelection();
+      await streamed.promise;
+      expect(document.querySelector<HTMLElement>('sakutto-pop')?.hidden).toBe(true);
+      expect(article.innerHTML).toBe(original);
+      gate.resolve();
+      await session.whenIdle();
+
+      expect(sources).toEqual(['Heading', 'First item', 'Second item']);
+      expect(Array.from(document.querySelectorAll('h2, li'), (node) => node.textContent)).toEqual([
+        '訳:Heading',
+        failed ? 'First item' : '訳:First item',
+        '訳:Second item',
+      ]);
+      expect(document.querySelector<HTMLElement>('sakutto-pop')?.hidden).toBe(true);
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      expect(article.innerHTML).toBe(original);
+    },
+  );
+
   it('keeps the in-place translation when the browser selects it, and undoes it on pointerdown', async () => {
     document.documentElement.lang = 'en';
     document.body.innerHTML = '<p id="lead">Hello world</p>';

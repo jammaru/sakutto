@@ -58,7 +58,7 @@ import {
 } from '@/shared/plain-text-line-breaks';
 import { canonicalPageLanguage, isAlreadyTargetLanguage, languageOf } from './detect';
 import { FrameWindowListener } from './frame-windows';
-import { SELECTION_REPLACE_ATTR, replaceRangeText } from './selection-replace';
+import { replaceRangeText, replaceSelectionBlocks, selectionBlocks } from './selection-replace';
 import {
   collectDocuments,
   collectShadowRoots,
@@ -74,6 +74,7 @@ import {
   isTypedTextSelection,
   newRepeatedRowCache,
   resetRepeatedRowCache,
+  SELECTION_REPLACE_ATTR,
   type RepeatedRowCache,
 } from './blocks';
 import { githubCommentForBlock, isGitHubCodeFileView, previousCodeRow } from './github-code';
@@ -267,6 +268,12 @@ export interface PageViewState {
 type LiveState = 'idle' | 'deferred' | 'queued' | 'running' | 'done';
 type LiveRole = 'page' | 'selection';
 
+interface SelectionBlockInput {
+  source: string;
+  pieces: string[];
+  breakMap: PlainTextBreakMap | null;
+}
+
 interface Live {
   id: string;
   role: LiveRole;
@@ -345,6 +352,8 @@ interface Live {
   /** Selection only: normalized source, its model input, and the break map. */
   plainSource?: string;
   plainBreakMap?: PlainTextBreakMap;
+  selectionBlockInputs?: SelectionBlockInput[];
+  selectionBlockTranslations?: string[];
   /** Page only: line-by-line X bodies. One entry per request piece, in part order. */
   linePieces?: { lineBreak: string }[];
   /** The request form of `source`, kept with the source it was made from. */
@@ -1241,12 +1250,32 @@ export class PageSession {
     // the same snapshot can be mapped back onto translated sentence boundaries.
     const source = plainTextSelectionSource(text, mode);
     if (source.length === 0) return;
+    const blocks =
+      this.prefs.selectionReplace && !this.active && range && matchesSelectionSource(range, source)
+        ? selectionBlocks(this.doc, range)
+        : [];
+    const blockInputs =
+      blocks.length > 1
+        ? blocks.map(({ source }) => {
+            const { engineText, breakMap } = plainTextTranslationInput(
+              plainTextSelectionSource(source, mode),
+              mode,
+            );
+            const pieces = chunkPlainTextForTranslation(engineText);
+            return { source, pieces: pieces.length > 1 ? pieces : [engineText], breakMap };
+          })
+        : undefined;
     this.navigating = false;
     this.overlay.hideOriginal();
     const anchor = rect ?? new DOMRect(16, 16, 0, 0);
     const current = this.selection;
     if (
       current?.plainSource === source &&
+      current.selectionBlockInputs?.length === blockInputs?.length &&
+      (blockInputs?.every(
+        (block, index) => block.source === current.selectionBlockInputs?.[index]?.source,
+      ) ??
+        true) &&
       (current.state === 'queued' || current.state === 'running' || current.state === 'done')
     ) {
       current.rect = anchor;
@@ -1258,12 +1287,14 @@ export class PageSession {
     this.queue.remove((item) => item.role === 'selection' && item.state !== 'running');
     const { engineText, breakMap } = plainTextTranslationInput(source, mode);
     const next = this.createSelection(source, engineText, breakMap, anchor, range ?? null);
+    if (blockInputs) next.selectionBlockInputs = blockInputs;
     this.supersedeSelection(next);
     this.revertSelectionReplacement();
     if (reveal) {
       this.selectionShown = true;
       this.overlay.hideSelectionIcon();
-      this.overlay.showSelection(anchor, '', null, true, this.prefs.targetLanguage);
+      if (blockInputs) this.overlay.hideSelection();
+      else this.overlay.showSelection(anchor, '', null, true, this.prefs.targetLanguage);
     } else if (this.selectionShown) {
       this.selectionShown = false;
       this.overlay.hideSelection();
@@ -1385,6 +1416,7 @@ export class PageSession {
     if (!item?.rect) return;
     this.selectionShown = true;
     this.overlay.hideSelectionIcon();
+    if (item.selectionBlockInputs && item.state !== 'done') return;
     const ready =
       item.state === 'done' ? item.translation : partialText(item, this.prefs.targetLanguage);
     const text = stripPlaceholderTokensNotInSource(ready, item.source);
@@ -1424,7 +1456,19 @@ export class PageSession {
     if (this.active) return false;
     const range = item.range;
     if (!range || !matchesSelectionSource(range, item.plainSource ?? item.source)) return false;
-    const undo = replaceRangeText(this.doc, range, text);
+    const translations = item.selectionBlockTranslations;
+    let undo: (() => void) | null;
+    if (translations) {
+      const blocks = selectionBlocks(this.doc, range);
+      if (
+        blocks.some((block, index) => block.source !== item.selectionBlockInputs?.[index]?.source)
+      ) {
+        return false;
+      }
+      undo = replaceSelectionBlocks(this.doc, blocks, translations);
+    } else {
+      undo = replaceRangeText(this.doc, range, text);
+    }
     if (!undo) return false;
     this.selectionRestore = undo;
     this.selectionShown = false;
@@ -2852,7 +2896,30 @@ export class PageSession {
     if (item.role === 'page' && !this.active) return;
     const parts = partsWithSourceForEmpty(item);
     let translated: string;
-    if (item.linePieces && parts.length > 0) {
+    if (item.selectionBlockInputs) {
+      let offset = 0;
+      const translations = item.selectionBlockInputs.map(({ pieces, breakMap }) => {
+        const answers = parts
+          .slice(offset, offset + pieces.length)
+          .map((part, index) => (item.partError[offset + index] ? '' : part.trim()));
+        offset += pieces.length;
+        if (!answers.some(Boolean)) return '';
+        const text = joinTranslatedSentences(
+          answers.map((answer, index) => answer || pieces[index]!),
+          this.prefs.targetLanguage,
+        );
+        return breakMap
+          ? applyPlainTextLineBreaks(
+              breakMap.modelText,
+              text,
+              breakMap,
+              this.prefs.plainTextLineBreaks ?? 'none',
+            )
+          : text;
+      });
+      item.selectionBlockTranslations = translations.map((text) => stripPlaceholderTokens(text));
+      translated = translations.filter(Boolean).join('\n\n');
+    } else if (item.linePieces && parts.length > 0) {
       // One request per source line: put the original breaks back rather than gluing
       // the answers into one paragraph. Blank lines live in `lineBreak`, not in a part.
       translated = joinLinePieces(item, parts);
@@ -2863,7 +2930,7 @@ export class PageSession {
       );
       translated = joined.length > 0 ? joined : parts.join('');
     }
-    if (item.role === 'selection' && item.plainBreakMap) {
+    if (item.role === 'selection' && item.plainBreakMap && !item.selectionBlockInputs) {
       translated = applyPlainTextLineBreaks(
         item.plainBreakMap.modelText,
         translated,
@@ -2880,7 +2947,9 @@ export class PageSession {
     item.translation = markup;
     item.state = 'done';
     if (item.translation.trim().length > 0) this.paint(item, false);
-    else item.model?.block.removeAttribute('data-sakutto-pending');
+    else if (item.selectionBlockInputs && item === this.selection && this.selectionShown) {
+      this.revealSelection();
+    } else item.model?.block.removeAttribute('data-sakutto-pending');
     // Whatever was or was not painted, the block is no longer filling in.
     if (item.model) this.revealer.release(item.model.block);
     this.noteTiming(item);
@@ -3048,6 +3117,7 @@ export class PageSession {
       if (item !== this.selection || !item.rect) return;
       // Prefetch completes without revealing the popup; only an explicit selection replaces.
       if (!this.selectionShown) return;
+      if (partial && item.selectionBlockInputs) return;
       if (!partial && this.prefs.selectionReplace) {
         if (this.replaceSelectionInPlace(item, stripPlaceholderTokens(text))) return;
       }
@@ -5073,6 +5143,11 @@ function wirePiece(item: Live, index: number, final: boolean): WirePiece {
 }
 
 function expandSource(item: Live): { id: string; text: string }[] {
+  if (item.selectionBlockInputs) {
+    return item.selectionBlockInputs
+      .flatMap((block) => block.pieces)
+      .map((text, index) => ({ id: `${item.id}#${String(index)}`, text }));
+  }
   const source = item.flatten
     ? stripPlaceholderTokens(item.source)
     : (wireOf(item)?.text ?? item.source);
