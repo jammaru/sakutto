@@ -41,13 +41,18 @@ node scripts/ci-stats.ts jammaru/sakutto 200
 - `checks-static`: `pnpm lint`、`pnpm format:check`、`pnpm typecheck`、`pnpm api:check`。常に実行。
 - `checks-unit`: `pnpm test`、`pnpm bench:equality --check`。`fetch-depth: 0` で常に実行。
 - `e2e`: Playwright の `--shard=i/4` で 4 並列、CI では 3 workers。`fullyParallel: true` なのでファイル単位ではなくテスト単位で分かれます。shard ごとの偏りを抑え、各 shard の wall clock を短くします。PR が docs だけ（`code=false`）のときだけ skip。`main` への push と `workflow_dispatch` では skip しません。
+- `caption-quality`: `pnpm caption:quality` で YouTube 字幕品質の 2 つの spec を実行します。docs だけの PR でも実行します。
 - `checks`: 上記と `changes` を `needs` に持つ集約ジョブ。branch protection 用の名前を固定し、失敗・キャンセルがあれば赤、e2e の意図的な skip なら緑。
+- `Package chrome` / `Package firefox`: `wllama` の成果物を復元し、wasm の再コンパイルは行いません。Firefox では `web-ext lint`、2 回目のビルドとの比較、ソース ZIP からの再ビルドを行います。
+
+CI の e2e shard では、必須の `caption-quality` ジョブが実行する 2 つの spec を重複実行しません。ローカルとリリースの `pnpm test:e2e` は引き続き全テストを実行します。
+Firefox の同一チェックアウトでの再現性チェックは展開済みのファイルを比較するため、CI の 2 回目は `pnpm build:firefox` を使い、再度 ZIP を作りません。最初の ZIP は従来どおり検査してアップロードし、ソース ZIP からの再ビルドには引き続き `pnpm zip:firefox` を使います。AMO の手動パッケージングは変更しません。
 
 `main` への push と手動実行では e2e を必ず実行します。docs だけの PR でも static と unit は実行します。
 
 ## 必須チェック（推奨。リポジトリ設定はこの PR では変えない）
 
-1. CI の `checks`（static / unit / equality / e2e の集約）
+1. CI の `checks`（static / unit / equality / e2e / caption-quality の集約）
 2. CI の `pinned-wllama`
 3. Model pins の `range`
 

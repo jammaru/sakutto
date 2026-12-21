@@ -56,11 +56,18 @@ Do not dispatch `chrome-web-store.yml` or `amo.yml` from a pull request.
 | `checks-static`                      | ~45 s                          | Always. `lint`, `format:check`, `typecheck`, and `api:check` (public API reports), in parallel with the other checks.                                                |
 | `checks-unit`                        | ~2 min                         | Always. Full clone (`fetch-depth: 0`) so `tests/bench-fixtures.test.ts` can see history; runs `pnpm test` and `bench:equality --check`.                              |
 | `e2e` (shards `1/4`–`4/4`)           | ~1–1.5 min per shard           | Always, except docs-only pull requests (`code=false`). Four Playwright `--shard=i/4` jobs split individual tests, not files, and share the pnpm and Chromium caches. |
-| `caption-quality`                    | ~1 min                         | Always. Deterministic YouTube caption harness (`pnpm caption:quality`) with the same Playwright Chromium cache.                                                      |
+| `caption-quality`                    | ~1 min                         | Always. Runs both deterministic YouTube caption quality specs (`pnpm caption:quality`) with the same Playwright Chromium cache.                                      |
 | `checks`                             | < 10 s                         | Always after the split jobs. Aggregate pass/fail only; keeps the branch-protection name stable even when e2e is skipped for a docs-only PR.                          |
 | `pinned-wllama`                      | ~10–20 s                       | Always. `node scripts/wllama/build.ts --check`.                                                                                                                      |
 | `wllama`                             | measured 9s hit / 10m 18s miss | Manual runs, PRs that touch zip/wllama inputs, and code pushes to `main`. One compile. Saves the cache before packaging.                                             |
-| `Package chrome` / `Package firefox` | ~1–2 min after wllama          | Same condition as `wllama`. Restore the artifact; do not compile again. Firefox keeps `web-ext lint`, the second zip, and the source-zip rebuild.                    |
+| `Package chrome` / `Package firefox` | ~1–2 min after wllama          | Same condition as `wllama`. Restore the artifact; do not compile wasm again. Firefox keeps `web-ext lint`, a second build, and the source-zip rebuild.               |
+
+The CI e2e shards exclude the two caption quality specs because the required `caption-quality`
+job runs both, even on docs-only PRs. The local and release `pnpm test:e2e` commands still run
+the full suite. The Firefox same-checkout comparison checks the files in the unpacked extension,
+so CI uses `pnpm build:firefox` for that repeat build and skips writing a second ZIP. The first
+ZIP still goes through package verification and upload, and the source-archive rebuild still
+uses `pnpm zip:firefox`. Manual AMO packaging is unchanged.
 
 `checks-static` and `checks-unit` start immediately. The four e2e shards start after `changes` so a docs-only pull request can skip them. Playwright runs with `fullyParallel: true` and three workers in CI (`workers: 1` locally), so shard boundaries divide individual tests instead of whole files; the large video-captions spec no longer lands on a single shard. Four shards keep the slowest shard closer to the median instead of leaving shard 1 around 2 minutes while shard 3 finishes in about 1 minute. Every install job restores the pnpm cache; the e2e shards also share the Playwright Chromium cache. Docs-only pull requests skip e2e, while static and unit still run. Push to `main` and `workflow_dispatch` never skip e2e. The aggregate `checks` job does not rerun tests; it fails if any needed job failed or was cancelled and succeeds if e2e was intentionally skipped. `changes` uses a one-commit checkout and fetches only the base commit it diffs against. Pull requests that change `packages/*` without adding a `.changeset/*.md` fail `changes`; `.changeset/README.md` and `.changeset/config.json` do not count.
 
@@ -149,7 +156,7 @@ These run on every PR (including drafts, once the PR is mergeable):
 - `e2e`: `pnpm test:e2e` in four Playwright shards, unless the PR is docs-only (`code=false`)
 - `caption-quality`: `pnpm caption:quality` — deterministic caption regression metrics
 - `node scripts/wllama/build.ts --check`
-- Chrome zip, worker smoke test, Firefox `web-ext lint`, second-build compare, and source-zip rebuild **when zip inputs change**; on `main`, also when any non-docs code changes
+- Chrome and Firefox zip, Chrome worker smoke test, Firefox `web-ext lint`, second-build compare, and source-zip rebuild **when zip inputs change**; on `main`, also when any non-docs code changes
 
 Docs-only pull requests still run static and unit checks; they only skip the browser e2e shards. Push to `main` and manual runs never skip e2e. Assertions are not weakened. Live model benches stay out of CI.
 

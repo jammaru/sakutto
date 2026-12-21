@@ -48,6 +48,48 @@ describe('CI workflow guardrails', () => {
     expect(ci).toContain('target: [chrome, firefox]');
   });
 
+  it('retains Firefox ZIP checks and opts into an unpacked second build only in CI', () => {
+    const ci = workflowSource('ci.yml');
+    const action = normalizeEol(
+      readFileSync(
+        new URL('../.github/actions/package-extension/action.yml', import.meta.url),
+        'utf8',
+      ),
+    );
+    expect(workflowJob(ci, 'package')).toContain('rebuild-unpacked: true');
+    for (const name of ['amo.yml', 'chrome-web-store.yml', 'release.yml']) {
+      expect(workflowSource(name)).not.toContain('rebuild-unpacked:');
+    }
+    expect(action).toMatch(/rebuild-unpacked:\n(?: {4}.+\n){2} {4}default: 'false'/);
+    expect(action).toContain('run: pnpm zip:firefox');
+    expect(action).toContain('REBUILD_UNPACKED: ${{ inputs.rebuild-unpacked }}');
+    expect(action).toContain('pnpm build:firefox');
+    expect(action).toContain(
+      'node scripts/compare-extension-builds.ts /tmp/firefox-mv3-first .output/firefox-mv3',
+    );
+    expect(action).toContain(
+      'cd /tmp/sakutto-firefox-src\n          pnpm install --frozen-lockfile\n          pnpm zip:firefox',
+    );
+  });
+
+  it('runs the caption quality specs in their own job without duplicating them in the shards', () => {
+    const ci = workflowSource('ci.yml');
+    const excludes = workflowJob(ci, 'e2e').match(/--grep-invert '([^']+)'/u)?.[1];
+    expect(excludes).toBeDefined();
+    const pattern = new RegExp(excludes ?? '', 'u');
+    const { scripts } = JSON.parse(
+      readFileSync(new URL('../package.json', import.meta.url), 'utf8'),
+    ) as { scripts: Record<string, string> };
+    const files = readdirSync(new URL('../e2e/', import.meta.url))
+      .filter((file) => file.endsWith('.spec.ts'))
+      .filter((file) => pattern.test(`${file} example test title`));
+    expect(files.length).toBeGreaterThan(0);
+    expect(files.map((file) => `e2e/${file}`).sort()).toEqual(
+      (scripts['caption:quality']?.match(/e2e\/[^ ]+\.spec\.ts/gu) ?? []).sort(),
+    );
+    expect(workflowJob(ci, 'caption-quality')).not.toMatch(/^ {4}if:/mu);
+  });
+
   it('keeps quality jobs on every PR', () => {
     const ci = workflowSource('ci.yml');
     expect(ci).toContain('pnpm lint');

@@ -213,7 +213,8 @@ jobs:
         run: pnpm exec playwright install chromium
 
       - name: Run e2e shard ${{ matrix.shard }}/4
-        run: pnpm test:e2e --shard=${{ matrix.shard }}/4
+        # The caption-quality job below runs both specs and is part of the same gate.
+        run: pnpm test:e2e --shard=${{ matrix.shard }}/4 --grep-invert '(^|[/ ])caption-quality(-json3)?\.spec\.ts '
         env:
           PLAYWRIGHT_SKIP_INSTALL: '1'
 
@@ -367,3 +368,4 @@ jobs:
         with:
           target: ${{ matrix.target }}
           skip-wllama: true
+          rebuild-unpacked: true
