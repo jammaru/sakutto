@@ -1052,53 +1052,34 @@ export class PageSession {
   }
 
   pauseTranslation(): void {
-    if (!this.active || this.userPaused) return;
+    if (
+      !this.active ||
+      this.userPaused ||
+      !this.trackedPages().some((item) => item.state === 'queued' || item.state === 'running')
+    ) {
+      return;
+    }
+    this.invalidatePaints();
     this.userPaused = true;
     this.overlay.hideStatus();
     if (this.scanTimer !== null) {
       clearTimeout(this.scanTimer);
       this.scanTimer = null;
     }
-    this.abortBatches(() => true, false);
-    for (const item of this.live.values()) {
-      if (item.role !== 'page') continue;
-      if (item.translation.length > 0) {
-        item.state = 'done';
-        continue;
-      }
-      if (item.state === 'queued' || item.state === 'running') {
-        item.state = 'idle';
-      }
-      if (item.state === 'idle' && item.model?.block.isConnected !== false) {
-        this.queue.remove((candidate) => candidate === item);
-        this.enqueue(item, true);
-      }
-    }
+    this.abortBatches((batch) => batch.owners.some((item) => item.role === 'page'), true);
     this.noteProgressDirty();
-    void this.requestScan().then(() => {
-      if (!this.disposed && this.active && this.userPaused) {
-        this.publishState();
-        this.resolveIdle();
-      }
-    });
     this.publishState();
     this.resolveIdle();
   }
 
   resumeTranslation(): void {
     if (!this.active || !this.userPaused) return;
+    this.reconcilePausedMutations();
     this.userPaused = false;
     this.overlay.showStatus(this.labels.translating ?? this.labels.selectionPending);
-    if (this.paused) {
-      this.publishState();
-      return;
-    }
     this.requeueIdlePageWork();
     void this.scanThenPump();
-  }
-
-  private translationBlocked(): boolean {
-    return this.paused || this.userPaused;
+    this.publishState();
   }
 
   private requeueIdlePageWork(): void {
@@ -1167,6 +1148,7 @@ export class PageSession {
   }
 
   restore(): void {
+    if (this.userPaused) this.reconcilePausedMutations();
     this.revertSelectionReplacement();
     this.userPaused = false;
     this.active = false;
@@ -2047,7 +2029,11 @@ export class PageSession {
       return false;
     }
 
-    if (leader.state === 'done' && this.adoptFinishedCoalesced(item, leader, key)) {
+    if (
+      !this.userPaused &&
+      leader.state === 'done' &&
+      this.adoptFinishedCoalesced(item, leader, key)
+    ) {
       return true;
     }
     if (leader.state === 'running' && this.joinRunningCoalesced(item, leader)) {
@@ -2161,9 +2147,13 @@ export class PageSession {
       this.resolveIdle();
       return;
     }
-    if (this.translationBlocked()) return;
+    if (this.paused) return;
 
     this.startQueuedSelection();
+    if (this.userPaused) {
+      this.resolveIdle();
+      return;
+    }
 
     const concurrency = translationConcurrencyFor(
       this.prefs.tier,
@@ -3795,6 +3785,7 @@ export class PageSession {
           item.state = 'done';
           continue;
         }
+        if (this.userPaused && item.state !== 'running') continue;
         item.state = 'idle';
         item.partText = [];
         item.partFinal = [];
@@ -3804,7 +3795,9 @@ export class PageSession {
         // Every piece is requested again after this abort. No mark from the interrupted
         // attempt may block the replacement partials, and no stale flush may fire later.
         this.keepFinalShownParts(item);
-        if (this.navigating && item.model) this.revealer.forget(item.model.block);
+        if ((this.navigating || this.userPaused) && item.model) {
+          this.revealer.forget(item.model.block);
+        }
         item.model?.block.removeAttribute('data-sakutto-pending');
         if (requeue && this.active && !this.navigating && item.model?.block.isConnected !== false) {
           this.enqueue(item);
@@ -4003,7 +3996,9 @@ export class PageSession {
         : view.skipped > 0
           ? this.labels.barPartial(view.skipped)
           : this.labels.barDone;
-    if (view.tokensPerSecond === null || view.segmentsPerSecond === null) return base;
+    if (this.userPaused || view.tokensPerSecond === null || view.segmentsPerSecond === null) {
+      return base;
+    }
     return `${base} · ${this.labels.barRate(formatRate(view.tokensPerSecond), formatRate(view.segmentsPerSecond))}`;
   }
 
@@ -4265,9 +4260,15 @@ export class PageSession {
     this.overlay.hideOriginal();
   }
 
+  private reconcilePausedMutations(): void {
+    for (const observer of this.observedRoots.values()) {
+      this.onMutations(observer.takeRecords());
+    }
+  }
+
   private onMutations(records: MutationRecord[]): void {
-    if (!this.active || this.userPaused) return;
-    if (this.applying > 0) {
+    if (!this.active) return;
+    if (this.applying > 0 && !this.userPaused) {
       // An X detail page can mount a lazy reply in the same tick our own paint writes the
       // main tweet's translation. Those mutation records reach us while `applying` is set,
       // so editing here would write over a half-finished segment. Queue a scan instead of
@@ -4311,20 +4312,28 @@ export class PageSession {
         const block = this.blockOf(node);
         if (block && this.liveByBlock.has(block)) stale.add(block);
       }
+      const targetBlock = this.userPaused ? this.blockOf(record.target) : null;
+      const targetModel = targetBlock ? this.liveByBlock.get(targetBlock)?.model : undefined;
       for (const node of record.removedNodes) {
-        if (this.isOwnNode(node)) continue;
+        const removedSource =
+          targetModel &&
+          !targetModel.block.contains(node) &&
+          allSlots(targetModel).some((slot) => slot.node === node);
+        if (!removedSource && this.isOwnNode(node)) continue;
         external = true;
         if (node instanceof Element && this.liveByBlock.has(node)) removed += 1;
+        if (targetBlock) stale.add(targetBlock);
       }
     }
 
     if (!external) return;
-    if (removed > 0 && this.liveByBlock.size > 0 && removed * 2 >= this.liveByBlock.size) {
+    if (!this.userPaused && removed > 0 && removed * 2 >= this.liveByBlock.size) {
       this.abortRunning(true);
     }
     this.forgetDisconnected();
     for (const block of stale) this.refreshBlock(block);
-    this.scheduleScan();
+    if (this.userPaused) this.publishState('progress');
+    else this.scheduleScan();
   }
 
   private isExpectedText(node: Node): boolean {
@@ -4424,7 +4433,11 @@ export class PageSession {
       this.pump();
       return;
     }
-    if (model && model.source === existing.source) {
+    if (
+      model &&
+      model.source === existing.source &&
+      !(this.userPaused && existing.state === 'done')
+    ) {
       if (existing.reverted) return;
       if (existing.state === 'done' && existing.translation.trim().length > 0) {
         const elapsed =

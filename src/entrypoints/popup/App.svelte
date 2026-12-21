@@ -283,7 +283,7 @@
   let progressSpoken = $derived.by(() => {
     if (!progress) return '';
     const quarter = Math.floor((progress.done / progress.total) * 4);
-    return t('pageProgress', [
+    return t(paused ? 'pagePausedProgress' : 'pageProgress', [
       String(Math.floor((quarter * progress.total) / 4)),
       String(progress.total),
     ]);
@@ -1054,7 +1054,7 @@
               class:waiting={!pageReady || !canStart}
               type="button"
               aria-keyshortcuts={toggleKeys}
-              aria-busy={view?.pending ? 'true' : 'false'}
+              aria-busy={!paused && view?.pending ? 'true' : 'false'}
               disabled={!pageReady || commandBusy || !canStart}
               onclick={translatePage}
             >
