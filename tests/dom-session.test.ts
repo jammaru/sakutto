@@ -8742,3 +8742,73 @@ describe('page translation pause', () => {
     }
   });
 });
+
+describe('read-only Slate/Plate article bodies', () => {
+  it('translates paragraphs inside a read-only Plate root while respecting editable and inner exclusions', async () => {
+    document.documentElement.lang = 'en';
+    document.body.innerHTML = `
+      <h1 id="title">Sample article title</h1>
+      <div
+        translate="no"
+        id="plate-content"
+        class="slate-editor plate-content whitespace-pre-wrap"
+        data-plate-selectable="true"
+        data-readonly="true"
+        data-slate-editor="true"
+        data-slate-node="value"
+        contenteditable="false"
+      >
+        <div id="p1" data-slate-node="element" class="slate-p" role="paragraph">
+          <span data-slate-node="text"><span data-slate-leaf="true"><span data-slate-string="true">First body paragraph.</span></span></span>
+        </div>
+        <div id="p2" data-slate-node="element" class="slate-p" role="paragraph">
+          <span data-slate-node="text"><span data-slate-leaf="true"><span data-slate-string="true">Second paragraph with <span id="kept" translate="no">KeptToken</span> inside.</span></span></span>
+        </div>
+      </div>
+      <div
+        translate="no"
+        id="draft"
+        data-slate-editor="true"
+        data-slate-node="value"
+        contenteditable="true"
+      >
+        <div data-slate-node="element" role="paragraph">Editable draft text.</div>
+      </div>
+    `;
+
+    const seen: string[] = [];
+    const session = start(
+      document,
+      engineOf(async function* (segments) {
+        for (const segment of segments) {
+          seen.push(segment.text);
+          yield { id: segment.id, final: `訳:${segment.text}`, engine: 'plamo' as const };
+        }
+      }),
+      { targetLanguage: 'ja', display: 'replace', auto: 'always' },
+    );
+
+    await session.translate();
+    await session.whenIdle();
+
+    expect(seen).toEqual([
+      'Sample article title',
+      'First body paragraph.',
+      'Second paragraph with <i1></i1> inside.',
+    ]);
+    expect(document.querySelector('#title')?.textContent).toBe('訳:Sample article title');
+    expect(document.querySelector('#p1')?.textContent?.trim()).toBe('訳:First body paragraph.');
+    expect(document.querySelector('#p2')?.textContent?.trim()).toBe(
+      '訳:Second paragraph with KeptToken inside.',
+    );
+    expect(document.querySelector('#kept')?.textContent).toBe('KeptToken');
+    expect(document.querySelector('#draft')?.textContent?.trim()).toBe('Editable draft text.');
+
+    session.restore();
+    expect(document.querySelector('#title')?.textContent).toBe('Sample article title');
+    expect(document.querySelector('#p1')?.textContent?.trim()).toBe('First body paragraph.');
+    expect(document.querySelector('#p2')?.textContent?.trim()).toBe(
+      'Second paragraph with KeptToken inside.',
+    );
+  });
+});

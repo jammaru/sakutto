@@ -19,10 +19,11 @@ const FIELD_SELECTORS = [
 ];
 
 /**
- * Everything except `<pre>`. A pre is excluded by default too, but a narrow prose gate below
- * lets a board comment body through, so it is kept as a separate selector that can be skipped.
+ * Everything except `<pre>` and `[translate="no"]`. Both exclude content by default, but
+ * two narrow positive gates below let prose through: a text-only board comment `<pre>` and
+ * a read-only Slate/Plate editor root (which always renders `translate="no"`).
  */
-const EXCLUDED_SELECTOR = [
+const STRICT_EXCLUDED_SELECTOR = [
   'code',
   'kbd',
   'samp',
@@ -33,10 +34,10 @@ const EXCLUDED_SELECTOR = [
   ...FIELD_SELECTORS,
   'svg',
   'math',
-  '[translate="no"]',
   '.notranslate',
 ].join(', ');
 
+const EXCLUDED_SELECTOR = `${STRICT_EXCLUDED_SELECTOR}, [translate="no"]`;
 const ANY_EXCLUDED_SELECTOR = `pre, ${EXCLUDED_SELECTOR}`;
 
 /**
@@ -69,6 +70,23 @@ export function isProsePre(element: Element): boolean {
     ancestor = ancestor.parentElement;
   }
   return false;
+}
+
+/**
+ * Slate (`slate-react`) always sets `translate="no"` on its editor root even when
+ * `readOnly` is true, so browser translation cannot mutate the DOM during editing. Plate
+ * and other Slate-based publishing sites render static article bodies with that same
+ * component (`data-slate-editor="true"`, `data-slate-node="value"`,
+ * `contenteditable="false"`, and no `role="textbox"`). Only a strictly read-only root
+ * passes; editable editors, `data-readonly="false"`, explicit `.notranslate`, and any
+ * excluded element inside or above the root keep their blanket exclusion.
+ */
+export function isReadOnlySlateEditor(element: Element): boolean {
+  if (element.getAttribute('data-slate-editor') !== 'true') return false;
+  if (element.getAttribute('data-slate-node') !== 'value') return false;
+  if (element.getAttribute('contenteditable') !== 'false') return false;
+  if (element.getAttribute('data-readonly') === 'false') return false;
+  return true;
 }
 
 /**
@@ -330,14 +348,26 @@ export function containsBlock(element: Element): boolean {
   return element.querySelector(BLOCK_SELECTOR) !== null;
 }
 
+function isSkippableExclusion(element: Element): boolean {
+  if (element.localName === 'pre') {
+    return (
+      !element.matches('[translate="no"]') &&
+      !element.matches(STRICT_EXCLUDED_SELECTOR) &&
+      isProsePre(element)
+    );
+  }
+  return isReadOnlySlateEditor(element) && !element.matches(STRICT_EXCLUDED_SELECTOR);
+}
+
 /**
- * The nearest excluded element, with the prose-pre gate removed. `closest()` is still used
- * for the common case; only a matched bare pre that passes the gate is skipped, and the
- * search then resumes above it so a real marker higher up is never lost.
+ * The nearest excluded element, with the prose-pre and read-only Slate editor gates
+ * removed. `closest()` is still used for the common case; only a matched element that
+ * passes a gate is skipped, and the search then resumes above it so a real marker higher
+ * up is never lost.
  */
 function nearestExcluded(element: Element): Element | null {
   let excluded = element.closest(ANY_EXCLUDED_SELECTOR);
-  while (excluded && isProsePre(excluded) && !excluded.matches(EXCLUDED_SELECTOR)) {
+  while (excluded && isSkippableExclusion(excluded)) {
     excluded = excluded.parentElement?.closest(ANY_EXCLUDED_SELECTOR) ?? null;
   }
   return excluded;
