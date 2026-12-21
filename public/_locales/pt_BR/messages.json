@@ -303,10 +303,10 @@
     "message": "Na visualização de substituição, passar o mouse sobre um bloco traduzido mostra o texto original. Desativado mantém a dica oculta durante a leitura; a visualização bilíngue não muda."
   },
   "selectionReplaceLabel": {
-    "message": "Mostrar a tradução da seleção no lugar"
+    "message": "Substituir o texto selecionado pela tradução na própria página"
   },
   "selectionReplaceHelp": {
-    "message": "Substitui o texto selecionado pela tradução em vez de abrir o popup. Clicar em outro lugar restaura o original."
+    "message": "Selecione o texto e use o botão de tradução, a opção “Traduzir o texto selecionado” no menu do botão direito ou o atalho de teclado. A tradução substitui o texto na página sem abrir um pop-up, mesmo quando a seleção inclui links e vários parágrafos. Clique em outro lugar ou pressione Esc para restaurar o original."
   },
   "close": {
     "message": "Fechar"

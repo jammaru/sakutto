@@ -4907,6 +4907,33 @@ describe('page session', () => {
     expect(uiShadow(document.querySelector('sakutto-pop'))?.textContent).toContain('訳:Hello');
   });
 
+  it('replaces the current occurrence when another selection prefetched the same text', async () => {
+    document.documentElement.lang = 'en';
+    document.body.innerHTML = '<p id="first">Hello world</p><p id="second">Hello world</p>';
+    const session = start(
+      document,
+      immediate(() => 'こんにちは'),
+      { selectionReplace: true },
+    );
+    const first = document.querySelector('#first')!;
+    const second = document.querySelector('#second')!;
+    const selection = document.getSelection()!;
+    const range = document.createRange();
+    range.selectNodeContents(first);
+    selection.addRange(range);
+    session.offerExistingSelection();
+    await session.whenIdle();
+
+    selection.removeAllRanges();
+    range.selectNodeContents(second);
+    selection.addRange(range);
+    session.translateDocumentSelection();
+    await session.whenIdle();
+
+    expect(first.textContent).toBe('Hello world');
+    expect(second.textContent).toBe('こんにちは');
+  });
+
   it('keeps the in-place translation when the browser selects it, and undoes it on pointerdown', async () => {
     document.documentElement.lang = 'en';
     document.body.innerHTML = '<p id="lead">Hello world</p>';

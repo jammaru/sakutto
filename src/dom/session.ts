@@ -402,6 +402,8 @@ export interface BlockPerfEntry {
 
 type PageSelection = PageSelectionSnapshot & { range: Range | null };
 
+const selectionRangeText = new WeakMap<Range, string>();
+
 /** Capture a document selection now; later awaits must not depend on it still existing. */
 export function capturePageSelection(
   doc: Document,
@@ -447,10 +449,12 @@ function readPageSelection(doc: Document, isOwnUi: (node: Node) => boolean): Pag
       continue;
     }
     if (rangeTouchesSelectionReplace(current, range)) continue;
+    const snapshot = selection.rangeCount === 1 ? range.cloneRange() : null;
+    if (snapshot) selectionRangeText.set(snapshot, snapshot.toString());
     return {
       text,
       rect: selectionViewportRect(range, current, doc),
-      range: selection.rangeCount === 1 ? range.cloneRange() : null,
+      range: snapshot,
     };
   }
   return null;
@@ -458,6 +462,9 @@ function readPageSelection(doc: Document, isOwnUi: (node: Node) => boolean): Pag
 
 /** The frozen range still covers the text the translation was requested for. */
 function matchesSelectionSource(range: Range, source: string): boolean {
+  // Selection.toString() can insert paragraph breaks that Range.toString() does not.
+  const original = selectionRangeText.get(range);
+  if (original !== undefined) return range.toString() === original;
   const normalize = (text: string): string => text.replace(/\s+/gu, ' ').trim();
   return normalize(range.toString()) === normalize(source);
 }
@@ -1243,6 +1250,7 @@ export class PageSession {
       (current.state === 'queued' || current.state === 'running' || current.state === 'done')
     ) {
       current.rect = anchor;
+      current.range = range ?? null;
       if (reveal) this.revealSelection();
       return;
     }
@@ -1415,7 +1423,7 @@ export class PageSession {
     // Translated blocks already own their DOM; the popup keeps the span out of them.
     if (this.active) return false;
     const range = item.range;
-    if (!range || !matchesSelectionSource(range, item.source)) return false;
+    if (!range || !matchesSelectionSource(range, item.plainSource ?? item.source)) return false;
     const undo = replaceRangeText(this.doc, range, text);
     if (!undo) return false;
     this.selectionRestore = undo;

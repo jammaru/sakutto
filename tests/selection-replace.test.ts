@@ -98,16 +98,52 @@ describe('replaceRangeText', () => {
     expect(replaceRangeText(document, rangeOver(text, 2, 2), 'x')).toBeNull();
   });
 
-  it('refuses a selection that starts outside the element it ends in', () => {
-    document.body.innerHTML = '<p>Hello <b>bold</b></p>';
+  it.each(['a', 'strong'])('replaces text that partially crosses a %s element', (tag) => {
+    const original = `<p>Hello <${tag}>bold</${tag}></p>`;
+    document.body.innerHTML = original;
     const paragraphText = document.querySelector('p')!.firstChild!;
-    const boldText = document.querySelector('b')!.firstChild!;
+    const inline = document.querySelector(tag)!;
     const range = document.createRange();
     range.setStart(paragraphText, 0);
-    range.setEnd(boldText, 2);
+    range.setEnd(inline.firstChild!, 2);
+
+    const undo = replaceRangeText(document, range, 'x');
+    expect(document.body.textContent).toBe('xld');
+    expect(document.querySelector(tag)).toBe(inline);
+    undo?.();
+    expect(document.body.innerHTML).toBe(original);
+    expect(document.querySelector(tag)).toBe(inline);
+  });
+
+  it('replaces text across paragraphs, then restores the unchanged DOM', () => {
+    const original = '<p>Start here</p><p><code>Middle</code></p><p>Finish here</p>';
+    document.body.innerHTML = original;
+    const [first, middle, last] = Array.from(document.querySelectorAll('p'));
+    const code = middle!.querySelector('code');
+    const range = document.createRange();
+    range.setStart(first!.firstChild!, 6);
+    range.setEnd(last!.firstChild!, 6);
+
+    const undo = replaceRangeText(document, range, 'One\nTwo');
+
+    const holder = first!.querySelector<HTMLElement>(`[${SELECTION_REPLACE_ATTR}]`);
+    expect(holder?.textContent).toBe('One\nTwo');
+    expect(holder?.style.whiteSpace).toBe('pre-wrap');
+    expect(first!.textContent).toBe('Start One\nTwo');
+    expect(middle!.textContent).toBe('');
+    expect(last!.textContent).toBe(' here');
+    undo?.();
+    expect(document.body.innerHTML).toBe(original);
+    expect(document.querySelector('code')).toBe(code);
+  });
+
+  it.each(['button', 'span contenteditable'])('refuses a selection inside %s', (tag) => {
+    document.body.innerHTML = `<p><${tag}>Leave this alone</${tag.split(' ')[0]}></p>`;
+    const editable = document.querySelector('p')!.firstElementChild!;
+    const range = rangeOver(editable.firstChild!, 0, 5);
 
     expect(replaceRangeText(document, range, 'x')).toBeNull();
-    expect(document.body.textContent).toBe('Hello bold');
+    expect(editable.textContent).toBe('Leave this alone');
   });
 
   it('refuses a range whose nodes left the document', () => {
