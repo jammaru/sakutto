@@ -11,7 +11,7 @@ index 4248078..4933442 100644
  
  set(MTMD_VIDEO OFF CACHE BOOL "" FORCE)
  
-@@ -59,18 +61,25 @@ if (WLLAMA_COMPAT)
+@@ -59,18 +61,26 @@ if (WLLAMA_COMPAT)
          -sASYNCIFY_ADD=['wllama_start','wllama_action']
      )
  else()
@@ -32,13 +32,27 @@ index 4248078..4933442 100644
  endif()
  
 +if (WLLAMA_RELAXED_SIMD)
-+    list(APPEND WLLAMA_COMPILE_OPTIONS -mrelaxed-simd)
++    # Whether relaxed_madd rounds once or twice depends on the CPU, so keep it out of float code.
++    list(APPEND WLLAMA_COMPILE_OPTIONS -mrelaxed-simd -ffp-contract=off)
 +    list(APPEND WLLAMA_LINK_OPTIONS -mrelaxed-simd)
 +endif()
 +
  add_compile_options(${WLLAMA_COMPILE_OPTIONS})
  add_link_options(${WLLAMA_LINK_OPTIONS})
  
+diff --git a/scripts/docker-compose.yml b/scripts/docker-compose.yml
+index fcae0b2..5bae430 100644
+--- a/scripts/docker-compose.yml
++++ b/scripts/docker-compose.yml
+@@ -59,7 +59,7 @@ services:
+           CMAKE_EXTRA_FLAGS="-DWLLAMA_TEST_BACKEND=ON";
+         fi
+ 
+-        emcmake cmake .. -DEMSCRIPTEN_SYSTEM_PROCESSOR=wasm32 -DGGML_WEBGPU=ON -DGGML_WEBGPU_JSPI=ON -DEMDAWNWEBGPU_DIR="$${EMDAWNWEBGPU_DIR}" $${CMAKE_EXTRA_FLAGS}
++        emcmake cmake .. -DEMSCRIPTEN_SYSTEM_PROCESSOR=wasm32 -DWLLAMA_RELAXED_SIMD=ON -DGGML_WEBGPU=ON -DGGML_WEBGPU_JSPI=ON -DEMDAWNWEBGPU_DIR="$${EMDAWNWEBGPU_DIR}" $${CMAKE_EXTRA_FLAGS}
+         emmake make wllama -j$$(nproc)
+ 
+         # go back to root
 diff --git a/llama.cpp/ggml/src/ggml-cpu/arch/wasm/quants.c b/llama.cpp/ggml/src/ggml-cpu/arch/wasm/quants.c
 index 0a7119b..f272808 100644
 --- a/llama.cpp/ggml/src/ggml-cpu/arch/wasm/quants.c
