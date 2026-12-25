@@ -7,6 +7,7 @@ import {
   pdfFetchUrl,
   storedPdfRecord,
   storePdfBytes,
+  sweepStoredPdfs,
 } from '@/background/pdf-store';
 
 describe('PDF store records', () => {
@@ -171,5 +172,53 @@ describe('openPdfFromUrl reasons', () => {
       reason: 'store-failed',
     });
     expect(fetch).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('PDF store index', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('keeps a document stored while a sweep is rewriting the index', async () => {
+    const files = new Map<string, string>([
+      ['index.json', JSON.stringify([{ id: 'old', at: 0 }])],
+      ['old.pdf', 'x'],
+    ]);
+    const directory = {
+      getFileHandle: async (name: string, options: { create: boolean }) => {
+        if (!files.has(name) && !options.create) throw new Error('missing');
+        return {
+          getFile: async () => ({ text: async () => files.get(name) ?? '' }),
+          createWritable: async () => ({
+            write: async (value: unknown) => {
+              files.set(name, String(value));
+            },
+            close: async () => undefined,
+          }),
+        };
+      },
+      removeEntry: async (name: string) => {
+        await new Promise((resolve) => setTimeout(resolve, 5));
+        files.delete(name);
+      },
+    };
+    let queue: Promise<unknown> = Promise.resolve();
+    vi.stubGlobal('navigator', {
+      storage: { getDirectory: async () => ({ getDirectoryHandle: async () => directory }) },
+      locks: {
+        request: (_name: string, task: () => Promise<void>) => (queue = queue.then(task)),
+      },
+    });
+
+    const [, stored] = await Promise.all([
+      sweepStoredPdfs(),
+      storePdfBytes(new TextEncoder().encode('%PDF-1.7\n'), 'new.pdf'),
+    ]);
+
+    expect(stored.ok).toBe(true);
+    const index = JSON.parse(files.get('index.json') ?? '[]') as { id: string }[];
+    expect(index.map((entry) => entry.id)).toEqual([stored.ok ? stored.id : '']);
+    expect(files.has('old.pdf')).toBe(false);
   });
 });

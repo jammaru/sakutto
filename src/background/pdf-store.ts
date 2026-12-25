@@ -106,8 +106,10 @@ export async function storePdfBytes(bytes: Uint8Array, name: string): Promise<Pd
     await metaWriter.write(storedPdfRecord(storedName));
     await metaWriter.close();
 
-    const index = await readIndex(directory);
-    await writeIndex(directory, [...index, { id, at: Date.now() }]);
+    const stored = directory;
+    await withIndexLock(async () => {
+      await writeIndex(stored, [...(await readIndex(stored)), { id, at: Date.now() }]);
+    });
   } catch {
     // A write can fail after the bytes or sidecar already exist but before the index knows
     // about them. Remove what this call created so a failed upload leaves no orphan.
@@ -127,6 +129,14 @@ interface IndexEntry {
 }
 
 const INDEX_FILE = 'index.json';
+
+/**
+ * A sweep or delete that rewrites the index must not drop an entry written meanwhile. The
+ * background and the Typed page both write it, so the lock spans extension contexts.
+ */
+async function withIndexLock(task: () => Promise<void>): Promise<void> {
+  await navigator.locks.request('sakutto-pdf-index', task);
+}
 
 async function readIndex(directory: FileSystemDirectoryHandle): Promise<IndexEntry[]> {
   try {
@@ -195,11 +205,13 @@ export async function deleteStoredPdf(id: string): Promise<void> {
     const directory = await root.getDirectoryHandle(PDF_STORE_DIRECTORY, { create: false });
     await directory.removeEntry(`${id}.pdf`).catch(() => undefined);
     await directory.removeEntry(`${id}.json`).catch(() => undefined);
-    const index = await readIndex(directory);
-    await writeIndex(
-      directory,
-      index.filter((entry) => entry.id !== id),
-    );
+    await withIndexLock(async () => {
+      const index = await readIndex(directory);
+      await writeIndex(
+        directory,
+        index.filter((entry) => entry.id !== id),
+      );
+    });
   } catch {
     // Nothing stored, or the origin has no OPFS: there is nothing to delete.
   }
@@ -210,29 +222,31 @@ export async function deleteStoredPdf(id: string): Promise<void> {
  *
  * The reader page deletes its copy when the tab closes. A crash or a killed process can
  * leave a file behind, so the store also keeps an index of what it wrote and when, and the
- * popup sweeps anything older than a day before it stores a new document.
+ * background sweeps anything older than a day when it starts and before it stores a new document.
  */
 export async function sweepStoredPdfs(maxAgeMs = 24 * 60 * 60 * 1000): Promise<void> {
-  try {
-    const root = await navigator.storage.getDirectory();
-    const directory = await root.getDirectoryHandle(PDF_STORE_DIRECTORY, { create: false });
-    const index = await readIndex(directory);
-    const cutoff = Date.now() - maxAgeMs;
-    const keep: IndexEntry[] = [];
+  await withIndexLock(async () => {
+    try {
+      const root = await navigator.storage.getDirectory();
+      const directory = await root.getDirectoryHandle(PDF_STORE_DIRECTORY, { create: false });
+      const index = await readIndex(directory);
+      const cutoff = Date.now() - maxAgeMs;
+      const keep: IndexEntry[] = [];
 
-    for (const entry of index) {
-      if (entry.at < cutoff) {
-        await directory.removeEntry(`${entry.id}.pdf`).catch(() => undefined);
-        await directory.removeEntry(`${entry.id}.json`).catch(() => undefined);
-        continue;
+      for (const entry of index) {
+        if (entry.at < cutoff) {
+          await directory.removeEntry(`${entry.id}.pdf`).catch(() => undefined);
+          await directory.removeEntry(`${entry.id}.json`).catch(() => undefined);
+          continue;
+        }
+        keep.push(entry);
       }
-      keep.push(entry);
-    }
 
-    if (keep.length !== index.length) await writeIndex(directory, keep);
-  } catch {
-    // No store yet: there is nothing to sweep.
-  }
+      if (keep.length !== index.length) await writeIndex(directory, keep);
+    } catch {
+      // No store yet: there is nothing to sweep.
+    }
+  });
 }
 
 function dispositionParameter(disposition: string, extended: boolean): string | null {
