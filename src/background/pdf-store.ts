@@ -217,6 +217,18 @@ export async function deleteStoredPdf(id: string): Promise<void> {
   }
 }
 
+async function removeEntryIfPresent(
+  directory: FileSystemDirectoryHandle,
+  name: string,
+): Promise<boolean> {
+  try {
+    await directory.removeEntry(name);
+    return true;
+  } catch (error) {
+    return error instanceof DOMException && error.name === 'NotFoundError';
+  }
+}
+
 /**
  * Removes documents nobody is reading.
  *
@@ -225,8 +237,8 @@ export async function deleteStoredPdf(id: string): Promise<void> {
  * background sweeps anything older than a day when it starts and before it stores a new document.
  */
 export async function sweepStoredPdfs(maxAgeMs = 24 * 60 * 60 * 1000): Promise<void> {
-  await withIndexLock(async () => {
-    try {
+  try {
+    await withIndexLock(async () => {
       const root = await navigator.storage.getDirectory();
       const directory = await root.getDirectoryHandle(PDF_STORE_DIRECTORY, { create: false });
       const index = await readIndex(directory);
@@ -235,18 +247,18 @@ export async function sweepStoredPdfs(maxAgeMs = 24 * 60 * 60 * 1000): Promise<v
 
       for (const entry of index) {
         if (entry.at < cutoff) {
-          await directory.removeEntry(`${entry.id}.pdf`).catch(() => undefined);
-          await directory.removeEntry(`${entry.id}.json`).catch(() => undefined);
-          continue;
+          const pdfRemoved = await removeEntryIfPresent(directory, `${entry.id}.pdf`);
+          const sidecarRemoved = await removeEntryIfPresent(directory, `${entry.id}.json`);
+          if (pdfRemoved && sidecarRemoved) continue;
         }
         keep.push(entry);
       }
 
       if (keep.length !== index.length) await writeIndex(directory, keep);
-    } catch {
-      // No store yet: there is nothing to sweep.
-    }
-  });
+    });
+  } catch {
+    // The sweep is best-effort when storage or the lock is unavailable.
+  }
 }
 
 function dispositionParameter(disposition: string, extended: boolean): string | null {

@@ -221,4 +221,52 @@ describe('PDF store index', () => {
     expect(index.map((entry) => entry.id)).toEqual([stored.ok ? stored.id : '']);
     expect(files.has('old.pdf')).toBe(false);
   });
+
+  it.each(['old.pdf', 'old.json'])(
+    'retries an expired entry when deleting %s fails',
+    async (name) => {
+      const expired = JSON.stringify([{ id: 'old', at: 0 }]);
+      let index = expired;
+      let fail = true;
+      const files = new Set(['old.pdf', 'old.json']);
+      const directory = {
+        getFileHandle: async () => ({
+          getFile: async () => ({ text: async () => index }),
+          createWritable: async () => ({
+            write: async (value: string) => {
+              index = value;
+            },
+            close: async () => undefined,
+          }),
+        }),
+        removeEntry: async (file: string) => {
+          if (fail && file === name) {
+            throw new DOMException('Could not remove file', 'NoModificationAllowedError');
+          }
+          if (!files.delete(file)) throw new DOMException('Missing file', 'NotFoundError');
+        },
+      };
+      vi.stubGlobal('navigator', {
+        storage: { getDirectory: async () => ({ getDirectoryHandle: async () => directory }) },
+        locks: { request: (_name: string, task: () => Promise<void>) => task() },
+      });
+
+      await sweepStoredPdfs();
+      expect(index).toBe(expired);
+      expect([...files]).toEqual([name]);
+
+      fail = false;
+      await sweepStoredPdfs();
+      expect(index).toBe('[]');
+      expect(files.size).toBe(0);
+    },
+  );
+
+  it('does not reject when the sweep cannot acquire the index lock', async () => {
+    vi.stubGlobal('navigator', {
+      locks: { request: vi.fn().mockRejectedValue(new DOMException('Lock failed', 'AbortError')) },
+    });
+
+    await expect(sweepStoredPdfs()).resolves.toBeUndefined();
+  });
 });
