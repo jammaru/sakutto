@@ -55,6 +55,8 @@ export interface ImageTranslationLabels {
   close: string;
   original: string;
   permission: string;
+  /** Shown when the screenshot behind a selected screen region could not be taken. */
+  captureFailed?: string;
   /** Copy control label, shared with the selection popup's wording. */
   copy: string;
   copied: string;
@@ -290,6 +292,10 @@ export async function capturedPixels(
   });
 }
 
+function nextFrame(): Promise<void> {
+  return new Promise((resolve) => requestAnimationFrame(() => resolve()));
+}
+
 const IMAGE_BUBBLE_STYLE =
   BUBBLE_STYLE +
   [
@@ -334,6 +340,9 @@ interface ResizeState {
   changed: boolean;
 }
 
+/** An image URL, or pixels already captured from the screen (`null` if the capture failed). */
+type ImageSource = string | ImageDataLike | null;
+
 /** One image at a time: direct/CORS pixels, activeTab capture fallback, OCR, then translation. */
 export class ImageTranslationController {
   private host: HTMLElement | null = null;
@@ -349,7 +358,7 @@ export class ImageTranslationController {
   private ocrTier: OcrTier | null = null;
   private ocrDownloadBusy = false;
   /** The last image is kept so a completed download can retry that exact translation. */
-  private lastSourceUrl: string | null = null;
+  private lastSource: ImageSource = null;
   private lastAnchor: Pick<Box, 'left' | 'top' | 'right' | 'bottom'> | null = null;
 
   constructor(private readonly options: ImageTranslationOptions) {}
@@ -368,20 +377,47 @@ export class ImageTranslationController {
     this.anchorElement = null;
     this.anchorRect = null;
     this.copyText = '';
+    this.lastSource = null;
+  }
+
+  /**
+   * Screenshots a selected part of the top-level viewport and translates it. The capture
+   * happens before the panel exists, two frames after the caller removed its selection
+   * overlay, so neither is in the picture.
+   */
+  async startRegion(rect: ImageCaptureRect): Promise<void> {
+    this.close();
+    const generation = this.generation;
+    const anchor = {
+      left: rect.x,
+      top: rect.y,
+      right: rect.x + rect.width,
+      bottom: rect.y + rect.height,
+    };
+    await nextFrame();
+    await nextFrame();
+    if (generation !== this.generation) return;
+    const pixels = await this.capturePixels({
+      rect,
+      viewportWidth: window.innerWidth,
+      viewportHeight: window.innerHeight,
+    }).catch(() => null);
+    if (generation !== this.generation) return;
+    await this.start(pixels, anchor);
   }
 
   async start(
-    sourceUrl: string,
+    source: ImageSource,
     anchor?: Pick<Box, 'left' | 'top' | 'right' | 'bottom'> | null,
   ): Promise<void> {
     this.close();
-    this.lastSourceUrl = sourceUrl;
+    this.lastSource = source;
     this.lastAnchor = anchor ?? null;
     this.ocrDownloadBusy = false;
     const generation = this.generation;
     const controller = new AbortController();
     this.controller = controller;
-    this.anchorElement = anchor ? null : findTargetImage(sourceUrl);
+    this.anchorElement = anchor || typeof source !== 'string' ? null : findTargetImage(source);
     this.anchorRect = anchor ?? imageAnchorRect(this.anchorElement) ?? this.fallbackAnchor();
     const { host, parts } = this.buildPanel();
     this.host = host;
@@ -397,7 +433,8 @@ export class ImageTranslationController {
       if (generation !== this.generation) return;
       this.ocrTier = ocrTierOf(settings.selectedOcrTier);
       this.applyWidth(settings.imagePopupWidth);
-      const pixels = await this.readPixels(sourceUrl);
+      const pixels = typeof source === 'string' ? await this.readPixels(source) : source;
+      if (!pixels) throw new ImageCapturePermissionError();
       this.throwIfStale(generation, controller.signal);
       const recognize =
         this.options.recognize ??
@@ -478,10 +515,12 @@ export class ImageTranslationController {
         this.paintOcrMissing(ocrMissing);
         return;
       }
+      const denied =
+        source === null
+          ? (this.options.labels.captureFailed ?? this.options.labels.permission)
+          : this.options.labels.permission;
       this.paintText(
-        error instanceof ImageCapturePermissionError
-          ? this.options.labels.permission
-          : this.options.labels.failed,
+        error instanceof ImageCapturePermissionError ? denied : this.options.labels.failed,
         true,
       );
     } finally {
@@ -509,8 +548,8 @@ export class ImageTranslationController {
   }
 
   private retryImage(): void {
-    const url = this.lastSourceUrl;
-    if (url !== null) void this.start(url, this.lastAnchor ?? null);
+    const source = this.lastSource;
+    if (source !== null) void this.start(source, this.lastAnchor ?? null);
   }
 
   private async startOcrDownload(): Promise<void> {
@@ -959,6 +998,10 @@ export class ImageTranslationController {
     if (!bounds) throw new ImageCapturePermissionError();
     const geometry = topLevelImageCaptureGeometry(bounds);
     if (!geometry?.rect) throw new ImageCapturePermissionError();
+    return this.capturePixels(geometry);
+  }
+
+  private async capturePixels(geometry: ImageCaptureGeometry): Promise<ImageDataLike> {
     const response: unknown = await browser.runtime.sendMessage({
       type: 'image:capture',
       rect: geometry.rect,

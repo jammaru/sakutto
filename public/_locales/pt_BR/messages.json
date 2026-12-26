@@ -1973,5 +1973,20 @@
         "content": "$1"
       }
     }
+  },
+  "contextTranslateRegion": {
+    "message": "Traduzir uma área da tela"
+  },
+  "popupTranslateRegion": {
+    "message": "Traduzir área"
+  },
+  "commandRegion": {
+    "message": "Selecionar uma área da tela para traduzir"
+  },
+  "regionSelectHint": {
+    "message": "Arraste sobre o texto a traduzir (Esc para cancelar)"
+  },
+  "regionCaptureFailed": {
+    "message": "Não foi possível capturar a tela. Tente novamente pelo pop-up do Sakutto ou pelo menu do botão direito."
   }
 }

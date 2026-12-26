@@ -1973,5 +1973,20 @@
         "content": "$1"
       }
     }
+  },
+  "contextTranslateRegion": {
+    "message": "框選螢幕區域翻譯"
+  },
+  "popupTranslateRegion": {
+    "message": "翻譯螢幕區域"
+  },
+  "commandRegion": {
+    "message": "框選要翻譯的螢幕區域"
+  },
+  "regionSelectHint": {
+    "message": "拖曳選取要翻譯的區域（按 Esc 取消）"
+  },
+  "regionCaptureFailed": {
+    "message": "無法擷取畫面。請從 Sakutto 彈出式視窗或右鍵選單再試一次。"
   }
 }

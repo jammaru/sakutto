@@ -1973,5 +1973,20 @@
         "content": "$1"
       }
     }
+  },
+  "contextTranslateRegion": {
+    "message": "Terjemahkan area layar"
+  },
+  "popupTranslateRegion": {
+    "message": "Terjemahkan area"
+  },
+  "commandRegion": {
+    "message": "Pilih area layar untuk diterjemahkan"
+  },
+  "regionSelectHint": {
+    "message": "Seret di atas teks yang akan diterjemahkan (Esc untuk batal)"
+  },
+  "regionCaptureFailed": {
+    "message": "Tidak dapat menangkap layar. Coba lagi dari popup Sakutto atau menu klik kanan."
   }
 }

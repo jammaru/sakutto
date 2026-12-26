@@ -1,0 +1,116 @@
+// @vitest-environment happy-dom
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { dragRect, selectRegion } from '@/dom/region-select';
+import { uiShadow } from '@/dom/overlay';
+import { startRegionSelection } from '@/shared/page-bridge';
+
+const page = vi.hoisted(() => ({
+  ready: true,
+  sendMessage: vi.fn<(tabId: number, message: { type: string }) => Promise<unknown>>(),
+}));
+
+vi.mock('wxt/browser', () => ({
+  browser: {
+    runtime: { id: 'test-extension' },
+    i18n: { getMessage: () => '' },
+    scripting: {
+      executeScript: vi.fn(async () => {
+        throw new Error('cannot access');
+      }),
+    },
+    tabs: {
+      sendMessage: (tabId: number, message: { type: string }) =>
+        message.type === 'page:info'
+          ? Promise.resolve(page.ready ? { lang: 'en' } : undefined)
+          : page.sendMessage(tabId, message),
+    },
+  },
+}));
+
+function open() {
+  const selection = selectRegion(document, 'Drag over the text');
+  const host = document.querySelector<HTMLElement>('[data-sakutto-region-select]');
+  const layer = uiShadow(host)?.querySelector<HTMLElement>('.layer');
+  if (!host || !layer) throw new Error('selector was not mounted');
+  const pointer = (type: string, x: number, y: number, button = 0) =>
+    layer.dispatchEvent(
+      new PointerEvent(type, { clientX: x, clientY: y, button, pointerId: 1, bubbles: true }),
+    );
+  return { selection, host, layer, pointer };
+}
+
+afterEach(() => {
+  page.ready = true;
+  page.sendMessage.mockReset();
+  document.documentElement
+    .querySelectorAll('[data-sakutto-region-select]')
+    .forEach((node) => node.remove());
+});
+
+describe('screen region selector', () => {
+  it('returns the dragged rectangle and removes itself before resolving', async () => {
+    const { selection, host, layer, pointer } = open();
+    expect(layer.querySelector('.hint')?.textContent).toBe('Drag over the text');
+    pointer('pointerdown', 120, 90);
+    pointer('pointermove', 40, 30);
+    const box = layer.querySelector<HTMLElement>('.box');
+    expect(box?.hidden).toBe(false);
+    expect(box?.style.width).toBe('80px');
+    pointer('pointerup', 20, 10);
+    await expect(selection.result).resolves.toEqual({ x: 20, y: 10, width: 100, height: 80 });
+    expect(host.isConnected).toBe(false);
+  });
+
+  it('keeps waiting after a drag below the minimum size', async () => {
+    const { selection, host, pointer } = open();
+    pointer('pointerdown', 50, 50);
+    pointer('pointerup', 53, 90);
+    expect(host.isConnected).toBe(true);
+    pointer('pointerdown', 50, 50);
+    pointer('pointerup', 90, 90);
+    await expect(selection.result).resolves.toEqual({ x: 50, y: 50, width: 40, height: 40 });
+  });
+
+  it('cancels on Escape without letting the page see the key', async () => {
+    const { selection, host } = open();
+    const pageKey = vi.fn();
+    document.addEventListener('keydown', pageKey);
+    document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    document.removeEventListener('keydown', pageKey);
+    await expect(selection.result).resolves.toBeNull();
+    expect(host.isConnected).toBe(false);
+    expect(pageKey).not.toHaveBeenCalled();
+  });
+
+  it('cancels on right-click and suppresses the browser menu', async () => {
+    const { selection, layer, pointer } = open();
+    pointer('pointerdown', 5, 5, 2);
+    const menu = new MouseEvent('contextmenu', { bubbles: true, cancelable: true });
+    layer.dispatchEvent(menu);
+    expect(menu.defaultPrevented).toBe(true);
+    await expect(selection.result).resolves.toBeNull();
+  });
+
+  it('clamps a drag that leaves the viewport', () => {
+    expect(dragRect({ x: 90, y: 70 }, { x: -20, y: 500 }, { width: 100, height: 200 })).toEqual({
+      x: 0,
+      y: 70,
+      width: 90,
+      height: 130,
+    });
+  });
+});
+
+describe('starting the selector in a tab', () => {
+  it('asks the top frame and reports that it opened', async () => {
+    page.sendMessage.mockResolvedValue(true);
+    await expect(startRegionSelection(4)).resolves.toBe(true);
+    expect(page.sendMessage).toHaveBeenCalledWith(4, { type: 'image:region-start' });
+  });
+
+  it('reports a page that cannot be injected', async () => {
+    page.ready = false;
+    await expect(startRegionSelection(4)).resolves.toBe(false);
+    expect(page.sendMessage).not.toHaveBeenCalled();
+  });
+});

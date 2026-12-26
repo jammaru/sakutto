@@ -1973,5 +1973,20 @@
         "content": "$1"
       }
     }
+  },
+  "contextTranslateRegion": {
+    "message": "Перевести область экрана"
+  },
+  "popupTranslateRegion": {
+    "message": "Перевести область"
+  },
+  "commandRegion": {
+    "message": "Выбрать область экрана для перевода"
+  },
+  "regionSelectHint": {
+    "message": "Выделите мышью текст для перевода (Esc — отмена)"
+  },
+  "regionCaptureFailed": {
+    "message": "Не удалось сделать снимок экрана. Повторите из окна Sakutto или контекстного меню."
   }
 }

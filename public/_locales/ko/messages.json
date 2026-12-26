@@ -1973,5 +1973,20 @@
         "content": "$1"
       }
     }
+  },
+  "contextTranslateRegion": {
+    "message": "화면 영역을 선택해 번역"
+  },
+  "popupTranslateRegion": {
+    "message": "화면 영역 번역"
+  },
+  "commandRegion": {
+    "message": "번역할 화면 영역 선택"
+  },
+  "regionSelectHint": {
+    "message": "번역할 영역을 드래그하세요 (Esc로 취소)"
+  },
+  "regionCaptureFailed": {
+    "message": "화면을 캡처하지 못했습니다. Sakutto 팝업이나 마우스 오른쪽 버튼 메뉴에서 다시 시도하세요."
   }
 }

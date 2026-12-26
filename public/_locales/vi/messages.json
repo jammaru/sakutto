@@ -1973,5 +1973,20 @@
         "content": "$1"
       }
     }
+  },
+  "contextTranslateRegion": {
+    "message": "Dịch một vùng trên màn hình"
+  },
+  "popupTranslateRegion": {
+    "message": "Dịch vùng màn hình"
+  },
+  "commandRegion": {
+    "message": "Chọn vùng màn hình để dịch"
+  },
+  "regionSelectHint": {
+    "message": "Kéo chuột qua phần cần dịch (Esc để hủy)"
+  },
+  "regionCaptureFailed": {
+    "message": "Không thể chụp màn hình. Hãy thử lại từ cửa sổ Sakutto hoặc menu chuột phải."
   }
 }

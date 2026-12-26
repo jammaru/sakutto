@@ -930,3 +930,12 @@ describe('offscreen debug profile wiring', () => {
     expect(offscreen).not.toContain('browser.storage');
   });
 });
+
+describe('screen region translation from the popup', () => {
+  it('closes the popup only after the page accepted the selector', () => {
+    expect(popup).toContain('data-sakutto="popup-translate-region"');
+    expect(popup).toMatch(
+      /await startRegionSelection\(tabId\)[\s\S]{0,120}return;[\s\S]{0,40}window\.close\(\)/,
+    );
+  });
+});
