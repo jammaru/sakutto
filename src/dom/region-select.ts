@@ -1,5 +1,5 @@
 import type { ImageCaptureRect } from '@/shared/image';
-import { attachUiShadow } from './overlay';
+import { appendOnTop, attachUiShadow } from './overlay';
 
 /** Smaller drags are treated as a stray click and leave the selector open. */
 export const MIN_REGION_PX = 8;
@@ -41,7 +41,8 @@ export function selectRegion(doc: Document, hint: string): RegionSelection {
   const host = doc.createElement('div');
   host.dataset.sakuttoRegionSelect = '';
   host.setAttribute('translate', 'no');
-  host.style.cssText = 'position: fixed; inset: 0; z-index: 2147483647;';
+  host.style.cssText =
+    'position: fixed; left: 0; top: 0; width: 100%; height: 100%; z-index: 2147483647;';
   const shadow = attachUiShadow(host);
 
   const style = doc.createElement('style');
@@ -133,7 +134,7 @@ export function selectRegion(doc: Document, hint: string): RegionSelection {
   layer.addEventListener('wheel', (event) => event.preventDefault(), { passive: false });
   view.addEventListener('keydown', onKeyDown, true);
 
-  doc.documentElement.append(host);
+  appendOnTop(doc, host);
   layer.focus({ preventScroll: true });
 
   return { result, cancel: () => finish(null) };

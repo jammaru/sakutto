@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { dragRect, selectRegion } from '@/dom/region-select';
-import { uiShadow } from '@/dom/overlay';
+import { appendOnTop, uiShadow } from '@/dom/overlay';
 import { startRegionSelection } from '@/shared/page-bridge';
 
 const page = vi.hoisted(() => ({
@@ -112,5 +112,61 @@ describe('starting the selector in a tab', () => {
     page.ready = false;
     await expect(startRegionSelection(4)).resolves.toBe(false);
     expect(page.sendMessage).not.toHaveBeenCalled();
+  });
+});
+
+describe('appendOnTop', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    Reflect.deleteProperty(HTMLElement.prototype, 'showPopover');
+  });
+
+  it('opens the host in the top layer, inside the topmost modal dialog', () => {
+    const showPopover = vi.fn();
+    Object.assign(HTMLElement.prototype, { showPopover });
+    const dialog = document.createElement('dialog');
+    document.body.append(dialog);
+    const query = vi
+      .spyOn(document, 'querySelectorAll')
+      .mockReturnValue([dialog] as unknown as NodeListOf<Element>);
+    const host = document.createElement('div');
+
+    appendOnTop(document, host);
+
+    expect(query).toHaveBeenCalledWith('dialog:modal');
+    expect(host.parentElement).toBe(dialog);
+    expect(host.popover).toBe('manual');
+    expect(showPopover).toHaveBeenCalledOnce();
+    dialog.remove();
+  });
+
+  it('goes inside a fullscreen container, but not inside fullscreen media', () => {
+    const viewer = document.createElement('div');
+    const video = document.createElement('video');
+    document.body.append(viewer, video);
+    let full: Element = viewer;
+    Object.defineProperty(document, 'fullscreenElement', {
+      configurable: true,
+      get: () => full,
+    });
+    const host = document.createElement('div');
+
+    appendOnTop(document, host);
+    expect(host.parentElement).toBe(viewer);
+    full = video;
+    appendOnTop(document, host);
+    expect(host.parentElement).toBe(document.documentElement);
+
+    Reflect.deleteProperty(document, 'fullscreenElement');
+    host.remove();
+    viewer.remove();
+    video.remove();
+  });
+
+  it('uses the document element when there is no modal dialog', () => {
+    const host = document.createElement('div');
+    appendOnTop(document, host);
+    expect(host.parentElement).toBe(document.documentElement);
+    host.remove();
   });
 });

@@ -540,6 +540,38 @@ export function attachUiShadow(host: HTMLElement): ShadowRoot {
 }
 
 /**
+ * Appends a fixed host above fullscreen elements and modal dialogs, which no z-index can
+ * beat. The host goes inside them, because Chrome sends no input to anything outside one.
+ */
+export function appendOnTop(doc: Document, host: HTMLElement): void {
+  let modal: Element | undefined;
+  try {
+    modal = Array.from(doc.querySelectorAll('dialog:modal')).at(-1);
+  } catch {
+    // A DOM without the `:modal` selector has no modal dialog to sit inside.
+  }
+  // Media and frames render no children; a shadow host would not slot them either.
+  const full = doc.fullscreenElement;
+  const container = full && !full.shadowRoot && !/^(VIDEO|IMG|IFRAME)$/u.test(full.tagName);
+  (modal ?? (container ? full : doc.documentElement)).append(host);
+  if (typeof host.showPopover !== 'function') return;
+  // Undo the browser's default popover box so the host keeps the geometry its owner sets.
+  Object.assign(host.style, {
+    margin: '0',
+    border: '0',
+    padding: '0',
+    right: 'auto',
+    bottom: 'auto',
+    maxWidth: 'none',
+    maxHeight: 'none',
+    overflow: 'visible',
+    background: 'transparent',
+  });
+  host.popover = 'manual';
+  host.showPopover();
+}
+
+/**
  * The copy control's two glyphs: overlapping sheets for "copy", a tick for the brief
  * confirmation. Built with DOM constructors like the selection icon, so a page that
  * requires Trusted Types still gets the whole control.

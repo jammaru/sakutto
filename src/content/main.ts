@@ -879,6 +879,7 @@ export function contentMain(): void {
 
     unsubscribeSettings = subscribeSettings(() => {
       void applyStored();
+      void imageTranslation?.resumeAfterConsent();
     });
     unsubscribeSiteRules = subscribeSiteRules(() => {
       void applyStored();
@@ -1004,6 +1005,8 @@ export function contentMain(): void {
         resize: t('selectionResizeHandle'),
         ocrMissing: t('ocrDownloadRequired'),
         ocrDownloadFailed: t('ocrDownloadFailed'),
+        needsConsent: t('typedNeedsConsent'),
+        openSetup: t('composeOpenSetup'),
       },
       onWidthChange: (width) => void saveSettings({ imagePopupWidth: width }),
     }));

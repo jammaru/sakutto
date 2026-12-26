@@ -19,7 +19,9 @@ import {
   requestEngineWarm,
   requestOcrDownload,
   requestOcrRecognizeDetailed,
+  type OpenSetupRequest,
 } from '@/shared/messages';
+import { hasLicenseConsent } from '@/shared/agreement';
 import { loadSettings, saveSettings } from '@/shared/storage';
 import {
   normalizeTranslationPopupWidth,
@@ -30,7 +32,7 @@ import {
 import { translateViaBackground } from '@/shared/translation-client';
 import type { ImageCaptureRect, ImageCaptureRequest } from '@/shared/image';
 import { ocrDownloadLabel, ocrDownloadProgressLabel, ocrTierOf } from '@/ui/ocr-download';
-import { BUBBLE_STYLE, appendCopyIcons, attachUiShadow, uiShadow } from './overlay';
+import { BUBBLE_STYLE, appendCopyIcons, appendOnTop, attachUiShadow, uiShadow } from './overlay';
 
 const MAX_IMAGE_SIDE = 2048;
 const POPUP_MARGIN_PX = 8;
@@ -65,12 +67,16 @@ export interface ImageTranslationLabels {
   /** Optional actionable message when OCR models have not been downloaded. */
   ocrMissing?: string;
   ocrDownloadFailed?: string;
+  /** With `openSetup`, replaces the model download until the licence has been accepted. */
+  needsConsent?: string;
+  openSetup?: string;
 }
 
 interface ImageTranslationOptions {
   labels: ImageTranslationLabels;
   loadSettings?: () => Promise<Settings>;
   recognize?: (payload: OcrImagePayload) => Promise<OcrResult | null>;
+  openSetup?: () => void;
   translate?: (
     segments: readonly TranslateSegment[],
     options: TranslateOptions,
@@ -292,6 +298,33 @@ export async function capturedPixels(
   });
 }
 
+function requestOpenSetup(): void {
+  void browser.runtime
+    .sendMessage({ type: 'ui:open-setup' } satisfies OpenSetupRequest)
+    .catch(() => undefined);
+}
+
+/**
+ * Where a viewport rectangle lands in a screenshot. The screenshot shows the visual viewport,
+ * while pointer coordinates are relative to the layout viewport; they differ under pinch zoom.
+ */
+function regionCaptureGeometry(rect: ImageCaptureRect): ImageCaptureGeometry {
+  const visual = window.visualViewport;
+  const scale = visual?.scale ?? 1;
+  if (!visual || scale === 1) {
+    return { rect, viewportWidth: window.innerWidth, viewportHeight: window.innerHeight };
+  }
+  return {
+    rect: {
+      ...rect,
+      x: Math.max(0, rect.x - visual.offsetLeft),
+      y: Math.max(0, rect.y - visual.offsetTop),
+    },
+    viewportWidth: window.innerWidth / scale,
+    viewportHeight: window.innerHeight / scale,
+  };
+}
+
 function nextFrame(): Promise<void> {
   return new Promise((resolve) => requestAnimationFrame(() => resolve()));
 }
@@ -357,6 +390,9 @@ export class ImageTranslationController {
   private resize: ResizeState | null = null;
   private ocrTier: OcrTier | null = null;
   private ocrDownloadBusy = false;
+  private consented = false;
+  /** The card is asking for the licence agreement instead of offering the model download. */
+  private awaitingConsent = false;
   /** The last image is kept so a completed download can retry that exact translation. */
   private lastSource: ImageSource = null;
   private lastAnchor: Pick<Box, 'left' | 'top' | 'right' | 'bottom'> | null = null;
@@ -378,6 +414,19 @@ export class ImageTranslationController {
     this.anchorRect = null;
     this.copyText = '';
     this.lastSource = null;
+    this.awaitingConsent = false;
+  }
+
+  /** Retries the image once the licence the card is waiting for has been accepted. */
+  async resumeAfterConsent(): Promise<boolean> {
+    if (!this.awaitingConsent) return false;
+    const generation = this.generation;
+    const settings = await (this.options.loadSettings ?? loadSettings)();
+    if (generation !== this.generation || !this.awaitingConsent) return true;
+    if (!hasLicenseConsent(settings)) return false;
+    this.awaitingConsent = false;
+    this.retryImage();
+    return true;
   }
 
   /**
@@ -397,11 +446,7 @@ export class ImageTranslationController {
     await nextFrame();
     await nextFrame();
     if (generation !== this.generation) return;
-    const pixels = await this.capturePixels({
-      rect,
-      viewportWidth: window.innerWidth,
-      viewportHeight: window.innerHeight,
-    }).catch(() => null);
+    const pixels = await this.capturePixels(regionCaptureGeometry(rect)).catch(() => null);
     if (generation !== this.generation) return;
     await this.start(pixels, anchor);
   }
@@ -422,7 +467,9 @@ export class ImageTranslationController {
     const { host, parts } = this.buildPanel();
     this.host = host;
     this.parts = parts;
-    document.documentElement.append(host);
+    // A screen region can be picked over a fullscreen or modal viewer.
+    if (typeof source === 'string') document.documentElement.append(host);
+    else appendOnTop(document, host);
     this.paintPending();
     this.startViewportListening();
     if (!__SAKUTTO_FAKE_ENGINE__) void requestEngineWarm();
@@ -431,6 +478,7 @@ export class ImageTranslationController {
     try {
       const settings = await (this.options.loadSettings ?? loadSettings)();
       if (generation !== this.generation) return;
+      this.consented = hasLicenseConsent(settings);
       this.ocrTier = ocrTierOf(settings.selectedOcrTier);
       this.applyWidth(settings.imagePopupWidth);
       const pixels = typeof source === 'string' ? await this.readPixels(source) : source;
@@ -553,6 +601,10 @@ export class ImageTranslationController {
   }
 
   private async startOcrDownload(): Promise<void> {
+    if (this.awaitingConsent) {
+      if (!(await this.resumeAfterConsent())) (this.options.openSetup ?? requestOpenSetup)();
+      return;
+    }
     const parts = this.parts;
     if (!parts || this.ocrDownloadBusy || this.ocrTier === null) return;
     const generation = this.generation;
@@ -585,9 +637,14 @@ export class ImageTranslationController {
     parts.details.hidden = true;
     parts.copy.disabled = true;
     parts.ocrPrompt.hidden = false;
-    parts.ocrMessage.textContent = message;
+    // The background refuses a model download before the licence is accepted.
+    const { needsConsent, openSetup } = this.options.labels;
+    this.awaitingConsent = !this.consented && Boolean(needsConsent && openSetup);
     const label = this.options.ocrDownloadLabel ?? ocrDownloadLabel;
-    parts.ocrDownload.textContent = label(this.ocrTier ?? ocrTierOf(undefined));
+    parts.ocrMessage.textContent = this.awaitingConsent ? (needsConsent ?? '') : message;
+    parts.ocrDownload.textContent = this.awaitingConsent
+      ? (openSetup ?? '')
+      : label(this.ocrTier ?? ocrTierOf(undefined));
     parts.ocrDownload.disabled = false;
     parts.ocrProgress.hidden = true;
     parts.ocrProgress.textContent = '';

@@ -182,6 +182,77 @@ describe('ImageTranslationController screen region', () => {
     controller.close();
   });
 
+  it('asks for the licence instead of offering a download that would be refused', async () => {
+    stubCanvas();
+    fakeScreenshot();
+    let current = settings();
+    const sent: string[] = [];
+    extension.sendMessage.mockImplementation(async (message) => {
+      const { type } = message as { type: string };
+      sent.push(type);
+      if (type === 'image:capture') return 'data:image/png;base64,cG5n';
+      return type === 'ocr:recognize' ? { __ocrError: 'model-missing' } : true;
+    });
+    const controller = new ImageTranslationController({
+      labels: {
+        ...labels,
+        ocrMissing: 'Need OCR models',
+        needsConsent: 'Accept the licence first',
+        openSetup: 'Open setup',
+      },
+      ocrDownloadLabel: () => 'Download',
+      loadSettings: async () => current,
+    });
+    await controller.startRegion(rect);
+    const shadow = uiShadow(
+      document.querySelector<HTMLElement>('[data-sakutto-image-translation]'),
+    );
+    const button = () =>
+      document.querySelector<HTMLElement>('[data-sakutto-image-translation]') &&
+      uiShadow(
+        document.querySelector<HTMLElement>('[data-sakutto-image-translation]'),
+      )?.querySelector<HTMLButtonElement>('.ocr-download');
+
+    expect(shadow?.querySelector('.ocr-message')?.textContent).toBe('Accept the licence first');
+    expect(button()?.textContent).toBe('Open setup');
+    button()?.click();
+    await vi.waitFor(() => expect(sent).toContain('ui:open-setup'));
+    expect(sent).not.toContain('ocr:download');
+
+    current = {
+      ...current,
+      consent: {
+        license: 'plamo-community',
+        version: '2026-11-05',
+        notice: '2026-11-06',
+        acceptedAt: '2026-11-05T00:00:00.000Z',
+        ageNoticeShown: true,
+      },
+    };
+    await controller.resumeAfterConsent();
+    await vi.waitFor(() => expect(button()?.textContent).toBe('Download'));
+    button()?.click();
+    await vi.waitFor(() => expect(sent).toContain('ocr:download'));
+    expect(sent.filter((type) => type === 'image:capture')).toHaveLength(1);
+    controller.close();
+  });
+
+  it('maps the selection into the screenshot under pinch zoom', async () => {
+    stubCanvas();
+    fakeScreenshot();
+    vi.stubGlobal('visualViewport', { scale: 2, offsetLeft: 4, offsetTop: 6 });
+    const { controller, recognize } = regionController(async () => 'data:image/png;base64,cG5n');
+    await controller.startRegion(rect);
+
+    expect(extension.sendMessage).toHaveBeenCalledWith({
+      type: 'image:capture',
+      rect: { x: 6, y: 14, width: 200, height: 100 },
+    });
+    // The fake screenshot is twice the window, and the zoomed view shows half of it.
+    expect(recognize.mock.calls[0]?.[0]).toMatchObject({ width: 800, height: 400 });
+    controller.close();
+  });
+
   it('says so when the screen cannot be captured', async () => {
     const { controller, recognize, body } = regionController(async () => null);
     await controller.startRegion(rect);
