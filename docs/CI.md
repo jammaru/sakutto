@@ -103,7 +103,8 @@ Draft PRs should receive the same `pull_request` checks. GitHub does **not** run
 
 ### emsdk image
 
-- Key: `emsdk-<tag>-<runner.arch>` (currently `4.0.20` on `X64`).
+- Key: `emsdk-<tag>-<runner.arch>-<digest>` (currently `4.0.20` on `X64`). The digest is pinned in `scripts/wllama/pins.ts`.
+- `from-source` builds (tag releases) neither restore nor save it; they pull by digest.
 - Used only on a wasm miss. `docker pull` retries three times (transient registry failures).
 
 ### pnpm and Playwright

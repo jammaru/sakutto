@@ -69,6 +69,12 @@ PR に CI が無く、label と community だけが動いているときは、�
 - キーを捨てるときはプレフィックスを変えます。
 - Playwright は `playwright-chromium-${RUNNER_OS}-${ImageOS}-<pnpm-lock sha256>` を各ブラウザジョブ（e2e の 6 shard と `caption-quality`）で共有し、キャッシュヒット時は `PLAYWRIGHT_SKIP_INSTALL=1` で install を省きます。apt のフォントは入れません（`--with-deps` なし）。
 
+### emsdk イメージ
+
+- `.github/actions/build-wllama/action.yml` で使うキーは `emsdk-<tag>-<runner.arch>-<digest>`（現在は `X64` で `4.0.20`）。ダイジェストは `scripts/wllama/pins.ts` で固定しています。
+- `from-source` ビルド（タグリリース）ではキャッシュを復元も保存もせず、ダイジェストを指定して取得します。
+- wasm のキャッシュミス時にだけ使います。レジストリの一時的な障害に備え、`docker pull` は 3 回まで試行します。
+
 `main` では in-progress をキャンセルしません。PR ブランチだけキャンセルします。`changes` は 1 コミットだけ checkout し、diff の基準コミットだけを depth 1 で fetch します。`packages/*` を変更した PR に新しい `.changeset/*.md` がなければ `changes` は失敗します（`README.md` と `config.json` は対象外）。
 
 ## 遅い・赤いとき

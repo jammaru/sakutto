@@ -27,6 +27,42 @@ describe('CI workflow guardrails', () => {
     }
   });
 
+  it('grants actions: write per job, never to the whole workflow', () => {
+    const ci = workflowSource('ci.yml');
+    expect(ci.split(/^jobs:\n/m)[0]).not.toContain('actions: write');
+    for (const id of ['changes', 'checks', 'pinned-wllama']) {
+      expect(workflowJob(ci, id)).not.toContain('actions: write');
+    }
+    for (const id of [
+      'checks-static',
+      'checks-unit',
+      'e2e',
+      'caption-quality',
+      'wllama',
+      'package',
+    ]) {
+      expect(workflowJob(ci, id)).toContain('actions: write');
+    }
+  });
+
+  it('pins third-party actions to a commit outside the release workflows', () => {
+    const release = ['release.yml', 'publish-libraries.yml', 'chrome-web-store.yml'];
+    const actionsDir = new URL('../.github/actions/', import.meta.url);
+    const sources = [
+      ...readdirSync(workflowsDir)
+        .filter((file) => file.endsWith('.yml') && !release.includes(file))
+        .map(workflowSource),
+      ...readdirSync(actionsDir).map((name) =>
+        normalizeEol(readFileSync(new URL(`${name}/action.yml`, actionsDir), 'utf8')),
+      ),
+    ];
+    const used = sources.flatMap((source) =>
+      [...source.matchAll(/uses: (?!\.\/)(.+)$/gmu)].map((match) => match[1]),
+    );
+    expect(used.length).toBeGreaterThan(0);
+    for (const action of used) expect(action).toMatch(/@[0-9a-f]{40} # v\d+\.\d+\.\d+$/u);
+  });
+
   it('does not cancel in-progress compiles on main', () => {
     const ci = workflowSource('ci.yml');
     expect(ci).toContain("cancel-in-progress: ${{ github.event_name == 'pull_request' }}");
@@ -148,7 +184,7 @@ describe('CI workflow guardrails', () => {
 
     for (const id of ['checks-static', 'checks-unit', 'e2e', 'caption-quality']) {
       const job = workflowJob(ci, id);
-      expect(job).toContain('pnpm/action-setup@v6');
+      expect(job).toMatch(/pnpm\/action-setup@[0-9a-f]{40} # v6\./u);
       expect(job).toContain('cache: pnpm');
       expect(job).toContain('pnpm install --frozen-lockfile');
     }
