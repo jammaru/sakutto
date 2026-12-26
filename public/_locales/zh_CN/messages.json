@@ -1973,5 +1973,20 @@
         "content": "$1"
       }
     }
+  },
+  "contextTranslateRegion": {
+    "message": "框选屏幕区域翻译"
+  },
+  "popupTranslateRegion": {
+    "message": "翻译屏幕区域"
+  },
+  "commandRegion": {
+    "message": "框选要翻译的屏幕区域"
+  },
+  "regionSelectHint": {
+    "message": "拖动选择要翻译的区域（按 Esc 取消）"
+  },
+  "regionCaptureFailed": {
+    "message": "无法截取屏幕。请从 Sakutto 弹出窗口或右键菜单重试。"
   }
 }

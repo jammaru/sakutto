@@ -1973,5 +1973,20 @@
         "content": "$1"
       }
     }
+  },
+  "contextTranslateRegion": {
+    "message": "Traduire une zone de l’écran"
+  },
+  "popupTranslateRegion": {
+    "message": "Traduire une zone"
+  },
+  "commandRegion": {
+    "message": "Sélectionner une zone de l’écran à traduire"
+  },
+  "regionSelectHint": {
+    "message": "Faites glisser sur le texte à traduire (Échap pour annuler)"
+  },
+  "regionCaptureFailed": {
+    "message": "Impossible de capturer l’écran. Réessayez depuis la fenêtre de Sakutto ou le menu contextuel."
   }
 }

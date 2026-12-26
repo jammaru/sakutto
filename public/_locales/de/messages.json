@@ -1973,5 +1973,20 @@
         "content": "$1"
       }
     }
+  },
+  "contextTranslateRegion": {
+    "message": "Bildschirmbereich übersetzen"
+  },
+  "popupTranslateRegion": {
+    "message": "Bereich übersetzen"
+  },
+  "commandRegion": {
+    "message": "Bildschirmbereich zum Übersetzen auswählen"
+  },
+  "regionSelectHint": {
+    "message": "Über den zu übersetzenden Text ziehen (Esc zum Abbrechen)"
+  },
+  "regionCaptureFailed": {
+    "message": "Der Bildschirm konnte nicht erfasst werden. Versuchen Sie es erneut über das Sakutto-Popup oder das Kontextmenü."
   }
 }

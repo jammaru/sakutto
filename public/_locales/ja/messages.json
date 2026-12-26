@@ -1982,5 +1982,20 @@
         "content": "$1"
       }
     }
+  },
+  "contextTranslateRegion": {
+    "message": "画面の範囲を選んで翻訳"
+  },
+  "popupTranslateRegion": {
+    "message": "画面の範囲を翻訳"
+  },
+  "commandRegion": {
+    "message": "画面の範囲を選んで翻訳"
+  },
+  "regionSelectHint": {
+    "message": "翻訳したい範囲をドラッグしてください（Escで中止）"
+  },
+  "regionCaptureFailed": {
+    "message": "画面をキャプチャできませんでした。Sakutto のポップアップか右クリックメニューから、もう一度お試しください。"
   }
 }

@@ -34,7 +34,7 @@
     type PageViewState,
     type ShortcutQueryResult,
   } from '@/shared/messages';
-  import { ensureContentScript } from '@/shared/page-bridge';
+  import { ensureContentScript, startRegionSelection } from '@/shared/page-bridge';
   import type { QualitySample } from '@/shared/quality';
   import { DEFAULT_SETTINGS, type Settings } from '@/shared/settings';
   import { loadSettings, saveSettings, subscribeSettings } from '@/shared/storage';
@@ -553,6 +553,24 @@
         return;
       }
       view = await requestPageCommand(tabId, view?.active ? 'restore' : 'toggle');
+    } finally {
+      commandBusy = false;
+    }
+  }
+
+  /** The popup closes so the reader can drag over the page it was covering. */
+  async function translateRegion() {
+    if (commandBusy || tabId === undefined) return;
+    commandBusy = true;
+    try {
+      const access = await ensureFolderPermissionForAction();
+      if (!access.allowed) return;
+      if (!(await startRegionSelection(tabId))) {
+        pageReady = false;
+        pageMessage = 'unread';
+        return;
+      }
+      window.close();
     } finally {
       commandBusy = false;
     }
@@ -1083,6 +1101,15 @@
                 {t(paused ? 'pageResumeTranslation' : 'pagePauseTranslation')}
               </button>
             {/if}
+            <button
+              class="button secondary wrap"
+              type="button"
+              data-sakutto="popup-translate-region"
+              disabled={!pageReady || commandBusy || !canStart}
+              onclick={() => void translateRegion()}
+            >
+              {t('popupTranslateRegion')}
+            </button>
             <span class="spoken" aria-live="polite">{progressSpoken}</span>
           {:else}
             <p class="page-note" role="status">
