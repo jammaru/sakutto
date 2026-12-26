@@ -637,6 +637,8 @@ export interface RepeatedRowCache {
 interface RepeatedRows {
   cells: ReadonlySet<string>;
   cache: RepeatedRowCache;
+  /** A first-screen probe follows just the ancestors of this paragraph. */
+  target?: Element;
 }
 
 export function newRepeatedRowCache(): RepeatedRowCache {
@@ -966,6 +968,32 @@ export function* eachTranslatableBlock(
 }
 
 /**
+ * Check a hit-tested paragraph against the same root and collector as the full walk.
+ * Starting a subtree scan at the paragraph would ignore translate="no" on an ancestor
+ * and could claim text folded into a parent. Any earlier yield on the path (including
+ * the parent itself), or a data row that needs a document-wide cell count, defers to
+ * the ordinary scan. File views also stay on their comment-aware path.
+ */
+export function isIndependentParagraph(
+  doc: Document,
+  paragraph: Element,
+  githubCodeCommentsOnly = true,
+): boolean {
+  const root = doc.documentElement;
+  if (paragraph.localName !== 'p' || !root.contains(paragraph)) return false;
+  if (githubCodeCommentsOnly && isGitHubCodeFileView(doc)) return false;
+  const blocks = visitBlock(
+    root,
+    new VisibilityProbe(root),
+    new LayoutProbe(),
+    'flow',
+    { cache: newRepeatedRowCache(), cells: new Set(), target: paragraph },
+    false,
+  );
+  return blocks.next().value === paragraph;
+}
+
+/**
  * The inline wrapper that actually holds a plain-text mail body. Gmail sometimes puts the
  * whole message in `.a3s > span` (or `<font>`, or a nested pair), so yielding the outer
  * `.a3s` would leave the `<br>`s inside a placeholder child. Following a single transparent
@@ -1024,6 +1052,8 @@ function* visitBlock(
   repeatedRows: RepeatedRows,
   githubCodeCommentsOnly: boolean,
 ): Generator<Element> {
+  // A filter form can expose its control named "contains" instead of the DOM method.
+  if (repeatedRows.target && !Node.prototype.contains.call(element, repeatedRows.target)) return;
   if (probe.excluded(element) || isAriaHiddenLeaf(element)) return;
 
   // GitHub renders its read-only file view as divs, with syntax-highlighted comment spans.
@@ -1074,6 +1104,16 @@ function* visitBlock(
   // text node. The structure is a stronger signal than the computed display, because the
   // display can come from a stylesheet that is injected later or is not readable at all,
   // and the cost of being wrong here is the reported layout collapse.
+  // A fast cached translation could shorten the third card just enough to turn
+  // its siblings into a data table before the full walk visits them.
+  if (
+    repeatedRows.target &&
+    elementItems &&
+    element.children.length >= DATA_ROW_MIN_CELLS &&
+    (element.parentElement?.children.length ?? 0) >= DATA_ROW_MIN_ROWS &&
+    !PROSE_ROW_TAGS.has(element.localName)
+  )
+    return;
   const repeated = isRepeatedRow(element, repeatedRows.cache);
   const items = elementItems || repeated;
   const rows = context === 'row' || repeated;
