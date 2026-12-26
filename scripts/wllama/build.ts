@@ -128,6 +128,9 @@ const PATCH_MARKERS: ReadonlyArray<readonly [string, string]> = [
   ['llama.cpp/ggml/src/ggml-cpu/arch/wasm/quants.c', 'wasm_i32x4_relaxed_dot_i8x16_i7x16_add'],
   ['llama.cpp/ggml/src/ggml-webgpu/wgsl-shaders/flash_attn_staging.tmpl', 'K_ROW_STRIDE'],
   ['cpp/wllama-fs.h', 'js_file_read_sync'],
+  ['llama.cpp/ggml/src/ggml-cpu/llamafile/sgemm.cpp', 'chunk * chunk_rows < m;'],
+  ['llama.cpp/ggml/src/ggml-cpu/simd-mappings.h', 'wasm_v128_store64_lane(p,'],
+  ['llama.cpp/ggml/src/ggml-cpu/llamafile/sgemm.cpp', 'if (wasm_gemm::x86_dot) {'],
 ];
 
 function git(args: readonly string[], cwd = CHECKOUT_DIR): Promise<string> {
