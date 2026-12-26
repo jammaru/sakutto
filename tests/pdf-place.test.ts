@@ -53,6 +53,146 @@ function place(
 }
 
 describe('placePage', () => {
+  it('wraps a numbered step inside its own frame and keeps the arrow to the next step clear', () => {
+    const node = { x: 94, y: 84, width: 78, height: 45 };
+    const row = { x: 90, y: 72, width: 435, height: 70 };
+    const layout = layoutPage(
+      groupLines([piece('1. Field table', 99, 111, 67, { em: 12, bold: true })]),
+      { images: [], frames: [node, row] },
+      { width: 600, height: 800 },
+    );
+    const [entry] = placePage({
+      layout,
+      translationOf: () => '1. フィールドテーブル',
+      target: 'ja',
+      measure: (_b, t, s) => measure(t, s),
+      pageHeight: 800,
+    });
+    expect(entry?.block.frame).toEqual(node);
+    expect(entry?.paint).toBe(true);
+    if (!entry?.drawn || !entry.fit) throw new Error('missing step');
+    expect(entry.fit.lines).toHaveLength(2);
+    const paint = coverPaintLayout(entry.block, entry.fit.width, entry.drawn, 0.4, 600);
+    expect(paint.x + paint.width).toBeLessThan(node.x + node.width);
+    expect(entry.drawn.y + entry.drawn.height).toBeLessThan(node.y + node.height);
+  });
+
+  it('keeps the original when wrapping the translation would cross the bottom border', () => {
+    const frame = { x: 94, y: 100, width: 78, height: 16 };
+    const layout = layoutPage(
+      groupLines([piece('1. Field table', 99, 111, 67, { em: 12, bold: true })]),
+      { images: [], frames: [frame] },
+      { width: 600, height: 800 },
+    );
+    const [entry] = placePage({
+      layout,
+      translationOf: () => '1. フィールドテーブル',
+      target: 'ja',
+      measure: (_b, t, s) => measure(t, s),
+      pageHeight: 800,
+    });
+    expect(entry?.block.frame).toEqual(frame);
+    expect(entry?.overflow).toBe(true);
+    expect(entry?.paint).toBe(false);
+  });
+
+  it('requires room inside the frame to cover source descenders instead of clamping the background', () => {
+    // Baseline 113.8 at 14pt needs 14 * 0.22 = 3.08pt below the baseline (to 116.88pt) so
+    // descenders like "g" and "y" do not peek out under a clamped cover above a 117pt border.
+    const lines = groupLines([piece('Testing strategy', 99, 113.8, 96, { em: 14 })]);
+    const tightFrame = { x: 90, y: 92, width: 120, height: 25 };
+    const tightLayout = layoutPage(
+      lines,
+      { images: [], frames: [tightFrame] },
+      { width: 600, height: 800 },
+    );
+    const [tight] = placePage({
+      layout: tightLayout,
+      translationOf: () => '検証方針',
+      target: 'ja',
+      measure: (_b, t, s) => measure(t, s),
+      pageHeight: 800,
+    });
+    expect(tight?.block.frame).toEqual(tightFrame);
+    expect(tight?.fit?.fits).toBe(false);
+    expect(tight?.paint).toBe(false);
+    expect(tight?.overflow).toBe(true);
+    expect(tight?.drawn).toBeNull();
+
+    // Once the bottom border leaves room for `block.box.height + descenderPad(14)` plus the
+    // 1pt border clearance (bottom >= 117.88pt), the full cover paints without clipping.
+    const roomyFrame = { x: 90, y: 92, width: 120, height: 26 };
+    const roomyLayout = layoutPage(
+      lines,
+      { images: [], frames: [roomyFrame] },
+      { width: 600, height: 800 },
+    );
+    const [roomy] = placePage({
+      layout: roomyLayout,
+      translationOf: () => '検証方針',
+      target: 'ja',
+      measure: (_b, t, s) => measure(t, s),
+      pageHeight: 800,
+    });
+    expect(roomy?.block.frame).toEqual(roomyFrame);
+    expect(roomy?.paint).toBe(true);
+    expect(roomy?.overflow).toBe(false);
+    expect(verticalCut(roomy!)).toBe(0);
+    expect(roomy!.drawn!.y + roomy!.drawn!.height).toBeCloseTo(113.8 + 14 * COVER_DESCENDER_EM, 5);
+    expect(roomy!.drawn!.y + roomy!.drawn!.height).toBeLessThanOrEqual(
+      roomyFrame.y + roomyFrame.height - 1,
+    );
+
+    // Multi-line framed prose whose final 10pt line sits at y=108..118 inside a y=88..120 frame:
+    // a 2-line translation fits above y=119, but covering the final line's descenders needs 120.2pt.
+    const multiLines = groupLines([
+      piece('Overview of the pipeline', 99, 104, 130, { em: 10 }),
+      piece('and greedy scheduling', 99, 118, 122, { em: 10 }),
+    ]);
+    const multiTight = layoutPage(
+      multiLines,
+      { images: [], frames: [{ x: 90, y: 88, width: 160, height: 32 }] },
+      { width: 600, height: 800 },
+    );
+    const [multiEntry] = placePage({
+      layout: multiTight,
+      translationOf: () => 'パイプラインと貪欲法の構成',
+      target: 'ja',
+      measure: (_b, t, s) => measure(t, s),
+      pageHeight: 800,
+    });
+    expect(multiEntry?.paint).toBe(false);
+    expect(multiEntry?.overflow).toBe(true);
+  });
+
+  it('bounds a paragraph by its enclosing panel but ignores a partially intersecting frame', () => {
+    const lines = groupLines([
+      piece(
+        'This long paragraph describes the simulation of diverse objects in an environment.',
+        95,
+        370,
+        424,
+      ),
+    ]);
+    const panel = { x: 70, y: 322, width: 472, height: 250 };
+    const partial = { ...panel, width: 300 };
+    const layout = layoutPage(
+      lines,
+      { images: [], frames: [partial, panel] },
+      { width: 612, height: 792 },
+    );
+    const block = layout.blocks[0]!;
+    expect(block.frame).toEqual(panel);
+    expect(wrapWidth(block, [], 612)).toBeLessThan(542 - 95);
+    const outside = layoutPage(
+      lines,
+      { images: [], frames: [partial] },
+      { width: 612, height: 792 },
+    ).blocks[0]!;
+    expect(outside.frame).toBeUndefined();
+    expect(wrapWidth(outside, [], 612)).toBeGreaterThan(542 - 95);
+  });
+
   it('covers a narrow strip of source ink beyond the left column cap', () => {
     const pageWidth = 612;
     const line = lineFrom([piece('The source runs just beyond the cap.', 79.2, 210, 224.04)]);

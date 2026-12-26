@@ -94,6 +94,22 @@
     </div>
   </div>
 
+  <label class="setting" data-sakutto="show-original-on-hover">
+    <span class="setting-text">
+      <span class="setting-label">{t('showOriginalOnHoverLabel')}</span>
+      <span class="setting-desc">{t('showOriginalOnHoverHelp')}</span>
+    </span>
+    <input
+      class="switch"
+      type="checkbox"
+      role="switch"
+      data-sakutto="show-original-on-hover-switch"
+      checked={settings.showOriginalOnHover}
+      onchange={(event) =>
+        onChange({ showOriginalOnHover: (event.currentTarget as HTMLInputElement).checked })}
+    />
+  </label>
+
   <label class="setting" data-sakutto="page-bar">
     <span class="setting-text">
       <span class="setting-label">{t('settingsPageBar')}</span>
@@ -213,6 +229,21 @@
       </div>
     </div>
   </div>
+
+  <label class="setting" data-sakutto="selection-replace">
+    <span class="setting-text">
+      <span class="setting-label">{t('selectionReplaceLabel')}</span>
+      <span class="setting-desc">{t('selectionReplaceHelp')}</span>
+    </span>
+    <input
+      class="switch"
+      type="checkbox"
+      role="switch"
+      checked={settings.selectionReplace}
+      onchange={(event) =>
+        onChange({ selectionReplace: (event.currentTarget as HTMLInputElement).checked })}
+    />
+  </label>
 </div>
 
 <style>

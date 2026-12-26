@@ -37,7 +37,8 @@ export interface PageInfoRequest {
   type: 'page:info';
 }
 
-export type PageCommandName = 'toggle' | 'restore' | 'bilingual' | 'selection' | 'compose';
+export type PageCommandName =
+  'toggle' | 'restore' | 'bilingual' | 'selection' | 'compose' | 'pause' | 'resume';
 
 export interface PageCommandRequest {
   type: 'page:command';
@@ -65,6 +66,8 @@ export interface PageViewState {
   segmentsPerSecond: number | null;
   /** Visible prose that stayed in the source language because no segment could be built. */
   skipped: number;
+  /** True while the reader paused an in-progress page translation. */
+  paused?: boolean;
 }
 
 const PAGE_COMMANDS: ReadonlySet<string> = new Set<PageCommandName>([
@@ -73,6 +76,8 @@ const PAGE_COMMANDS: ReadonlySet<string> = new Set<PageCommandName>([
   'bilingual',
   'selection',
   'compose',
+  'pause',
+  'resume',
 ]);
 
 export interface EngineCapabilitiesRequest {
@@ -294,7 +299,8 @@ export function isPageViewState(value: unknown): value is PageViewState {
     typeof value.sameLanguage === 'boolean' &&
     (value.tokensPerSecond === null || typeof value.tokensPerSecond === 'number') &&
     (value.segmentsPerSecond === null || typeof value.segmentsPerSecond === 'number') &&
-    (value.skipped === undefined || (typeof value.skipped === 'number' && value.skipped >= 0))
+    (value.skipped === undefined || (typeof value.skipped === 'number' && value.skipped >= 0)) &&
+    (value.paused === undefined || typeof value.paused === 'boolean')
   );
 }
 

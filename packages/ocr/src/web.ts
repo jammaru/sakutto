@@ -92,7 +92,12 @@ export class OcrRuntime {
           verticalRatio: 1.5,
         },
       });
-      throwIfOcrAborted(signal);
+      // Until the wrapper is returned, the host cannot release this engine. A cancellation
+      // during createOcr must dispose the late result here, before dropping ownership.
+      if (signal.aborted) {
+        engine.dispose();
+        throw abortError();
+      }
       return new OcrRuntime(engine);
     } catch (error) {
       if (isAbortError(error) || signal.aborted) throw abortError();

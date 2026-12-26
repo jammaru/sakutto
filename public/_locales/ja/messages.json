@@ -296,6 +296,18 @@
   "selectionCopyFailed": {
     "message": "コピーできませんでした。訳文を選んでコピーしてください。"
   },
+  "showOriginalOnHoverLabel": {
+    "message": "置換表示で原文のポップアップを表示"
+  },
+  "showOriginalOnHoverHelp": {
+    "message": "置換表示のページで、訳文にマウスを重ねたときに原文のポップアップを表示します。オフのまま読むとポップアップは非表示になります。対訳表示の動作は変わりません。"
+  },
+  "selectionReplaceLabel": {
+    "message": "選択したテキストをその場で訳文に置き換える"
+  },
+  "selectionReplaceHelp": {
+    "message": "テキストを選択し、表示される翻訳ボタン・右クリック「選択したテキストを翻訳」・ショートカットで実行すると、ポップアップの代わりに本文を直接訳文に置き換えます（複数段落やリンクを含む選択にも対応）。別の場所をクリックするか Esc キーで原文に戻ります。"
+  },
   "close": {
     "message": "閉じる"
   },
@@ -322,6 +334,23 @@
   },
   "pageTranslating": {
     "message": "翻訳しています…"
+  },
+  "pagePauseTranslation": {
+    "message": "翻訳を一時停止"
+  },
+  "pageResumeTranslation": {
+    "message": "翻訳を再開"
+  },
+  "pagePausedProgress": {
+    "message": "一時停止中 $DONE$ / $TOTAL$",
+    "placeholders": {
+      "done": {
+        "content": "$1"
+      },
+      "total": {
+        "content": "$2"
+      }
+    }
   },
   "pageProgress": {
     "message": "翻訳中 $DONE$ / $TOTAL$",

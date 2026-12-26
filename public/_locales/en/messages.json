@@ -296,6 +296,18 @@
   "selectionCopyFailed": {
     "message": "Could not copy the translation. Select it and copy it yourself."
   },
+  "showOriginalOnHoverLabel": {
+    "message": "Show the original text on hover in replace view"
+  },
+  "showOriginalOnHoverHelp": {
+    "message": "In replace view, hovering a translated block shows its original text. Off keeps the tooltip hidden while you read; bilingual view is unchanged."
+  },
+  "selectionReplaceLabel": {
+    "message": "Replace selected text with translation in place"
+  },
+  "selectionReplaceHelp": {
+    "message": "After highlighting text, use the translate button, right-click \"Translate selected text\", or the shortcut to replace the text directly on the page instead of opening a popup (works across links and multiple paragraphs). Click elsewhere or press Esc to restore the original."
+  },
   "close": {
     "message": "Close"
   },
@@ -312,7 +324,7 @@
     "message": "Translate this page"
   },
   "contextTranslateSelection": {
-    "message": "Translate the selected text"
+    "message": "Translate selected text"
   },
   "translateThisPage": {
     "message": "Translate this page"
@@ -322,6 +334,23 @@
   },
   "pageTranslating": {
     "message": "Translating…"
+  },
+  "pagePauseTranslation": {
+    "message": "Pause translation"
+  },
+  "pageResumeTranslation": {
+    "message": "Resume translation"
+  },
+  "pagePausedProgress": {
+    "message": "Translation paused $DONE$ / $TOTAL$",
+    "placeholders": {
+      "done": {
+        "content": "$1"
+      },
+      "total": {
+        "content": "$2"
+      }
+    }
   },
   "pageProgress": {
     "message": "Translating $DONE$ / $TOTAL$",

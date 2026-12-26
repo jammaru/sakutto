@@ -109,8 +109,10 @@ export class LazyInBrowserEngine implements IdentifiedEngine {
 
   private getEngine(options: TranslateOptions): Promise<SakuttoTranslationEngine> {
     if (this.engine) return Promise.resolve(this.engine);
+    if (options.signal.aborted) return Promise.reject(abortError());
 
     if (!this.engineTask) {
+      this.waiting = 0;
       const generation = this.generation;
       const controller = new AbortController();
       this.loadController = controller;
@@ -159,8 +161,11 @@ export class LazyInBrowserEngine implements IdentifiedEngine {
         );
       });
     } finally {
-      this.waiting -= 1;
-      if (this.waiting === 0 && this.engineTask) this.loadController?.abort();
+      if (this.engineTask === task) {
+        this.waiting -= 1;
+        // A retry must not join a cancelled native load while it is still winding down.
+        if (this.waiting === 0) this.reset();
+      }
     }
   }
 

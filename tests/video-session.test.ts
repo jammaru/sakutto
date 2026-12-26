@@ -1332,6 +1332,83 @@ The station opens at dawn.
     view.close();
   });
 
+  it('skips idle YouTube text churn but finds a player added in the same batch as text', async () => {
+    const { Window } = await import('happy-dom');
+    const view = new Window({ url: 'https://www.youtube.com/watch?v=videoA00001' });
+    const doc = view.document;
+    const counter = doc.createElement('span');
+    doc.body.append(counter);
+    const session = new VideoCaptionSession(doc as unknown as Document, {
+      engine,
+      labels,
+      preferences: captionPreferences(),
+      readTrack: async () => JSON.stringify(TIMEDTEXT),
+    });
+    session.start();
+    const queries = vi.spyOn(doc, 'querySelectorAll');
+    try {
+      for (const count of ['1', '2', '']) {
+        counter.textContent = count;
+        await Promise.resolve();
+      }
+      expect(queries).not.toHaveBeenCalledWith('video');
+
+      counter.textContent = '3';
+      const player = doc.createElement('div');
+      player.innerHTML = youtubeWatchMarkup('videoA00001', true);
+      const video = player.querySelector('video') as unknown as HTMLVideoElement;
+      stubMedia(video, { paused: false, width: 640, height: 360, currentTime: 0.4 });
+      doc.body.append(player);
+      await vi.waitFor(() => {
+        expect(doc.querySelector('sakutto-captions')?.getAttribute('data-sakutto-original')).toBe(
+          'The station opens at dawn.',
+        );
+      });
+
+      queries.mockClear();
+      player.remove();
+      counter.textContent = '4';
+      await Promise.resolve();
+      expect(queries).toHaveBeenCalledWith('video');
+    } finally {
+      queries.mockRestore();
+      session.stop();
+      view.close();
+    }
+  });
+
+  it('still discovers the first YouTube video on a text-only update after an ad', async () => {
+    const { Window } = await import('happy-dom');
+    const view = new Window({ url: 'https://www.youtube.com/watch?v=videoA00001' });
+    const doc = view.document;
+    const session = new VideoCaptionSession(doc as unknown as Document, {
+      engine,
+      labels,
+      preferences: captionPreferences(),
+      readTrack: async () => JSON.stringify(TIMEDTEXT),
+    });
+    try {
+      session.start();
+      doc.body.innerHTML = youtubeWatchMarkup('videoA00001', true);
+      const player = doc.getElementById('movie_player')!;
+      player.classList.add('ad-showing');
+      const video = player.querySelector('video') as unknown as HTMLVideoElement;
+      stubMedia(video, { paused: false, width: 640, height: 360, currentTime: 0.4 });
+      await Promise.resolve();
+      expect(doc.querySelector('sakutto-captions')).toBeNull();
+      // No video has been bound yet, so there is no player observer for the class.
+      player.classList.remove('ad-showing');
+      // The live timer can notice the ad ended before the first text mutation.
+      (session as unknown as { pollLive(): void }).pollLive();
+      doc.body.append('updated');
+      await Promise.resolve();
+      expect(doc.querySelector('sakutto-captions')).not.toBeNull();
+    } finally {
+      session.stop();
+      view.close();
+    }
+  });
+
   it('clears the overlay when YouTube navigates to a video with no captions', async () => {
     const { Window } = await import('happy-dom');
     const view = new Window({ url: 'https://www.youtube.com/watch?v=videoA00001' });

@@ -18,6 +18,21 @@ const GUTTER_CLEARANCE = 4;
 const GUTTER_PAGE_FRACTION = 0.49;
 const COVER_LINE_PAD_X = 2;
 
+// Reserve one point for the border and one for the fitter's rounding allowance.
+const WIDTH_SLACK = 1;
+const BORDER_PAD = 1;
+const FRAME_INSET = BORDER_PAD + WIDTH_SLACK;
+
+function framedTop(block: LayoutBlock): number {
+  return block.frame ? Math.max(block.box.y, block.frame.y + BORDER_PAD) : block.box.y;
+}
+
+function framedCoverBudget(block: LayoutBlock): number {
+  return block.frame
+    ? Math.max(0, boxBottom(block.frame) - framedTop(block) - BORDER_PAD)
+    : Infinity;
+}
+
 function leftColumnPaintCap(gutter: number): number {
   return gutter + COVER_LINE_PAD_X;
 }
@@ -169,10 +184,17 @@ export function fitTranslation(
   pageWidth: number,
   pageHeight: number,
 ): FitResult {
-  const growBudget =
+  const availableGrowth =
     verticalWriting(block) || block.role === 'label'
       ? 0
       : pageGrowBudget(block, obstacles, pageHeight);
+  const growBudget = block.frame
+    ? Math.max(
+        0,
+        Math.min(availableGrowth, boxBottom(block.frame) - boxBottom(block.box) - FRAME_INSET) -
+          (framedTop(block) - block.box.y),
+      )
+    : availableGrowth;
   const width = wrapWidth(block, obstacles, pageWidth);
   const columnCap =
     pageWidth > 0 && block.column !== undefined
@@ -181,31 +203,51 @@ export function fitTranslation(
   const room = block.room.width > 0 ? block.room.width : block.box.width;
   const expandedWidth =
     pageWidth > 0 && columnCap === null && width > Math.min(room, block.box.width);
-  const fitAt = (
-    width: number,
-    singleLine = block.singleLine,
-    compactLabel = false,
-  ): FitResult => ({
-    ...fitText(
-      {
-        box: fitBox(block, width),
-        growBudget,
-        fontSize: block.fontSize,
-        lineHeight: block.lineHeight,
-        width,
-        measure,
-        role: block.role,
-        singleLine,
-        ...(compactLabel ? { compactLabel } : {}),
-        ...(block.floatInset ? { floatInset: block.floatInset } : {}),
-      },
-      translation,
-      target,
-    ),
-    expandedWidth,
-  });
+  const maxCoverHeight = framedCoverBudget(block);
+  const minCoverHeight = block.frame ? block.box.height + descenderPad(block.fontSize) : 0;
+  const fitAt = (width: number, singleLine = block.singleLine, compactLabel = false): FitResult => {
+    const fitted: FitResult = {
+      ...fitText(
+        {
+          box: fitBox(block, width),
+          growBudget,
+          fontSize: block.fontSize,
+          lineHeight: block.lineHeight,
+          width,
+          measure,
+          role: block.role,
+          singleLine,
+          ...(compactLabel ? { compactLabel } : {}),
+          ...(block.floatInset ? { floatInset: block.floatInset } : {}),
+        },
+        translation,
+        target,
+      ),
+      expandedWidth,
+    };
+    if (!fitted.fits || Math.max(minCoverHeight, fitted.height) <= maxCoverHeight) {
+      return fitted;
+    }
+    const visibleCount =
+      minCoverHeight <= maxCoverHeight && fitted.lineHeight > 0
+        ? Math.max(0, Math.min(fitted.lines.length, Math.floor(maxCoverHeight / fitted.lineHeight)))
+        : 0;
+    return {
+      fits: false,
+      fontSize: fitted.fontSize,
+      lineHeight: fitted.lineHeight,
+      lines: fitted.lines,
+      height: fitted.height,
+      visibleLines: fitted.lines.slice(0, visibleCount),
+      width: fitted.width,
+      ...(fitted.indentedLines !== undefined ? { indentedLines: fitted.indentedLines } : {}),
+      ...(fitted.indentWidth !== undefined ? { indentWidth: fitted.indentWidth } : {}),
+      ...(fitted.expandedWidth !== undefined ? { expandedWidth: fitted.expandedWidth } : {}),
+    };
+  };
   let fit = fitAt(width);
-  const drawnX = inlineProseFragment(block) ? block.box.x : Math.min(block.box.x, block.room.x);
+  const drawnX =
+    block.frame || inlineProseFragment(block) ? block.box.x : Math.min(block.box.x, block.room.x);
   const limit = columnRefitEligible(block, pageWidth)
     ? paintLineLimit(block, width, drawnX, pageWidth, expandedWidth)
     : width;
@@ -525,7 +567,10 @@ function columnInteriorCap(
  * the side of a short last line — up to the next obstacle.
  */
 export function wrapWidth(
-  block: Pick<LayoutBlock, 'box' | 'room' | 'role' | 'advance' | 'writing' | 'onFirstPage'> & {
+  block: Pick<
+    LayoutBlock,
+    'box' | 'room' | 'role' | 'advance' | 'writing' | 'onFirstPage' | 'frame'
+  > & {
     singleLine?: boolean | undefined;
     lines?: LayoutBlock['lines'] | undefined;
     column?: number | undefined;
@@ -535,6 +580,7 @@ export function wrapWidth(
   pageWidth = 0,
 ): number {
   if (verticalWriting(block)) return Math.max(1, block.advance);
+
   const columnCap =
     pageWidth > 0 && block.column !== undefined
       ? columnInteriorCap(
@@ -557,6 +603,10 @@ export function wrapWidth(
   if (block.singleLine === true) {
     return Math.max(1, Math.min(block.box.width, columnCap ?? Infinity));
   }
+  // A frame is an upper bound, never evidence for expanding a short line.
+  const frameLimit = block.frame
+    ? Math.max(block.box.width, boxRight(block.frame) - block.box.x - FRAME_INSET - hintingPadPt())
+    : Infinity;
   let base = Math.max(1, block.room.width, block.box.width, block.advance);
   // A short standalone line does not measure its column; a wider aligned text row does.
   for (const obstacle of obstacles) {
@@ -567,12 +617,12 @@ export function wrapWidth(
   }
   const tight = Math.max(1, base * 0.96);
   if (block.role !== 'prose' && block.role !== 'caption' && block.role !== 'heading') {
-    return Math.max(1, Math.min(tight, columnCap ?? Infinity));
+    return Math.max(1, Math.min(tight, columnCap ?? Infinity, frameLimit));
   }
   // The painted cover stops at the column wall. Wrapping even one word past it would put
   // translated text under the neighbouring column or clip it under `overflow: hidden`.
   // No free-space growth is allowed once the page proves the block sits in a body column.
-  if (columnCap !== null) return columnCap;
+  if (columnCap !== null) return Math.min(columnCap, frameLimit);
 
   let right = pageWidth > 0 ? pageWidth - GUTTER_CLEARANCE : Infinity;
   let boundedByObstacle = false;
@@ -596,13 +646,13 @@ export function wrapWidth(
   }
   const extra = right - GUTTER_CLEARANCE - block.box.x;
   if (!Number.isFinite(extra) || extra <= tight) {
-    return capToPage(Math.max(1, base * 0.98), block.box.x, pageWidth);
+    return capToPage(Math.min(frameLimit, Math.max(1, base * 0.98)), block.box.x, pageWidth);
   }
   // Never take more than a modest share past the source measure, so a paragraph cannot
   // walk into the next column when that column's first line happens to sit lower.
   const maxExpand =
     block.role === 'heading' ? Math.max(base * 2.4, (block.fontSize ?? 10) * 18) : base * 1.28;
-  const grown = Math.max(1, Math.min(extra, maxExpand));
+  const grown = Math.max(1, Math.min(extra, maxExpand, frameLimit));
   const capped = capToPage(grown, block.box.x, pageWidth);
   // `drawnBox` caps a cover at the column wall, and wrapping even one word wider than that
   // cap clips the last glyph at the gutter. When an obstacle actually bounds this row, wrap
@@ -675,20 +725,22 @@ export function drawnBox(block: LayoutBlock, fit: FitResult, wrap = 0, pageWidth
   if (block.singleLine === true) {
     return {
       x: block.box.x,
-      y: block.box.y,
+      y: framedTop(block),
       width: capToPage(block.box.width, block.box.x, pageWidth),
       height,
     };
   }
-  const fragment = inlineProseFragment(block);
+  const fragment = block.frame !== undefined || inlineProseFragment(block);
   const x = fragment ? block.box.x : Math.min(block.box.x, block.room.x);
-  const baseWidth = fragment
-    ? Math.max(block.box.width, wrap, block.advance)
-    : Math.max(block.room.width, block.box.width, wrap, block.advance);
+  const baseWidth = block.frame
+    ? Math.max(block.box.width, wrap)
+    : fragment
+      ? Math.max(block.box.width, wrap, block.advance)
+      : Math.max(block.room.width, block.box.width, wrap, block.advance);
   const width = capToColumn(baseWidth, x, block, pageWidth, fit.expandedWidth === true);
   return {
     x,
-    y: block.box.y,
+    y: framedTop(block),
     width,
     height,
   };
@@ -696,12 +748,18 @@ export function drawnBox(block: LayoutBlock, fit: FitResult, wrap = 0, pageWidth
 
 /** Box `fitText` measures against: for a page-rotated line the em is the height budget. */
 export function fitBox(block: LayoutBlock, wrap: number): Box {
+  if (block.frame) {
+    const y = framedTop(block);
+    return {
+      ...block.box,
+      y,
+      height: Math.max(0, Math.min(block.box.height, boxBottom(block.frame) - y - FRAME_INSET)),
+    };
+  }
   if (!verticalWriting(block)) return block.box;
   const em = Math.min(block.box.width, block.box.height);
   return { x: block.box.x, y: block.box.y, width: wrap, height: Math.max(0.1, em) };
 }
-
-const WIDTH_SLACK = 1;
 
 /** True when a fitted line is wider than the width wrapping was asked to honour. */
 export function lineOverflows(
@@ -756,7 +814,7 @@ export function coverPaintOriginX(
  * the page so a pad cannot walk into the next column's gutter.
  */
 export function coverPaintLayout(
-  block: Pick<LayoutBlock, 'align' | 'writing' | 'column' | 'box' | 'room' | 'lines'> & {
+  block: Pick<LayoutBlock, 'align' | 'writing' | 'column' | 'box' | 'room' | 'lines' | 'frame'> & {
     role?: AnyBlockRole | undefined;
     fontSize?: number | undefined;
   },
@@ -792,6 +850,14 @@ export function coverPaintLayout(
     if (left < drawn.x && left + painted < drawn.x + drawn.width) {
       left = Math.min(drawn.x, drawn.x + drawn.width - painted);
     }
+  }
+  if (block.frame) {
+    const right = Math.min(
+      left + painted,
+      Math.max(boxRight(block.box), boxRight(block.frame) - BORDER_PAD),
+    );
+    left = Math.max(left, Math.min(block.box.x, block.frame.x + BORDER_PAD));
+    painted = right - left;
   }
   return { x: left, width: painted };
 }

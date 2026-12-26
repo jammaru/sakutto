@@ -1,5 +1,6 @@
 import type { AssetStatus } from '@sakutto/models/asset';
 import { DEFAULT_OCR_TIER, type OcrTier } from '@sakutto/models/ocr-catalog';
+import { ocrReadyForRecognition, ocrReadyToRetry } from '@/background/ocr-readiness';
 import type { Formality } from '@/shared/settings';
 import { isAbortError } from '@sakutto/core/engine/errors';
 import { MAX_OCR_DIMENSION, MAX_OCR_PIXELS } from '@/engine/offscreen/protocol';
@@ -107,6 +108,8 @@ export interface ReaderOptions {
   document: PdfDocument;
   engine: PdfEngine;
   labels: ReaderLabels;
+  /** Sticky header covering the top of the pages, if present. */
+  toolbar?: HTMLElement | null;
   targetLanguage: string;
   form: Formality;
   /**
@@ -120,6 +123,8 @@ export interface ReaderOptions {
    * one and that is the difference between a long document finishing and not.
    */
   concurrency?: number | undefined;
+  /** Following pages a wide parallel GPU session may use to fill idle model slots. */
+  pageLookahead?: number | undefined;
   glossary?: readonly { source: string; target: string }[] | undefined;
   /**
    * Pages to work on, or every page when absent.
@@ -133,7 +138,14 @@ export interface ReaderOptions {
   /** Reports progress to the page's toolbar. */
   onProgress: (state: ReaderProgress) => void;
   /** Optional scanned-page fallback. Construction does not load or download OCR models. */
-  ocr?: { recognize: PdfOcrRecognize; tier?: OcrTier } | undefined;
+  ocr?:
+    | {
+        recognize: PdfOcrRecognize;
+        tier?: OcrTier;
+        /** Local status check for a missing bundle only. Never on the first recognition path. */
+        inspect?: (tier: OcrTier) => Promise<AssetStatus<OcrTier> | null>;
+      }
+    | undefined;
   /** Starts the inline download on click. The reader never downloads on its own. */
   onOcrDownload?: ((tier: OcrTier) => Promise<boolean> | boolean) | undefined;
 }
@@ -175,15 +187,16 @@ export interface ReaderProgress {
 export function focusedPdfPage(
   pages: readonly { index: number; top: number; bottom: number }[],
   viewHeight: number,
+  viewTop = 0,
 ): number | null {
-  if (viewHeight <= 0) return null;
+  if (viewHeight <= viewTop) return null;
   let best: number | null = null;
   let bestVisible = 0;
   let bestTop = Infinity;
   for (const page of pages) {
-    const visible = Math.min(page.bottom, viewHeight) - Math.max(page.top, 0);
+    const visible = Math.min(page.bottom, viewHeight) - Math.max(page.top, viewTop);
     if (visible <= 0) continue;
-    const top = Math.abs(page.top);
+    const top = Math.abs(page.top - viewTop);
     if (visible > bestVisible + 1 || (Math.abs(visible - bestVisible) <= 1 && top < bestTop)) {
       bestVisible = visible;
       bestTop = top;
@@ -221,13 +234,32 @@ export class PdfReader {
   private overflowNote: { element: PageElement; state: BlockState } | null = null;
   private readonly onDocumentClick = (event: MouseEvent) => this.closeOverflowNote(event);
   private readonly pageElements = new Map<number, PageElement>();
+  private readonly toolbar: HTMLElement | null;
+  private readonly nearPages = new Set<number>();
+  private readonly residentPages = new Set<number>();
+  private focusFrame: number | null = null;
+  private readonly scheduleFocus = () => {
+    if (this.focusFrame !== null || this.destroyed) return;
+    this.focusFrame = window.requestAnimationFrame(() => {
+      this.focusFrame = null;
+      if (!this.destroyed) this.updateFocus();
+    });
+  };
   private readonly observer: IntersectionObserver;
   private readonly resizeObserver: ResizeObserver | null;
   private readonly geometries: PageGeometry[];
   private readonly geometryByIndex: ReadonlyMap<number, PageGeometry>;
   private pageLimit: number | null;
   private readonly ops: Record<string, number> | null;
-  private readonly ocr: { recognize: PdfOcrRecognize; tier?: OcrTier } | null;
+  private readonly ocr: NonNullable<ReaderOptions['ocr']> | null;
+  /** Only an actual recognition failure can close the gate. File reads also emit 'verifying'. */
+  private missingBundle: {
+    error: PdfOcrModelMissingError;
+    progress?: AssetStatus<OcrTier>;
+  } | null = null;
+  private bundleChecks = 0;
+  private bundleCheckTimer: ReturnType<typeof setTimeout> | null = null;
+  private ocrProgressRevision = 0;
   private pageOcr: PdfPageOcr | null = null;
   /** OCR recognition is language-independent: keep one instance per page across scroll-back. */
   private readonly pageOcrCache = new Map<number, PdfPageOcr>();
@@ -273,7 +305,8 @@ export class PdfReader {
     this.root.dataset.compare = 'false';
     this.root.dataset.bilingual = 'false';
     this.document = options.document;
-    this.labels = options.labels;
+    this.labels = { ...options.labels };
+    this.toolbar = options.toolbar ?? null;
     this.onProgress = options.onProgress;
     this.geometries = [...geometries];
     this.geometryByIndex = new Map(geometries.map((geometry) => [geometry.index, geometry]));
@@ -292,16 +325,17 @@ export class PdfReader {
       targetLanguage: options.targetLanguage,
       form: options.form,
       ...(options.glossary ? { glossary: options.glossary } : {}),
-      onChange: () => this.paint(),
+      onChange: (pages) => this.paint(pages),
       measure: (text, size, traits) =>
         this.measurer.measure(text, size, traits, scriptOf(this.target)),
       ...(options.concurrency !== undefined ? { concurrency: options.concurrency } : {}),
+      ...(options.pageLookahead !== undefined ? { pageLookahead: options.pageLookahead } : {}),
     });
     this.session.setVisible(this.visible);
     this.installStyle();
     this.buildPages();
     this.scale = this.fitScale();
-    this.applyScale();
+    this.applyScale(true);
 
     this.observer = new IntersectionObserver(
       (entries) => this.onIntersect(entries),
@@ -315,6 +349,10 @@ export class PdfReader {
     this.resizeObserver =
       typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => this.refit());
     this.resizeObserver?.observe(this.root);
+    if (this.toolbar) this.resizeObserver?.observe(this.toolbar);
+    // A scroll can change the dominant page without crossing either preload boundary.
+    window.addEventListener('scroll', this.scheduleFocus, { passive: true });
+    window.addEventListener('resize', this.scheduleFocus);
     document.addEventListener('click', this.onDocumentClick);
   }
 
@@ -465,10 +503,14 @@ export class PdfReader {
       }
       const sourceNode = row.firstElementChild;
       const translatedNode = row.lastElementChild;
-      if (sourceNode) sourceNode.textContent = source;
-      if (translatedNode) translatedNode.textContent = translation;
-      row.dataset.state = item.failed ? 'failed' : translation.length > 0 ? 'translated' : 'kept';
-      row.dataset.role = item.role;
+      // A stream update in a different row must not detach text the reader has selected.
+      if (sourceNode && sourceNode.textContent !== source) sourceNode.textContent = source;
+      if (translatedNode && translatedNode.textContent !== translation) {
+        translatedNode.textContent = translation;
+      }
+      const state = item.failed ? 'failed' : translation.length > 0 ? 'translated' : 'kept';
+      if (row.dataset.state !== state) row.dataset.state = state;
+      if (row.dataset.role !== item.role) row.dataset.role = item.role;
     }
     for (const [key, row] of element.bilingualRows) {
       if (live.has(key)) continue;
@@ -624,9 +666,11 @@ export class PdfReader {
    * will ask the host to run. Called from the settings subscription while the reader is open.
    */
   setOcrTier(tier: OcrTier | undefined): void {
-    if (!this.ocr) return;
+    if (!this.ocr || (this.ocr.tier ?? DEFAULT_OCR_TIER) === (tier ?? DEFAULT_OCR_TIER)) return;
     if (tier === undefined) delete this.ocr.tier;
     else this.ocr.tier = tier;
+    this.pageOcr?.cancel();
+    this.retryOcr();
   }
 
   /** Pause parsing and OCR in hidden tabs. Already parsed text can finish at low priority. */
@@ -642,6 +686,17 @@ export class PdfReader {
 
   /** Retries pages whose OCR model download or runtime initialization failed. */
   retryOcr(): void {
+    // A different tab or the shared model folder may now have supplied the bundle.
+    this.bundleChecks = 0;
+    this.requeueOcr();
+  }
+
+  private requeueOcr(): void {
+    if (this.bundleCheckTimer !== null) clearTimeout(this.bundleCheckTimer);
+    this.bundleCheckTimer = null;
+    this.ocrProgressRevision += 1;
+    this.missingBundle = null;
+    this.ocrDownloadBusy = false;
     if (this.ocrRetryTimer !== null) clearTimeout(this.ocrRetryTimer);
     this.ocrRetryTimer = null;
     // Models that were missing when the page was parsed change everything about that failure:
@@ -651,7 +706,15 @@ export class PdfReader {
       this.retryableOcr.add(page);
       this.ocrRetryAttempts.delete(page);
       this.pageOcrCache.delete(page);
-      delete this.pageElements.get(page)?.host.dataset.ocrModelMissing;
+      // Recognition is serial and may take seconds per page. Retire every old prompt
+      // now, leaving the original visible until that page actually starts recognition.
+      const element = this.pageElements.get(page);
+      if (element?.host.dataset.ocrModelMissing === 'true') {
+        delete element.host.dataset.ocrModelMissing;
+        delete element.host.dataset.ocrFailed;
+        delete element.host.dataset.pageEmpty;
+        element.missing.replaceChildren();
+      }
     }
     for (const page of this.retryableOcr) this.ocrRetryNotBefore.set(page, 0);
     if (this.visible) void this.parseNext();
@@ -659,35 +722,83 @@ export class PdfReader {
   }
 
   /**
-   * Mirrors an `ocr:progress` message on the pages waiting for the bundle. The reader only
-   * renders the state; the caller owns the decision to start the download.
+   * Mirrors an `ocr:progress` message and resumes waiting pages on readiness. Only the
+   * explicit download button starts a transfer.
    */
   updateOcrDownload(status: AssetStatus<OcrTier> | null): void {
-    if (!status || this.modelMissingOcr.size === 0) return;
-    if (status.id !== (this.ocr?.tier ?? DEFAULT_OCR_TIER)) return;
-    const busy = status.state === 'downloading' || status.state === 'verifying';
-    const finished = status.state === 'ready' || status.state === 'loaded';
-    this.ocrDownloadBusy = busy;
+    if (!status || this.destroyed || status.id !== (this.ocr?.tier ?? DEFAULT_OCR_TIER)) return;
+    // 'verifying' is emitted while the runtime reads even installed files; it is not
+    // evidence of a missing bundle, and need not be followed by 'ready'.
+    if (ocrReadyToRetry(status)) {
+      this.retryOcr();
+      return;
+    }
+    if (!this.missingBundle) return;
+    this.ocrProgressRevision += 1;
+    this.missingBundle.progress = status;
+    this.ocrDownloadBusy = status.state === 'downloading' || status.state === 'verifying';
     for (const page of this.modelMissingOcr) {
       const element = this.pageElements.get(page);
-      if (element?.host.dataset.ocrModelMissing !== 'true') continue;
-      const button = element.missing.querySelector<HTMLButtonElement>('.sakutto-ocr-download');
-      if (button) button.disabled = busy || finished;
-      if (status.state === 'error' && this.labels.ocrDownloadFailed) {
-        const text = element.missing.querySelector<HTMLElement>('.sakutto-ocr-message');
-        if (text) text.textContent = this.labels.ocrDownloadFailed;
-      }
-      const progress = element.missing.querySelector<HTMLElement>('.sakutto-ocr-progress');
-      if (!progress) continue;
-      progress.hidden = !busy || this.labels.ocrDownloadProgress === undefined;
-      if (!progress.hidden && this.labels.ocrDownloadProgress) {
-        progress.textContent = this.labels.ocrDownloadProgress(status);
-      }
+      if (element?.host.dataset.ocrModelMissing === 'true') this.paintOcrStatus(element, status);
     }
+  }
+
+  private paintOcrStatus(element: PageElement, status: AssetStatus<OcrTier>): void {
+    const button = element.missing.querySelector<HTMLButtonElement>('.sakutto-ocr-download');
+    if (button) button.disabled = !this.onOcrDownload || this.ocrDownloadBusy;
+    if (status.state === 'error' && this.labels.ocrDownloadFailed) {
+      const text = element.missing.querySelector<HTMLElement>('.sakutto-ocr-message');
+      if (text) text.textContent = this.labels.ocrDownloadFailed;
+    }
+    const progress = element.missing.querySelector<HTMLElement>('.sakutto-ocr-progress');
+    if (!progress) return;
+    progress.hidden = !this.ocrDownloadBusy || this.labels.ocrDownloadProgress === undefined;
+    if (!progress.hidden && this.labels.ocrDownloadProgress) {
+      progress.textContent = this.labels.ocrDownloadProgress(status);
+    }
+  }
+
+  /**
+   * Keep the old retry window for shared-folder changes or a missed ready message,
+   * but share one local status check per retry instead of rendering every scanned page.
+   * Even repeated contradictory replies (ready, then recognition says missing) are bounded.
+   */
+  private checkMissingBundle(): void {
+    const inspect = this.ocr?.inspect;
+    if (
+      !inspect ||
+      !this.visible ||
+      this.destroyed ||
+      this.bundleChecks >= PdfReader.MAX_OCR_PAGE_ATTEMPTS
+    )
+      return;
+    const attempt = this.bundleChecks++;
+    const check = async () => {
+      this.bundleCheckTimer = null;
+      if (!this.missingBundle || this.destroyed || !this.visible) return;
+      const missing = this.missingBundle;
+      const revision = this.ocrProgressRevision;
+      const tier = this.ocr?.tier ?? DEFAULT_OCR_TIER;
+      const status = await Promise.resolve()
+        .then(() => inspect(tier))
+        .catch(() => null);
+      if (this.destroyed || this.missingBundle !== missing || !this.visible) return;
+      if (status?.id === tier && revision === this.ocrProgressRevision) {
+        if (ocrReadyForRecognition(status)) {
+          this.requeueOcr();
+          return;
+        }
+        this.updateOcrDownload(status);
+      }
+      this.checkMissingBundle();
+    };
+    if (attempt === 0) void check();
+    else this.bundleCheckTimer = setTimeout(() => void check(), 1000 * 2 ** (attempt - 1));
   }
 
   /** Keeps the prompt's size in step with a tier changed in Settings while the reader is open. */
   setOcrDownloadLabel(label: string): void {
+    this.labels.ocrDownload = label;
     for (const page of this.modelMissingOcr) {
       const button = this.pageElements
         .get(page)
@@ -697,16 +808,19 @@ export class PdfReader {
   }
 
   private async startOcrDownload(): Promise<void> {
-    if (!this.onOcrDownload || this.ocrDownloadBusy) return;
+    const missing = this.missingBundle;
+    if (!missing || !this.onOcrDownload || this.ocrDownloadBusy || this.destroyed) return;
+    this.ocrProgressRevision += 1;
     this.ocrDownloadBusy = true;
     this.setOcrDownloadBusy(true);
+    const tier = this.ocr?.tier ?? DEFAULT_OCR_TIER;
     let started: boolean;
     try {
-      started = (await this.onOcrDownload(this.ocr?.tier ?? DEFAULT_OCR_TIER)) !== false;
+      started = (await this.onOcrDownload(tier)) !== false;
     } catch {
       started = false;
     }
-    if (started) return;
+    if (started || this.destroyed || this.missingBundle !== missing) return;
     this.ocrDownloadBusy = false;
     this.setOcrDownloadBusy(false);
     const message = this.labels.ocrDownloadFailed;
@@ -746,7 +860,7 @@ export class PdfReader {
       button.addEventListener('click', (event) => {
         event.preventDefault();
         event.stopPropagation();
-        void this.startOcrDownload();
+        if (element.missing.contains(button)) void this.startOcrDownload();
       });
       prompt.append(button);
     }
@@ -756,6 +870,7 @@ export class PdfReader {
     progress.setAttribute('role', 'status');
     prompt.append(progress);
     element.missing.replaceChildren(prompt);
+    if (this.missingBundle?.progress) this.paintOcrStatus(element, this.missingBundle.progress);
   }
 
   private clearOcrModelMissing(index: number, element?: PageElement | null): void {
@@ -766,6 +881,7 @@ export class PdfReader {
 
   destroy(): void {
     this.destroyed = true;
+    if (this.bundleCheckTimer !== null) clearTimeout(this.bundleCheckTimer);
     if (this.ocrRetryTimer !== null) clearTimeout(this.ocrRetryTimer);
     this.ocrRetryTimer = null;
     this.pageOcr?.cancel();
@@ -773,6 +889,9 @@ export class PdfReader {
     this.pageOcrCache.clear();
     this.observer.disconnect();
     this.resizeObserver?.disconnect();
+    window.removeEventListener('scroll', this.scheduleFocus);
+    window.removeEventListener('resize', this.scheduleFocus);
+    if (this.focusFrame !== null) window.cancelAnimationFrame(this.focusFrame);
     document.removeEventListener('click', this.onDocumentClick);
     this.session.dispose();
     this.style?.remove();
@@ -900,12 +1019,16 @@ export class PdfReader {
 
   private refit(): void {
     const next = this.fitScale();
-    if (Math.abs(next - this.scale) < 0.01) return;
+    if (Math.abs(next - this.scale) < 0.01) {
+      // The toolbar can wrap or a bilingual row can grow without changing page width.
+      this.scheduleFocus();
+      return;
+    }
     this.scale = next;
     this.applyScale();
   }
 
-  private applyScale(): void {
+  private applyScale(initial = false): void {
     for (const [index, element] of this.pageElements) {
       const geometry = this.geometryByIndex.get(index);
       if (!geometry) continue;
@@ -929,7 +1052,7 @@ export class PdfReader {
       cancelPageDraw(element);
     }
     this.paint();
-    this.redrawVisiblePages();
+    this.redrawVisiblePages(initial);
     this.updateFocus();
     void this.parseNext();
   }
@@ -947,22 +1070,34 @@ export class PdfReader {
    * changes the canvas CSS size without that crossing, so visible pages have to be redrawn
    * here or they keep the bitmap from the previous width.
    */
-  private redrawVisiblePages(): void {
-    for (const [index, element] of this.pageElements) {
-      if (!this.pageNearViewport(element.host)) continue;
-      void this.drawPage(index);
+  private redrawVisiblePages(initial: boolean): void {
+    // Seed before the observer's first delivery. After that, don't discard pages still
+    // in its band on refit: they may become visible without another enter notification.
+    if (initial) {
+      for (const [index, element] of this.pageElements) {
+        if (this.pageNearViewport(element.host)) this.nearPages.add(index);
+      }
     }
+    for (const index of this.nearPages) void this.drawPage(index);
   }
 
   private onIntersect(entries: IntersectionObserverEntry[]): void {
+    if (this.destroyed) return;
+    let entered = false;
     for (const entry of entries) {
-      if (!entry.isIntersecting) continue;
       const index = Number((entry.target as HTMLElement).dataset.page);
       if (!Number.isFinite(index)) continue;
+      if (!entry.isIntersecting) {
+        this.nearPages.delete(index);
+        continue;
+      }
+      entered = true;
+      this.nearPages.add(index);
       void this.drawPage(index);
-      void this.parseNext();
     }
     this.updateFocus();
+    this.releaseFarPages();
+    if (entered) void this.parseNext();
   }
 
   /**
@@ -976,15 +1111,15 @@ export class PdfReader {
   private updateFocus(): void {
     const view = globalThis.innerHeight || this.root.clientHeight || 0;
     const pages: { index: number; top: number; bottom: number }[] = [];
-    for (const [index, element] of this.pageElements) {
-      const rect = element.host.getBoundingClientRect();
-      pages.push({ index, top: rect.top, bottom: rect.bottom });
+    for (const index of this.nearPages) {
+      const rect = this.pageElements.get(index)?.host.getBoundingClientRect();
+      if (rect) pages.push({ index, top: rect.top, bottom: rect.bottom });
     }
-    const nearest = focusedPdfPage(pages, view);
+    const top = Math.max(0, this.toolbar?.getBoundingClientRect().bottom ?? 0);
+    const nearest = focusedPdfPage(pages, view, top);
     if (nearest === null || nearest === this.focus) return;
     this.focus = nearest;
     this.session.focusPage(nearest);
-    this.releaseFarPages();
   }
 
   /**
@@ -993,9 +1128,13 @@ export class PdfReader {
    * whole file; the page is redrawn when it comes near again.
    */
   private releaseFarPages(): void {
-    for (const [index, element] of this.pageElements) {
-      if (Math.abs(index - this.focus) <= 4) continue;
-      if (!element.drawn && element.renderTask === undefined) continue;
+    for (const index of this.residentPages) {
+      // Short pages can span more than four indices in the same viewport. Evict
+      // only after leaving the preload band, so a return will always trigger a draw.
+      if (this.nearPages.has(index) || Math.abs(index - this.focus) <= 4) continue;
+      this.residentPages.delete(index);
+      const element = this.pageElements.get(index);
+      if (!element) continue;
       cancelPageDraw(element);
       // The cancelled task, if any, still owns the detached canvas. This one is unused.
       element.canvas.width = 0;
@@ -1009,6 +1148,7 @@ export class PdfReader {
     const element = this.pageElements.get(index);
     if (!element || this.destroyed) return;
     if (element.drawn) return;
+    this.residentPages.add(index);
 
     // Capture the generation *after* cancelling so an in-flight draw from a previous
     // call cannot share this number and write `data-render-failed` when it is dropped.
@@ -1132,12 +1272,15 @@ export class PdfReader {
             element.host.dataset.pageEmpty = 'true';
             element.missing.textContent = this.labels.ocrReading(next + 1, this.geometries.length);
           }
+          const tier = this.ocr.tier ?? DEFAULT_OCR_TIER;
+          if (this.missingBundle) throw this.missingBundle.error;
           const canvas = document.createElement('canvas');
           await renderPage(page, 2, canvas, {
             maxPixels: MAX_OCR_PIXELS,
             maxDimension: MAX_OCR_DIMENSION,
           }).promise;
-          if (this.destroyed || !this.visible) return;
+          if (this.destroyed || !this.visible || tier !== (this.ocr.tier ?? DEFAULT_OCR_TIER))
+            return;
           let pageOcr = this.pageOcrCache.get(next);
           if (!pageOcr) {
             pageOcr = createPdfPageOcr({
@@ -1154,6 +1297,7 @@ export class PdfReader {
           this.pageOcr = pageOcr;
           const ocrStartedAt = performance.now();
           const recognized = await pageOcr.run(canvas);
+          this.bundleChecks = 0;
           this.ocrDurations.set(next, performance.now() - ocrStartedAt);
           const hybrid = ocrResultToHybridPage(
             recognized.ocr,
@@ -1215,7 +1359,16 @@ export class PdfReader {
           else this.clearOcrModelMissing(next);
           const attempt = (this.ocrRetryAttempts.get(next) ?? 0) + 1;
           this.ocrRetryAttempts.set(next, attempt);
-          if (attempt >= PdfReader.MAX_OCR_PAGE_ATTEMPTS) {
+          // The parser is single-flight. After the first authoritative miss, all further
+          // scans can paint the same prompt directly until this tier becomes available.
+          if (error instanceof PdfOcrModelMissingError && !this.missingBundle) {
+            this.missingBundle = { error };
+            this.checkMissingBundle();
+          }
+          if (
+            error instanceof PdfOcrModelMissingError ||
+            attempt >= PdfReader.MAX_OCR_PAGE_ATTEMPTS
+          ) {
             this.retryableOcr.delete(next);
           } else {
             this.retryableOcr.add(next);
@@ -1437,11 +1590,14 @@ export class PdfReader {
    * changed keeps its element, so streaming text updates only the boxes that grew. Recreating
    * a page's boxes on every delta is what makes a streaming translation feel like it flickers.
    */
-  private paint(): void {
+  private paint(pages?: readonly number[]): void {
     if (this.destroyed) return;
+    const repaintAll = pages === undefined;
+    const dirtyPages = repaintAll ? null : new Set(pages);
     const inkChecks: CoverInkCheck[] = [];
     for (const [index, element] of this.pageElements) {
       if (!this.parsed.has(index)) continue;
+      if (dirtyPages !== null && !dirtyPages.has(index)) continue;
       const states = this.session.pageBlocks(index);
       const live = new Set<BlockState>();
       const marked = new Set<BlockState>();
@@ -1989,10 +2145,12 @@ export class PdfReader {
     const pages: ExportPage[] = [];
     for (const geometry of this.geometries) {
       if (options.signal?.aborted) throw new DOMException('Export cancelled', 'AbortError');
-      // Bring the viewer's own canvas up to date as well as the high-resolution copy below.
-      await this.drawPage(geometry.index);
       const element = this.pageElements.get(geometry.index);
       if (!element) continue;
+      // Export renders its own bitmap. Don't repopulate off-screen viewer canvases that
+      // scrolling deliberately released, including the copies used in two-pane modes.
+      if (!element.drawn && this.pageNearViewport(element.host))
+        await this.drawPage(geometry.index);
 
       // Re-render the original at export resolution rather than stretching the on-screen
       // bitmap. Cover geometry is in viewer CSS pixels, so it is scaled by the same factor.

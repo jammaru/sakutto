@@ -897,6 +897,30 @@ glossary share a longer prefix and benefit more.
 - Firefox, the CPU tier, non-NVIDIA GPUs, and output equality beyond the fixture comparison
   above. The mechanism does not change the tokens or the attention arithmetic.
 
+## Quantized mat-vec batch order
+
+`0024-webgpu-mmvq-batch-order.patch` changes `llama.cpp/ggml/src/ggml-webgpu/wgsl-shaders/mul_mat_vec.wgsl`.
+
+A wide quantized matrix product runs as batches of four output columns. Each batch reads the same
+weights. The workgroups were ordered by batch first, so one batch could stream much of a matrix
+before the next batch started. The patch orders them by output row first, so the batches that read
+the same weight range run close together and can reuse it through the GPU cache. Each workgroup
+computes the same output as before; only the dispatch order changes.
+
+### Measurements (2026-12-13)
+
+Tesla T4 WebGPU, Chromium, the real 0.8B model, tier `g`, three samples per fixture. Median
+full-page time fell by 5.4% on `long-article` (5600 ms to 5300 ms), 7.0% on `table-and-links`
+(7100 ms to 6604 ms), 4.3% on `mixed-ui` (1725 ms to 1650 ms), and 3.7% on `many-cards`
+(2675 ms to 2575 ms). The first visible text time was unchanged. Every block was translated in
+those runs. A direct sixteen-stream probe rose from 236 to 248 output tokens/s with the same
+output text.
+
+### What was not measured
+
+- Firefox, the CPU tier, non-NVIDIA GPUs, and the compat build. The order depends on GPU cache
+  behavior, so the size of the effect can differ by adapter.
+
 ## Compatibility builds
 
 `needCompat()` (missing JSPI or memory64) selects the compat files automatically. The compat build

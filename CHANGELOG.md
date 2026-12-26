@@ -2,6 +2,79 @@
 
 Release sections are added by `pnpm release`. Each section lists commit subjects since the previous `vX.Y.Z` tag.
 
+## [1.15.3] - 2026-12-21
+
+### Improvements
+
+- **Pause and resume page translation midway.** While a long page is being translated, you can pause to keep the blocks already translated and leave the rest in the original language. Resume continues with the remaining blocks, and restoring the page still returns the whole page to the original. (#365)
+- **In-place selection translation works for more selections.** When the optional setting shows selection translations in place, selections that start or end inside links or other inline formatting, and selections that span several paragraphs, are now replaced on the page instead of falling back to the popup. (#365)
+
+### Bug Fixes
+
+- **Selections across several blocks keep their layout when replaced in place.** Selecting across a heading and list items, for example, no longer packs the whole translation into the first block and leaves the following blocks empty. Each block is translated and replaced separately, and Esc or a click elsewhere restores all of them together. (#366)
+
+### 日本語
+
+- **ページ翻訳を途中で一時停止・再開できるようになりました。** 長いページを翻訳している途中で一時停止すると、訳し終えたブロックは訳文のまま残り、残りのブロックは原文のままになります。再開すると残りの翻訳を続け、「原文に戻す」はこれまでどおりページ全体を原文に戻します。(#365)
+- **選択した訳文のページ上への置き換えが、より多くの選択範囲で効くようになりました。** 設定をオンにして選択した訳文をページ上に表示するとき、リンクなどの書式の途中から始まる・終わる選択や、複数の段落をまたぐ選択でも、ポップアップに切り替わらずページ上で訳文に置き換わります。(#365)
+- **複数のブロックをまたいで選択してページ上で置き換えたとき、レイアウトが崩れなくなりました。** たとえば見出しと箇条書きをまたいで選択した場合に、訳文全体が先頭のブロックに詰め込まれて後続のブロックが空になることがなくなりました。ブロックごとに翻訳して置き換え、Esc キーか別の場所のクリックでまとめて元に戻します。(#366)
+
+## [1.15.2] - 2026-12-18
+
+### Improvements
+
+- **Selection translations can be shown in place.** An optional setting replaces the highlighted text with its translation instead of opening the popup. Dismissing the selection, selecting something else, or restoring the page brings the original back. (#327, closes #37, thanks @jyhro)
+
+### Bug Fixes
+
+- **Replace view no longer shows the original text on hover by default.** Hovering or focusing a translated block no longer opens the original-text tooltip unless the new setting is turned on. Bilingual view and the selection icon are unchanged. (#364)
+
+### Thanks
+
+- @jyhro — selection translations shown in place (#327)
+
+### 日本語
+
+- **選択した訳文をページ上に表示できるようになりました。** 設定をオンにすると、ポップアップの代わりに、選択した原文を訳文で置き換えます。選択を解除するか、別の場所を選ぶか、ページを元に戻すと原文に戻ります。(#327、#37 を解決、@jyhro さんの貢献)
+- **置換表示で、訳文にマウスを載せても原文のポップアップが出なくなりました。** 新しい設定をオンにしない限り、訳文にマウスを重ねたりフォーカスしたりしても原文のポップアップは表示されません。対訳表示と選択アイコンの動作は変わりません。(#364)
+- 謝辞: このリリースに貢献してくださった @jyhro さん（#327）、ありがとうございました。
+
+## [1.15.1] - 2026-12-15
+
+### Improvements
+
+- **PDF: book and reference metadata.** Publication places in book-style references are recognized, and reference titles split across a page break are joined and translated as one title. (#342, closes #186, thanks @kiyoka; #343, closes #341, thanks @kiyoka)
+- **PDF: rotated and sideways text.** Sideways labels map to their bounds on the page, and rotated figures no longer confuse obstacle detection around captions. (#345, closes #183, thanks @kiyoka)
+- **PDF: text stays inside diagrams and bordered panels.** Translated lines respect diagram boxes and bordered paragraphs so wording does not spill outside the original frame. (#347, closes #346, thanks @kiyoka)
+- **PDF: faster multipage translation.** Repeated diagnostics are reduced, lookahead prioritizes the page you are reading, and scrolling favors the visible page over far-ahead work. (#348, #356, #358)
+- **PDF: steadier bilingual reading and export.** Side-by-side selection and concise table retries survive streaming and focus changes; export avoids flooding the viewer with offscreen canvases; duplicate OCR raster work is skipped when appropriate. (#350, #352, #357)
+- **Page translation uses less overhead.** Temporary allocations during text sanitization and token estimates are reduced, and progress updates batch more efficiently. (#344)
+- **Lighter typing and YouTube captions.** A focused compose field is not fully rescanned on every keystroke, and caption discovery skips redundant player searches on text-only video updates. (#351, #353)
+- **Cleaner cancel paths for models and OCR.** Stale model loads are dropped after release or deletion, deleted-model status stays correct, and OCR engines that finish starting after cancellation are disposed. (#354, #355)
+- **WebGPU matrix batches are ordered for throughput.** Quantized matrix-vector work is interleaved by output row. (#359)
+
+### Bug Fixes
+
+- **PDF: framed fitting for translated text.** Enclosing frames are preserved so translated text can be fitted inside diagram boxes and bordered paragraphs. (pairs with #347; library layout in `@sakutto/pdf`)
+
+### Thanks
+
+- @kiyoka — book references, page-break titles, rotated text, diagram borders (#342, #343, #345, #347)
+
+### 日本語
+
+- **PDF: 書籍・参考文献のメタデータ。** 書籍形式の参考文献で出版地を認識し、改ページで分断された文献タイトルは 1 本のタイトルとしてつなげて翻訳します。(#342、#186 を解決、@kiyoka さんの貢献 / #343、#341 を解決、@kiyoka さんの貢献)
+- **PDF: 回転・横向きの文字。** 横向きラベルはページ上の範囲に合わせ、回転した図がキャプション周辺の検出を乱しにくくなります。(#345、#183 を解決、@kiyoka さんの貢献)
+- **PDF: 図と枠付きパネル内に訳文を収める。** 図の枠や段落の罫線内に訳文を収め、枠の外へはみ出す表示を減らします。(#347、#346 を解決、@kiyoka さんの貢献)
+- **PDF: 複数ページの翻訳が速くなりました。** 診断の繰り返しを減らし、先読みは読んでいるページを優先し、スクロール中は見えているページを重視します。(#348、#356、#358)
+- **PDF: 二言語表示と書き出しの安定性。** ストリーミング中も二言語の選択を保ち、表の簡潔リトライもフォーカス変更で失われにくくなります。書き出しで画面外キャンバスを増やしすぎず、不要な OCR ラスター取得も避けます。(#350、#352、#357)
+- **ページ翻訳のオーバーヘッドを削減。** テキスト整形やトークン見積もりの一時的な割り当てを減らし、進捗更新もまとめて行います。(#344)
+- **入力中のページと YouTube が軽くなりました。** 入力欄にフォーカスがあるときは全文スキャンを避け、YouTube ではテキストのみの更新でプレイヤー検索を繰り返しません。(#351、#353)
+- **モデル読み込みと OCR のキャンセル後の後始末。** 解放・削除後の古い読み込みを捨て、削除済みモデルの表示を正しく保ち、キャンセル後に初期化が終わった OCR エンジンも破棄します。(#354、#355)
+- **WebGPU の行列バッチ順を改善。** 量子化 mat-vec を出力行ごとに交互に並べ、GPU 処理を安定させます。(#359)
+- **PDF: 枠内に収めるためのフレーム処理。** 図や枠付き段落の外枠を保ち、訳文を枠内に収めやすくします。(#347 と対になるレイアウト改善)
+- 謝辞: このリリースに貢献してくださった @kiyoka さん（#342、#343、#345、#347）、ありがとうございました。
+
 ## [1.15.0] - 2026-12-11
 
 ### Improvements

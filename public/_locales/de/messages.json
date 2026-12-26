@@ -296,6 +296,18 @@
   "selectionCopyFailed": {
     "message": "Die Übersetzung konnte nicht kopiert werden. Wählen Sie sie aus und kopieren Sie sie selbst."
   },
+  "showOriginalOnHoverLabel": {
+    "message": "Originaltext in der Ersatzansicht beim Überfahren anzeigen"
+  },
+  "showOriginalOnHoverHelp": {
+    "message": "Zeigt in der Ersatzansicht beim Überfahren eines übersetzten Absatzes den Originaltext an. Ausgeblendet bleibt der Tooltip beim Lesen verborgen; die zweisprachige Ansicht bleibt unverändert."
+  },
+  "selectionReplaceLabel": {
+    "message": "Markierten Text direkt durch die Übersetzung ersetzen"
+  },
+  "selectionReplaceHelp": {
+    "message": "Markieren Sie Text und klicken Sie auf die eingeblendete Übersetzungsschaltfläche, wählen Sie im Rechtsklickmenü „Ausgewählten Text übersetzen“ oder verwenden Sie das Tastenkürzel. Die Übersetzung ersetzt den Text direkt auf der Seite statt in einem Pop-up, auch über Links und mehrere Absätze hinweg. Ein Klick an eine andere Stelle oder die Esc-Taste stellt den Originaltext wieder her."
+  },
   "close": {
     "message": "Schließen"
   },
@@ -322,6 +334,23 @@
   },
   "pageTranslating": {
     "message": "Übersetzen…"
+  },
+  "pagePauseTranslation": {
+    "message": "Uebersetzung pausieren"
+  },
+  "pageResumeTranslation": {
+    "message": "Uebersetzung fortsetzen"
+  },
+  "pagePausedProgress": {
+    "message": "Uebersetzung pausiert $DONE$ / $TOTAL$",
+    "placeholders": {
+      "done": {
+        "content": "$1"
+      },
+      "total": {
+        "content": "$2"
+      }
+    }
   },
   "pageProgress": {
     "message": "Übersetzung von $DONE$ / $TOTAL$",

@@ -270,16 +270,20 @@
     return 'none';
   });
   /** How far the page translation is while segments are still pending. */
+  let paused = $derived(view?.paused === true);
   let progress = $derived(
-    view?.active === true && view.pending > 0 && view.total > 0
+    view?.active === true && view.total > 0 && (view.pending > 0 || paused)
       ? { done: Math.min(view.total, Math.floor(view.done)), total: view.total }
       : null,
+  );
+  let showPauseResume = $derived(
+    view?.active === true && view.total > 0 && (view.pending > 0 || paused),
   );
   /** Announced four times over a translation rather than on every poll. */
   let progressSpoken = $derived.by(() => {
     if (!progress) return '';
     const quarter = Math.floor((progress.done / progress.total) * 4);
-    return t('pageProgress', [
+    return t(paused ? 'pagePausedProgress' : 'pageProgress', [
       String(Math.floor((quarter * progress.total) / 4)),
       String(progress.total),
     ]);
@@ -510,6 +514,21 @@
   const START_GUARD_MS = 450;
   let startedAt = 0;
 
+  async function runPageCommand(command: 'pause' | 'resume') {
+    if (commandBusy || tabId === undefined || !host) return;
+    commandBusy = true;
+    try {
+      if (!(await ensureContentScript(tabId))) {
+        pageReady = false;
+        pageMessage = 'unread';
+        return;
+      }
+      view = await requestPageCommand(tabId, command);
+    } finally {
+      commandBusy = false;
+    }
+  }
+
   async function translatePage() {
     if (commandBusy || tabId === undefined || !host) return;
     // The page does not deduplicate `restore`, so the popup must not send one by accident.
@@ -563,6 +582,17 @@
       pdfFailed = true;
     } finally {
       pdfBusy = false;
+    }
+  }
+
+  async function setShowOriginalOnHover(event: Event) {
+    const input = event.currentTarget as HTMLInputElement;
+    try {
+      settings = await saveSettings({ showOriginalOnHover: input.checked });
+      settingsError = null;
+    } catch {
+      settingsError = 'save';
+      input.checked = settings?.showOriginalOnHover === true;
     }
   }
 
@@ -1024,7 +1054,7 @@
               class:waiting={!pageReady || !canStart}
               type="button"
               aria-keyshortcuts={toggleKeys}
-              aria-busy={view?.pending ? 'true' : 'false'}
+              aria-busy={!paused && view?.pending ? 'true' : 'false'}
               disabled={!pageReady || commandBusy || !canStart}
               onclick={translatePage}
             >
@@ -1043,6 +1073,16 @@
                 <span class="hero-aux" aria-hidden="true"><kbd>{translateKey}</kbd></span>
               {/if}
             </button>
+            {#if showPauseResume}
+              <button
+                class="button secondary wrap"
+                type="button"
+                disabled={!pageReady || commandBusy}
+                onclick={() => void runPageCommand(paused ? 'resume' : 'pause')}
+              >
+                {t(paused ? 'pageResumeTranslation' : 'pagePauseTranslation')}
+              </button>
+            {/if}
             <span class="spoken" aria-live="polite">{progressSpoken}</span>
           {:else}
             <p class="page-note" role="status">
@@ -1142,6 +1182,17 @@
               chip
               onChange={(language: TargetLanguage) => void changeTarget(language)}
             />
+            <label class="switch-row">
+              <span>{t('showOriginalOnHoverLabel')}</span>
+              <input
+                class="switch"
+                type="checkbox"
+                role="switch"
+                data-sakutto="show-original-on-hover"
+                checked={shownSettings.showOriginalOnHover}
+                onchange={setShowOriginalOnHover}
+              />
+            </label>
             <label class="switch-row">
               <span>{t('videoCaptionsSetting')}</span>
               <input

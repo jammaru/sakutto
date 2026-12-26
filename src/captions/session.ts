@@ -230,6 +230,7 @@ export class VideoCaptionSession {
   private prefs: CaptionSessionPreferences;
   private running = false;
   private video: HTMLVideoElement | null = null;
+  private youtubePlayerAbsent = false;
   private loaded: LoadedTrack | null = null;
   private loadInFlight = false;
   private nativeStyle: HTMLStyleElement | null = null;
@@ -370,7 +371,10 @@ export class VideoCaptionSession {
     this.doc.addEventListener('yt-page-data-updated', this.onNavigate);
     view?.addEventListener('popstate', this.onNavigate);
     this.bindHistory();
-    this.observer = new MutationObserver(() => {
+    this.observer = new MutationObserver((records) => {
+      // Replacing text cannot add a player. Once a video is present the same
+      // mutations can be live captions, so keep the normal sync path.
+      if (this.youtubePlayerAbsent && records.every(onlyTextChanged)) return;
       void this.sync(false);
     });
     this.observer.observe(this.doc.documentElement, { childList: true, subtree: true });
@@ -474,6 +478,7 @@ export class VideoCaptionSession {
     this.unbindVideo(this.video);
     this.loaded = null;
     this.video = null;
+    this.youtubePlayerAbsent = false;
     this.lastPlayed = null;
     this.sourceKey = '';
     this.sourceToken += 1;
@@ -609,6 +614,8 @@ export class VideoCaptionSession {
     if (!this.running || !this.prefs.enabled) return;
     if (this.syncAdState()) return;
     const video = this.pickSessionVideo();
+    this.youtubePlayerAbsent =
+      !video && isYouTubeHost(pageHost(this.doc.defaultView?.location.href ?? '') ?? '');
     const nextKey = captionSourceKey(this.doc, video);
     if (video !== this.video || nextKey !== this.sourceKey) {
       this.resetCaptionSource();
@@ -659,6 +666,8 @@ export class VideoCaptionSession {
   }
 
   private suspendForAd(): void {
+    // An ad can hide a newly mounted video from discovery until the ad ends.
+    this.youtubePlayerAbsent = false;
     // Abort work that belongs to the main-video playhead. Cache entries stay, so
     // resuming after the ad does not have to translate the same lines again.
     this.translator.seek();
@@ -2336,6 +2345,16 @@ function captionSourceKey(doc: Document, video: HTMLVideoElement | null): string
   if (isYouTubeHost(host)) return `yt:${href}`;
   if (!video) return '';
   return `html5:${video.currentSrc || video.src || ''}`;
+}
+
+function onlyTextChanged(record: MutationRecord): boolean {
+  for (const node of record.addedNodes) {
+    if (node.nodeType !== Node.TEXT_NODE) return false;
+  }
+  for (const node of record.removedNodes) {
+    if (node.nodeType !== Node.TEXT_NODE) return false;
+  }
+  return true;
 }
 
 function videoTracksOf(doc: Document): TextTrackList | null {

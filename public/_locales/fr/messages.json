@@ -296,6 +296,18 @@
   "selectionCopyFailed": {
     "message": "La traduction n'a pas pu être copiée. Sélectionnez-la et copiez-la vous-même."
   },
+  "showOriginalOnHoverLabel": {
+    "message": "Afficher le texte original au survol en vue de remplacement"
+  },
+  "showOriginalOnHoverHelp": {
+    "message": "En vue de remplacement, survoler un bloc traduit affiche son texte original. Désactivé, l'infobulle reste masquée pendant la lecture ; la vue bilingue reste inchangée."
+  },
+  "selectionReplaceLabel": {
+    "message": "Remplacer le texte sélectionné par sa traduction dans la page"
+  },
+  "selectionReplaceHelp": {
+    "message": "Sélectionnez du texte, puis utilisez le bouton de traduction, l’option « Traduire le texte sélectionné » du menu contextuel ou le raccourci clavier. La traduction remplace le texte directement dans la page sans ouvrir de fenêtre contextuelle, même si la sélection couvre des liens et plusieurs paragraphes. Cliquez ailleurs ou appuyez sur Échap pour rétablir le texte d’origine."
+  },
   "close": {
     "message": "Fermer"
   },
@@ -322,6 +334,23 @@
   },
   "pageTranslating": {
     "message": "Traduction…"
+  },
+  "pagePauseTranslation": {
+    "message": "Mettre la traduction en pause"
+  },
+  "pageResumeTranslation": {
+    "message": "Reprendre la traduction"
+  },
+  "pagePausedProgress": {
+    "message": "Traduction en pause $DONE$ / $TOTAL$",
+    "placeholders": {
+      "done": {
+        "content": "$1"
+      },
+      "total": {
+        "content": "$2"
+      }
+    }
   },
   "pageProgress": {
     "message": "Traduction de $DONE$ / $TOTAL$",

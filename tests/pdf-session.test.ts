@@ -5,8 +5,11 @@ import {
   PDF_PRIORITY_ROLES,
   countsTowardProgress,
   pdfPageOrderedPriority,
+  pdfReaderConcurrencyFor,
+  pdfReaderPageLookaheadFor,
   pdfRequestPriority,
   PdfSession,
+  PDF_READER_GPU_PAGE_LOOKAHEAD,
   type PdfEngine,
 } from '@/pdf/session';
 import { translationEchoesSource } from '@/pdf/language';
@@ -70,15 +73,21 @@ function notationLayoutOf(text: string): PageLayout {
 
 function sessionOf(
   engine: PdfEngine,
-  extras: { target?: string; concurrency?: number } = {},
+  extras: {
+    target?: string;
+    concurrency?: number;
+    pageLookahead?: number;
+    onChange?: (pages: readonly number[]) => void;
+  } = {},
 ): PdfSession {
   return new PdfSession({
     engine,
     targetLanguage: extras.target ?? 'ja',
     form: 'polite',
-    onChange: () => undefined,
+    onChange: extras.onChange ?? (() => undefined),
     measure: (text, size) => text.length * size * 0.5,
     concurrency: extras.concurrency ?? 1,
+    ...(extras.pageLookahead !== undefined ? { pageLookahead: extras.pageLookahead } : {}),
   });
 }
 
@@ -687,6 +696,57 @@ describe('PdfSession stream handling', () => {
       paint: true,
       overflow: false,
     });
+  });
+
+  it('keeps a queued concise table retry when the reader scrolls to another page', async () => {
+    const calls: [string, boolean, boolean][] = [];
+    const waiting = Promise.withResolvers<void>();
+    const engine = engineOf(async function* (segments, options) {
+      const { id, text } = segments[0]!;
+      calls.push([text, options.bypassCache === true, !!options.context]);
+      if (text === 'Second label') await waiting.promise;
+      yield {
+        id,
+        final:
+          text === 'First label' && !options.context
+            ? '非常に長くて枠内には収まらない表の見出しです'
+            : '短い訳',
+      };
+    });
+    const session = new PdfSession({
+      engine,
+      targetLanguage: 'ja',
+      form: 'polite',
+      onChange: () => undefined,
+      measure,
+      concurrency: 1,
+    });
+    const layout = layoutOf('First label');
+    layout.blocks = ['First label', 'Second label'].map((text, index) => {
+      const box = { x: 109, y: 100 + index * 20, width: 62.7, height: 7 };
+      return block(text, {
+        box,
+        room: box,
+        role: 'label',
+        fontSize: 7,
+        lineHeight: 1.35,
+        tableCell: true,
+        tableCellRight: 178.9,
+        advance: box.width,
+      });
+    });
+    session.addPage(0, layout);
+    // The first label overflowed. Its retry is queued behind the second label.
+    await waitFor(() => calls.length === 2);
+    session.focusPage(1);
+    waiting.resolve();
+    await waitFor(() => session.progress().pending === 0);
+    expect(calls).toEqual([
+      ['First label', false, false],
+      ['Second label', false, false],
+      ['First label', true, true],
+    ]);
+    expect(session.pageBlocks(0)[0]).toMatchObject({ paint: true, overflow: false, attempts: 1 });
   });
 
   it('does not use concise-label context when a table label already fits', async () => {
@@ -1329,7 +1389,7 @@ describe('PdfSession stream handling', () => {
       chrome: null,
       chromeSupport: async () => 'unavailable',
     });
-    const session = sessionOf(engine, { concurrency: 3 });
+    const session = sessionOf(engine, { concurrency: 3, pageLookahead: 1 });
     try {
       session.addPage(1, layoutOf('The original paragraph is still running.'));
       await waitFor(() => prompts.length === 1);
@@ -1365,7 +1425,7 @@ describe('PdfSession stream handling', () => {
         active -= 1;
       }
     });
-    const session = sessionOf(engine, { concurrency: 2 });
+    const session = sessionOf(engine, { concurrency: 2, pageLookahead: 2 });
     const slow = 'The first page has a very long paragraph.';
     const title = 'The short title on this page.';
     const second = 'This paragraph is on the next page.';
@@ -1434,6 +1494,178 @@ describe('PdfSession stream handling', () => {
     await waitFor(() => session.progress().done === 1);
     expect(started).toEqual([old, hybrid]);
     expect(session.pageBlocks(0)[0]?.block.text).toBe(hybrid);
+  });
+
+  it('fills unused parallel slots from a bounded following-page window', async () => {
+    const started: string[] = [];
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const engine = engineOf(async function* (segments) {
+      const text = segments[0]?.text ?? '';
+      started.push(text);
+      await gate;
+      yield { id: segments[0]?.id ?? 'b1', final: '訳' };
+    });
+    const session = sessionOf(engine, { concurrency: 4, pageLookahead: 1 });
+    session.addPage(0, {
+      ...layoutOf('Page zero keeps one slot busy.'),
+      blocks: [block('Page zero keeps one slot busy.')],
+    });
+    session.addPage(1, {
+      ...layoutOf('Page one first paragraph.'),
+      blocks: [
+        block('Page one first paragraph.'),
+        block('Page one second paragraph.'),
+        block('Page one third paragraph.'),
+      ],
+    });
+    session.addPage(2, layoutOf('Page two waits outside the lookahead window.'));
+
+    await waitFor(() => started.length >= 4);
+    expect(started[0]).toContain('Page zero');
+    expect(started.filter((text) => text.includes('Page one'))).toHaveLength(3);
+    expect(started.some((text) => text.includes('Page two'))).toBe(false);
+
+    release();
+    await waitFor(() => started.length >= 5);
+    expect(started[4]).toContain('Page two');
+    await waitFor(() =>
+      [0, 1, 2].every((page) => session.pageBlocks(page).every(isPdfBlockSettled)),
+    );
+  });
+
+  it('holds later pages until the gate page is down to its running tail', async () => {
+    const started: string[] = [];
+    let releaseEarly!: () => void;
+    let releaseTailOne!: () => void;
+    let releaseTailTwo!: () => void;
+    let releaseLater!: () => void;
+    const earlyGate = new Promise<void>((resolve) => {
+      releaseEarly = resolve;
+    });
+    const tailOneGate = new Promise<void>((resolve) => {
+      releaseTailOne = resolve;
+    });
+    const tailTwoGate = new Promise<void>((resolve) => {
+      releaseTailTwo = resolve;
+    });
+    const laterGate = new Promise<void>((resolve) => {
+      releaseLater = resolve;
+    });
+    const engine = engineOf(async function* (segments) {
+      const text = segments[0]?.text ?? '';
+      started.push(text);
+      if (text.includes('Early')) await earlyGate;
+      if (text === 'Tail one.') await tailOneGate;
+      if (text === 'Tail two.') await tailTwoGate;
+      if (text.includes('Later')) await laterGate;
+      yield { id: segments[0]?.id ?? 'b1', final: '訳' };
+    });
+    const session = sessionOf(engine, { concurrency: 8, pageLookahead: 1 });
+    session.addPage(0, {
+      ...layoutOf('Early one.'),
+      blocks: [
+        block('Early one.'),
+        block('Early two.'),
+        block('Early three.'),
+        block('Tail one.'),
+        block('Tail two.'),
+      ],
+    });
+    session.addPage(1, {
+      ...layoutOf('Later one.'),
+      blocks: [
+        block('Later one.'),
+        block('Later two.'),
+        block('Later three.'),
+        block('Later four.'),
+        block('Later five.'),
+      ],
+    });
+
+    await waitFor(() => started.length >= 5);
+    expect(started.some((text) => text.includes('Later'))).toBe(false);
+
+    releaseEarly();
+    await waitFor(() =>
+      session
+        .pageBlocks(0)
+        .slice(0, 3)
+        .every((state) => state.state === 'done'),
+    );
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(started.some((text) => text.includes('Later'))).toBe(false);
+    expect(
+      session
+        .pageBlocks(0)
+        .slice(3)
+        .map((state) => state.state),
+    ).toEqual(['running', 'running']);
+
+    releaseTailOne();
+    await waitFor(() => started.filter((text) => text.includes('Later')).length >= 4);
+    expect(started.filter((text) => text.includes('Later'))).toHaveLength(4);
+    expect(session.pageBlocks(0)[4]?.state).toBe('running');
+
+    releaseTailTwo();
+    await waitFor(() => started.filter((text) => text.includes('Later')).length >= 5);
+    releaseLater();
+    await waitFor(() => [0, 1].every((page) => session.pageBlocks(page).every(isPdfBlockSettled)));
+  });
+
+  it('keeps strict page order on a serial session even when lookahead is configured', async () => {
+    const started: string[] = [];
+    const engine = engineOf(async function* (segments) {
+      started.push(segments[0]?.text ?? '');
+      yield { id: segments[0]?.id ?? 'b1', final: '訳' };
+    });
+    const session = sessionOf(engine, { concurrency: 1, pageLookahead: 2 });
+    session.addPage(0, {
+      ...layoutOf('Serial first paragraph.'),
+      blocks: [block('Serial first paragraph.'), block('Serial second paragraph.')],
+    });
+    session.addPage(1, layoutOf('Serial later page paragraph.'));
+
+    await waitFor(() => started.length >= 3);
+    expect(started).toEqual([
+      'Serial first paragraph.',
+      'Serial second paragraph.',
+      'Serial later page paragraph.',
+    ]);
+  });
+
+  it('coalesces streamed layouts but keeps the final layout synchronous', async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const notifications: number[][] = [];
+    const engine = engineOf(async function* (segments) {
+      const id = segments[0]?.id ?? 'b1';
+      yield { id, textDelta: '一' };
+      yield { id, textDelta: '二' };
+      await gate;
+      yield { id, final: '一二三' };
+    });
+    const session = sessionOf(engine, {
+      onChange: (pages) => notifications.push([...pages]),
+    });
+    session.addPage(0, layoutOf('A short paragraph of source text.'));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    notifications.length = 0;
+
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(notifications).toEqual([[0]]);
+    expect(session.pageBlocks(0)[0]?.fit).not.toBeNull();
+
+    release();
+    await waitFor(() => session.pageBlocks(0)[0]?.state === 'done');
+    const state = session.pageBlocks(0)[0];
+    expect(state?.translation).toBe('一二三');
+    expect(state?.fit?.lines.join('')).toBe('一二三');
+    expect(state?.paint).toBe(true);
   });
 
   it('finishes an earlier page before starting a later page', async () => {
@@ -1535,6 +1767,23 @@ describe('PdfSession stream handling', () => {
     expect(focus?.priority ?? 0).toBeLessThanOrEqual(MAX_PRIORITY);
     expect(other?.priority ?? 0).toBeGreaterThanOrEqual(0);
     expect(other?.priority ?? 0).toBeLessThanOrEqual(MAX_PRIORITY);
+  });
+});
+
+describe('PDF reader scheduling policy', () => {
+  it('uses wide local-server concurrency without inventing an in-browser tier', () => {
+    expect(pdfReaderConcurrencyFor(null, 'local-server', 8)).toBe(32);
+    expect(pdfReaderConcurrencyFor(null, 'local-server', 4)).toBe(16);
+    expect(pdfReaderConcurrencyFor('g', 'in-browser')).toBe(32);
+    expect(pdfReaderConcurrencyFor('c8', 'in-browser')).toBe(8);
+    expect(pdfReaderConcurrencyFor(null, 'in-browser')).toBeUndefined();
+  });
+
+  it('enables bounded page lookahead only for the parallel in-browser GPU path', () => {
+    expect(pdfReaderPageLookaheadFor('g', 'in-browser')).toBe(PDF_READER_GPU_PAGE_LOOKAHEAD);
+    expect(pdfReaderPageLookaheadFor('c8', 'in-browser')).toBe(0);
+    expect(pdfReaderPageLookaheadFor(null, 'in-browser')).toBe(0);
+    expect(pdfReaderPageLookaheadFor(null, 'local-server')).toBe(0);
   });
 });
 

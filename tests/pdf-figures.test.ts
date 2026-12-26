@@ -34,6 +34,8 @@ const OPS = {
   setLineWidth: 18,
   moveTo: 19,
   lineTo: 20,
+  curveTo: 26,
+  closePath: 27,
   setFillGray: 21,
   setStrokeGray: 22,
   setFillTransparent: 23,
@@ -46,6 +48,61 @@ function path(x: number, y: number, width: number, height: number): unknown[] {
 }
 
 describe('figure cluster caps', () => {
+  it('retains rounded panels and stroked boxes separately from clips, bars and connectors', () => {
+    const {
+      moveTo: m,
+      lineTo: l,
+      curveTo: c,
+      closePath: z,
+      constructPath: path,
+      fill,
+      stroke,
+      rectangle,
+    } = OPS;
+    const rounded = [[m, l, c, l, c, l, c, l, c, z, m], [], [10, 30, 110, 80]];
+    const rect = [30, 40, 50, 25];
+    const areas = figureAreas(
+      {
+        fnArray: [
+          path,
+          fill,
+          rectangle,
+          stroke,
+          path,
+          OPS.clip,
+          OPS.endPath,
+          rectangle,
+          fill,
+          path,
+          stroke,
+        ],
+        argsArray: [
+          rounded,
+          [],
+          rect,
+          [],
+          rounded,
+          [],
+          [],
+          rect,
+          [],
+          [[m, l, l, l], [], [0, 10, 80, 60]],
+          [],
+        ],
+      },
+      OPS,
+      200,
+      200,
+      [],
+      [1, 0, 0, -1, 0, 200],
+    );
+    expect(areas.frames).toEqual([
+      { x: 10, y: 120, width: 100, height: 50 },
+      { x: 30, y: 135, width: 50, height: 25 },
+    ]);
+    expect(areas.images).toEqual([]);
+  });
+
   it('drops a path cluster that covers most of the page', () => {
     expect(isPlausibleFigure({ x: 0, y: 0, width: 600, height: 800 }, 600, 800)).toBe(false);
     expect(MAX_FIGURE_PAGE_SHARE).toBeLessThan(0.5);

@@ -20,6 +20,21 @@ describe('CI change scope', () => {
     });
   });
 
+  it('identifies site-only changes without changing the package scope', () => {
+    const site = ['M\tsite/src/pages/index.astro', 'A\tsite/public/icon.svg'];
+    expect(classifyNameStatus(parseNameStatus(site))).toEqual({
+      code: true,
+      bundle: false,
+      wllama: false,
+      needsChangeset: false,
+      siteOnly: true,
+    });
+    for (const path of ['M\tsrc/content.ts', 'R100\tsrc/old.ts\tsite/new.ts', 'M\tsite.ts']) {
+      expect(classifyNameStatus(parseNameStatus([...site, path])).siteOnly).toBe(false);
+    }
+    expect(classifyNameStatus([]).siteOnly).toBe(false);
+  });
+
   it('treats the pinned wllama inputs as a rebuild', () => {
     expect(
       classifyChanges([

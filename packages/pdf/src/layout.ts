@@ -57,6 +57,8 @@ export interface FloatInset {
 }
 
 export interface LayoutBlock {
+  /** Innermost painted frame enclosing the source text, in page points. */
+  frame?: Box;
   box: Box;
   /** First-page prose can sit below author information centred within asymmetric margins. */
   onFirstPage?: true;
@@ -543,6 +545,23 @@ export function layoutPage(
   const translated = dropShadowProseBlocks(
     mergeLabelFragments(kept, bodySize, figures, pageHeight, pageIndex, pageGutter),
   );
+  if (figures.frames?.length) {
+    for (const block of translated) {
+      if (block.tableCell || block.role === 'cell' || verticalWriting(block)) continue;
+      for (const frame of figures.frames) {
+        // The em box can extend above the ink of the first line in a tight node.
+        if (
+          frame.x >= block.box.x ||
+          frame.y > block.box.y + block.fontSize * 0.2 ||
+          boxRight(frame) <= boxRight(block.box) ||
+          boxBottom(frame) <= boxBottom(block.box)
+        )
+          continue;
+        if (!block.frame || frame.width * frame.height < block.frame.width * block.frame.height)
+          block.frame = frame;
+      }
+    }
+  }
   if (pageIndex === 0) {
     for (const block of translated) {
       if (block.role === 'prose') block.onFirstPage = true;

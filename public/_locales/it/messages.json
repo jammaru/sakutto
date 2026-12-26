@@ -296,6 +296,18 @@
   "selectionCopyFailed": {
     "message": "Impossibile copiare la traduzione. Selezionala e copiala tu stesso."
   },
+  "showOriginalOnHoverLabel": {
+    "message": "Mostra il testo originale al passaggio del mouse nella vista sostitutiva"
+  },
+  "showOriginalOnHoverHelp": {
+    "message": "Nella vista sostitutiva, passando il mouse su un blocco tradotto viene mostrato il testo originale. Disattivato, il tooltip resta nascosto durante la lettura; la vista bilingue non cambia."
+  },
+  "selectionReplaceLabel": {
+    "message": "Sostituisci il testo selezionato con la traduzione nella pagina"
+  },
+  "selectionReplaceHelp": {
+    "message": "Seleziona il testo e usa il pulsante di traduzione, la voce «Traduci il testo selezionato» del menu del tasto destro o la scorciatoia da tastiera. La traduzione sostituisce il testo direttamente nella pagina senza aprire una finestra, anche se la selezione include link e più paragrafi. Fai clic altrove o premi Esc per ripristinare il testo originale."
+  },
   "close": {
     "message": "Chiudi"
   },
@@ -322,6 +334,23 @@
   },
   "pageTranslating": {
     "message": "Traduzione…"
+  },
+  "pagePauseTranslation": {
+    "message": "Metti in pausa la traduzione"
+  },
+  "pageResumeTranslation": {
+    "message": "Riprendi la traduzione"
+  },
+  "pagePausedProgress": {
+    "message": "Traduzione in pausa $DONE$ / $TOTAL$",
+    "placeholders": {
+      "done": {
+        "content": "$1"
+      },
+      "total": {
+        "content": "$2"
+      }
+    }
   },
   "pageProgress": {
     "message": "Traduzione di $DONE$ / $TOTAL$",

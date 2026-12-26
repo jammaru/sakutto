@@ -22,6 +22,8 @@ export interface PdfOperatorList {
  * a paragraph.
  */
 export interface FigureAreas {
+  /** Individual painted frames that bound text, separate from clustered figure obstacles. */
+  frames?: Box[];
   /** Rects a raster image was painted into, in page units with the origin top-left. */
   images: Box[];
   /**
@@ -153,6 +155,7 @@ export function figureAreas(
 
   const rasters: Box[] = [];
   const paths: Box[] = [];
+  const frames: Box[] = [];
   const verticalRules: Box[] = [];
   const forms: Box[] = [];
   const tableDecorations: TableDecoration[] = [];
@@ -197,15 +200,32 @@ export function figureAreas(
   // several operators before one paint, so the pending pieces are committed together only
   // when a paint operator arrives, and discarded when the path is used as a clip.
   let pendingPaths: Box[] = [];
+  let pendingFrame: Box | null = null;
+  let rounded = false;
   let pendingDecoration: { box: Box; sizeX: number; sizeY: number; rectangle: boolean } | null =
     null;
   let pathCount = 0;
   const discardPaths = () => {
     pendingPaths = [];
+    pendingFrame = null;
     pendingDecoration = null;
     pathCount = 0;
   };
   const commitPaths = (operation: number) => {
+    // Solid rectangles alone are often table shading or bars. A rounded panel may
+    // instead be built from two nested fills (border, then background).
+    if (
+      pendingFrame &&
+      pendingPaths.length === 1 &&
+      (rounded || (operation !== ops.fill && operation !== ops.eoFill)) &&
+      pendingFrame.width >= MIN_PATH_SIZE &&
+      pendingFrame.height >= MIN_PATH_SIZE &&
+      (pageWidth <= 0 ||
+        pendingFrame.width < pageWidth * 0.98 ||
+        pendingFrame.height < pageHeight * 0.98)
+    ) {
+      frames.push(pendingFrame);
+    }
     for (const box of pendingPaths) {
       if (box.width >= MIN_PATH_SIZE && box.height >= MIN_PATH_SIZE) paths.push(box);
       if (box.width <= 1 && box.height >= 4) verticalRules.push(box);
@@ -385,7 +405,21 @@ export function figureAreas(
     if (fn === rectangle || fn === constructPath) {
       const bounds = fn === rectangle ? rectangleBounds : pathBounds;
       const rect = bounds(args, ctm);
-      if (rect) pendingPaths.push(flip(rect, pageHeight));
+      if (rect) {
+        pendingPaths.push(flip(rect, pageHeight));
+        // A bounding box alone cannot distinguish a frame from a graph or a connector.
+        const commands = args?.[0];
+        const matrix = viewport ? multiply(viewport, ctm) : ctm;
+        if (
+          pendingPaths.length === 1 &&
+          Math.abs(matrix[1]) < 1e-7 &&
+          Math.abs(matrix[2]) < 1e-7 &&
+          (fn === rectangle || isFramePath(commands, ops))
+        ) {
+          rounded = fn === constructPath && Array.isArray(commands) && commands.length > 1;
+          pendingFrame = viewport ? bounds(args, matrix) : flip(rect, pageHeight);
+        }
+      }
       continue;
     }
 
@@ -407,6 +441,7 @@ export function figureAreas(
   // discarded as the scan background, the drawing must still protect its native labels.
   return {
     images: [...rasterPictures, ...mergeContained(clusters)],
+    ...(frames.length ? { frames } : {}),
     rasters: rasterPictures,
     ...(tableDecorations.length > 0 ? { tableDecorations } : {}),
     ...(verticalRules.length > 0 ? { verticalRules } : {}),
@@ -572,6 +607,24 @@ function boundsOfCorners(x1: number, y1: number, x2: number, y2: number, ctm: Ma
     width: Math.abs(second.x - first.x),
     height: Math.abs(second.y - first.y),
   };
+}
+
+function isFramePath(commands: unknown, ops: Record<string, number>): boolean {
+  if (!Array.isArray(commands)) return false;
+  if (commands.length === 1) return commands[0] === ops.rectangle;
+  // Rounded rectangles alternate four straight sides with four cubic corners.
+  // Some PDF writers leave a final move after closing the outline.
+  if (commands.length !== 10 && commands.length !== 11) return false;
+  if (
+    commands[0] !== ops.moveTo ||
+    commands[9] !== ops.closePath ||
+    (commands.length === 11 && commands[10] !== ops.moveTo)
+  )
+    return false;
+  for (let i = 1; i < 9; i += 2) {
+    if (commands[i] !== ops.lineTo || commands[i + 1] !== ops.curveTo) return false;
+  }
+  return true;
 }
 
 /**

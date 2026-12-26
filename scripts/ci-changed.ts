@@ -26,6 +26,7 @@ export interface ChangedFile {
 
 export interface ChangesetScope extends ChangeScope {
   needsChangeset: boolean;
+  siteOnly: boolean;
 }
 
 const CHANGESET_IGNORED = new Set(['.changeset/README.md', '.changeset/config.json']);
@@ -117,6 +118,7 @@ export function classifyNameStatus(files: readonly ChangedFile[]): ChangesetScop
   return {
     ...scope,
     needsChangeset: changesLibrary && !addsChangeset && !releaseVersionBump,
+    siteOnly: paths.length > 0 && paths.every((path) => path.startsWith('site/')),
   };
 }
 
@@ -143,7 +145,7 @@ if (isDirectRun()) {
   if (nameStatus) {
     const scope = classifyNameStatus(parseNameStatus(lines));
     process.stdout.write(
-      `wllama=${scope.wllama}\ncode=${scope.code}\nbundle=${scope.bundle}\nchangeset=${scope.needsChangeset}\n`,
+      `wllama=${scope.wllama}\ncode=${scope.code}\nbundle=${scope.bundle}\nchangeset=${scope.needsChangeset}\nsite-only=${scope.siteOnly}\n`,
     );
   } else {
     const scope = classifyChanges(lines);

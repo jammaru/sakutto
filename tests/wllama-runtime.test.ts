@@ -311,6 +311,32 @@ describe('runtime completion lifetime', () => {
     expect(complete).toHaveBeenCalledTimes(2);
     pending.resolve();
   });
+
+  it('reports GPU loss to other callers even when the request detecting it was cancelled', async () => {
+    const crash = deferred<void>();
+    const complete = vi.fn<Wllama['createCompletion']>(() => new Promise(() => undefined));
+    complete.mockImplementationOnce(() => crash.promise);
+    const runtime = await loadWllamaRuntime(new Blob(), { ...gpu, nParallel: 2 }, async () => ({
+      createCompletion: complete,
+      isModelLoaded: () => true,
+      loadModel: async () => undefined,
+      exit: async () => undefined,
+    }));
+    const cancel = new AbortController();
+    const cancelled = expect(
+      runtime.complete({ ...request(), signal: cancel.signal }),
+    ).rejects.toMatchObject({ code: 'aborted' });
+    const concurrent = expect(runtime.complete(request())).rejects.toMatchObject({
+      code: 'gpu-lost',
+    });
+    await flushTasks();
+    expect(complete).toHaveBeenCalledTimes(2);
+    cancel.abort();
+    crash.reject(new WebAssembly.RuntimeError('device lost'));
+    await Promise.all([cancelled, concurrent]);
+    await expect(runtime.complete(request())).rejects.toMatchObject({ code: 'gpu-lost' });
+    expect(complete).toHaveBeenCalledTimes(2);
+  });
 });
 
 describe('a dead WASM runtime', () => {

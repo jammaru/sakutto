@@ -280,7 +280,8 @@ async function watchDeviceLoss(completion: Promise<void>, loss: AbortSignal): Pr
   let onLoss: () => void;
   const pending = new Promise<void>((resolve, reject) => {
     onLoss = () => reject(loss.reason);
-    loss.addEventListener('abort', onLoss, { once: true });
+    if (loss.aborted) onLoss();
+    else loss.addEventListener('abort', onLoss, { once: true });
     void completion.then(resolve, reject);
   });
   try {
@@ -451,12 +452,15 @@ export async function loadWllamaRuntime(
           hitMaxTokens =
             finishReason === 'length' || (finishReason !== 'stop' && emitted >= request.maxTokens);
         } catch (error) {
-          if (isAbortError(error) || request.signal.aborted) throw abortError();
           if (lost && isRuntimeDead(error)) {
-            clearCachedWebGpuProbe();
-            lost.abort(error);
+            if (!lost.signal.aborted) {
+              clearCachedWebGpuProbe();
+              lost.abort(error);
+            }
+            if (request.signal.aborted) throw abortError();
             throw new EngineError('gpu-lost', 'The GPU stopped working.', { cause: error });
           }
+          if (isAbortError(error) || request.signal.aborted) throw abortError();
           throw new EngineError('model-load-failed', 'The translation request failed.', {
             cause: error,
           });

@@ -195,6 +195,12 @@ export interface OverlayLabels {
   barOriginal: string;
   barAlways: string;
   barAlwaysOn: string;
+  /** Pause an in-progress page translation from the fixed bar. */
+  barPause?: string;
+  /** Resume a paused page translation from the fixed bar. */
+  barResume?: string;
+  /** Bar status while translation is paused mid-page. */
+  barPaused?: (done: number, total: number) => string;
   /** Shown immediately when page translation begins so the user sees instant feedback. */
   translating?: string;
   /** Shown when a local-server request fails; original page text stays. */
@@ -705,6 +711,7 @@ export class PageOverlay {
   private readonly barText: HTMLElement;
   private readonly barOriginal: HTMLButtonElement;
   private readonly barAlways: HTMLButtonElement;
+  private readonly barPauseResume: HTMLButtonElement;
   private readonly barClose: HTMLButtonElement;
   private onBarClose: () => void = () => undefined;
   private readonly folderEnableHost: HTMLElement;
@@ -912,6 +919,15 @@ export class PageOverlay {
       event.stopPropagation();
       this.onAlways();
     });
+    this.barPauseResume = doc.createElement('button');
+    this.barPauseResume.type = 'button';
+    this.barPauseResume.hidden = true;
+    this.barPauseResume.addEventListener('click', (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      if (this.barPauseResume.dataset.mode === 'resume') this.onResume();
+      else this.onPause();
+    });
     this.barClose = doc.createElement('button');
     this.barClose.type = 'button';
     this.barClose.className = 'close';
@@ -924,7 +940,7 @@ export class PageOverlay {
       if (!event.isTrusted) return;
       this.onBarClose();
     });
-    actions.append(this.barOriginal, this.barAlways, this.barClose);
+    actions.append(this.barPauseResume, this.barOriginal, this.barAlways, this.barClose);
     row.append(this.barText, actions);
     shadow.append(style, row);
     doc.documentElement.append(this.bar);
@@ -941,6 +957,8 @@ export class PageOverlay {
 
   private onOriginal: () => void = () => undefined;
   private onAlways: () => void = () => undefined;
+  private onPause: () => void = () => undefined;
+  private onResume: () => void = () => undefined;
   private pagePadding: string | null = null;
 
   private pageShift = 0;
@@ -979,9 +997,16 @@ export class PageOverlay {
     if (view && view.scrollY > 0 && delta !== 0) view.scrollBy?.(0, delta);
   }
 
-  setBarActions(actions: { onOriginal: () => void; onAlways: () => void }): void {
+  setBarActions(actions: {
+    onOriginal: () => void;
+    onAlways: () => void;
+    onPause?: () => void;
+    onResume?: () => void;
+  }): void {
     this.onOriginal = actions.onOriginal;
     this.onAlways = actions.onAlways;
+    if (actions.onPause) this.onPause = actions.onPause;
+    if (actions.onResume) this.onResume = actions.onResume;
   }
 
   setOnBarClose(handler: () => void): void {
@@ -1047,11 +1072,20 @@ export class PageOverlay {
     always: string;
     alwaysEnabled: boolean;
     closable: boolean;
+    pauseResume?: { mode: 'pause' | 'resume'; label: string };
   }): void {
     this.barText.textContent = state.text;
     this.barOriginal.textContent = state.original;
     this.barAlways.textContent = state.always;
     this.barAlways.disabled = !state.alwaysEnabled;
+    if (state.pauseResume) {
+      this.barPauseResume.hidden = false;
+      this.barPauseResume.textContent = state.pauseResume.label;
+      this.barPauseResume.dataset.mode = state.pauseResume.mode;
+    } else {
+      this.barPauseResume.hidden = true;
+      delete this.barPauseResume.dataset.mode;
+    }
     this.barClose.hidden = !state.closable;
     this.bar.hidden = false;
     this.bar.style.display = 'block';

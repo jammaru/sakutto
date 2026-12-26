@@ -73,6 +73,71 @@ test.describe('toolbar popup', () => {
     }
   });
 
+  test('the show original on hover switch saves the preference', async () => {
+    const extension = await loadExtension('en-US');
+    try {
+      await resetExtensionStorage(extension.worker);
+      await installOfficialModel(extension);
+      const page = await extension.context.newPage();
+      await page.goto(`${FIXTURE_ORIGIN}/article.html`);
+      await waitForContentSession(extension.worker, page);
+      const popup = await openPopupFor(extension, page);
+
+      const toggle = popup.locator('[data-sakutto="show-original-on-hover"]');
+      await expect(toggle).not.toBeChecked();
+      await toggle.check();
+      await expect(toggle).toBeChecked();
+      await expect
+        .poll(async () =>
+          extension.worker.evaluate(async () => {
+            const chrome = (
+              globalThis as unknown as {
+                chrome: {
+                  storage: {
+                    local: { get(key: string): Promise<Record<string, unknown>> };
+                  };
+                };
+              }
+            ).chrome;
+            const stored = await chrome.storage.local.get('settings');
+            return (stored.settings as { showOriginalOnHover?: boolean } | undefined)
+              ?.showOriginalOnHover;
+          }),
+        )
+        .toBe(true);
+    } finally {
+      await extension.close();
+    }
+  });
+
+  test('announces a pause instead of reporting that the page is busy translating', async () => {
+    const extension = await loadExtension('en-US');
+    try {
+      await resetExtensionStorage(extension.worker);
+      await installOfficialModel(extension);
+      const page = await extension.context.newPage();
+      await page.goto(`${FIXTURE_ORIGIN}/article.html`);
+      await page.locator('html').evaluate((root) => {
+        root.setAttribute('data-bench-pace', '{"ttfbMs":3000,"msPerChar":0,"deltas":0}');
+      });
+      await waitForContentSession(extension.worker, page);
+      const popup = await openPopupFor(extension, page);
+
+      await popup.getByRole('button', { name: 'Translate this page' }).click();
+      const restore = popup.getByRole('button', { name: 'Restore the original' });
+      const progress = popup.locator('.spoken[aria-live="polite"]');
+      await expect(restore).toHaveAttribute('aria-busy', 'true');
+      await expect(progress).toHaveText(/^Translating \d+ \/ \d+$/u);
+
+      await popup.getByRole('button', { name: 'Pause translation' }).click();
+      await expect(popup.getByRole('button', { name: 'Resume translation' })).toBeVisible();
+      await expect(restore).toHaveAttribute('aria-busy', 'false');
+      await expect(progress).toHaveText(/^Translation paused \d+ \/ \d+$/u);
+    } finally {
+      await extension.close();
+    }
+  });
+
   test('the shortcut list opens in place and hands the focus back', async () => {
     const extension = await loadExtension('en-US');
     try {

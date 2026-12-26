@@ -38,8 +38,10 @@ function stored(overrides: Partial<Settings> = {}): Settings {
     githubCodeCommentsOnly: true,
     translationPopupSize: 100,
     translationPopupWidth: 0,
+    selectionReplace: false,
     imagePopupWidth: 0,
     showPageBar: true,
+    showOriginalOnHover: false,
     plainTextLineBreaks: 'none',
     translationReveal: 'sentence',
     consent: null,
@@ -326,6 +328,38 @@ describe('settings defaults', () => {
         'en-US',
       ).showPageBar,
     ).toBe(true);
+  });
+
+  it('keeps the replace-view hover tooltip off by default and preserves an opt-in', () => {
+    const defaults = normalizeSettings(
+      {
+        schemaVersion: SETTINGS_SCHEMA_VERSION,
+        targetLanguage: 'en',
+      },
+      'en-US',
+    );
+    expect(defaults.showOriginalOnHover).toBe(false);
+    expect(DEFAULT_SETTINGS.showOriginalOnHover).toBe(false);
+    expect(
+      normalizeSettings(
+        {
+          schemaVersion: SETTINGS_SCHEMA_VERSION,
+          targetLanguage: 'en',
+          showOriginalOnHover: true,
+        },
+        'en-US',
+      ).showOriginalOnHover,
+    ).toBe(true);
+    expect(
+      normalizeSettings(
+        {
+          schemaVersion: SETTINGS_SCHEMA_VERSION,
+          targetLanguage: 'en',
+          showOriginalOnHover: 'on',
+        },
+        'en-US',
+      ).showOriginalOnHover,
+    ).toBe(false);
   });
 
   it('defaults the Gmail banner on and keeps an explicit opt-out', () => {

@@ -29,6 +29,13 @@ export default defineConfig({
   modules: ['@wxt-dev/module-svelte'],
   imports: false,
   manifestVersion: 3,
+  zip: {
+    // Firefox source archives for AMO are built by `scripts/amo-source-package.ts`
+    // (`sakutto-firefox-sources.zip`), which includes `vendor/wllama/.checkout` and
+    // skips build artifacts/noise. WXT's auto-generated sources zip duplicates it
+    // with unfiltered files and adds ~15-20s to every Firefox zip.
+    zipSources: false,
+  },
   vite: () => ({
     // Vite picks the order of the injected <link rel="stylesheet"> tags per HTML entry from a
     // cache shared across entries and filled by whichever entry finishes transforming first,

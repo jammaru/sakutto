@@ -1,5 +1,7 @@
 import { OCR_CHARSET } from '@sakutto/models';
 import { createWebOcr } from '@sakutto/ocr/web';
+import { OcrHost } from '@/engine/ocr/host';
+import { MemoryFileStore } from './support/fakes';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 interface CreateOcrOptions {
@@ -173,6 +175,55 @@ describe('WarpOCR web runtime', () => {
     });
     expect(output.regions[1]).toMatchObject({ text: 'world', symbolScores: [] });
     await ocr.release();
+  });
+
+  it('disposes a cancelled cold start exactly once without releasing its replacement', async () => {
+    const started = Promise.withResolvers<void>();
+    const loading = Promise.withResolvers<typeof engine>();
+    createOcrMock.mockImplementationOnce(() => {
+      started.resolve();
+      return loading.promise;
+    });
+    const late = { ...engine, dispose: vi.fn() };
+    recognizeImageData.mockResolvedValue({ regions: [] });
+    const host = new OcrHost({
+      createAssetStore: async () => new MemoryFileStore(),
+      createRuntime: async (_, tier, signal) =>
+        createWebOcr({ assets: assets(), tier, dictionary: DICTIONARY, signal }),
+    });
+    const image = { data: new Uint8ClampedArray(16), width: 2, height: 2 };
+    const cancelled = host.recognize('first', 'standard', image);
+    await started.promise;
+    host.cancel('first');
+    await expect(cancelled).rejects.toMatchObject({ code: 'aborted' });
+    await expect(host.recognize('retry', 'standard', image)).resolves.toMatchObject({ text: '' });
+    loading.resolve(late);
+    await vi.waitFor(() => expect(late.dispose).toHaveBeenCalledOnce());
+    expect(dispose).not.toHaveBeenCalled();
+    await host.recognize('again', 'standard', image);
+    expect(createOcrMock).toHaveBeenCalledTimes(2);
+    await host.delete('standard');
+    expect(late.dispose).toHaveBeenCalledOnce();
+    expect(dispose).toHaveBeenCalledOnce();
+  });
+
+  it('keeps the cancellation error if late disposal throws', async () => {
+    const controller = new AbortController();
+    createOcrMock.mockImplementationOnce(() => {
+      controller.abort();
+      return engine;
+    });
+    dispose.mockImplementationOnce(() => {
+      throw new Error('GPU no longer available');
+    });
+    await expect(
+      createWebOcr({
+        assets: assets(),
+        dictionary: DICTIONARY,
+        signal: controller.signal,
+      }),
+    ).rejects.toMatchObject({ code: 'aborted' });
+    expect(dispose).toHaveBeenCalledOnce();
   });
 
   it('disposes the WarpOCR engine on release', async () => {

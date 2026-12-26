@@ -352,6 +352,9 @@ function overlayLabels(): OverlayLabels {
     folderPermission: t('modelFolderPermissionPage'),
     folderEnableTitle: t('modelFolderEnableOneClick'),
     barAlwaysOn: t('pageAlwaysOn'),
+    barPause: t('pagePauseTranslation'),
+    barResume: t('pageResumeTranslation'),
+    barPaused: (done, total) => t('pagePausedProgress', [String(done), String(total)]),
   };
 }
 
@@ -967,7 +970,7 @@ export function contentMain(): void {
     }
     if (command === 'selection' && selection) {
       // The menu may have collapsed the document selection while the arm round-trip ran.
-      session.translateSelection(selection.text, selection.rect);
+      session.translateSelection(selection.text, selection.rect, true, selection.range);
       return session.state();
     }
     await session.handle(command);

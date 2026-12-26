@@ -80,6 +80,56 @@ describe('LazyInBrowserEngine', () => {
     loaded.resolve({ runtime: new FakeRuntime(() => 'x'), selection: SELECTION });
   });
 
+  it('does not attach an immediate retry to a load abandoned by its last caller', async () => {
+    const first = deferred<never>();
+    const loadRuntime = vi
+      .fn()
+      .mockReturnValueOnce(first.promise)
+      .mockResolvedValueOnce({
+        runtime: new FakeRuntime(() => '新しい'),
+        selection: SELECTION,
+      });
+    const lazy = new LazyInBrowserEngine({ loadRuntime });
+    const controller = new AbortController();
+    const segment = [{ id: 'a', text: 'Hello.' }];
+    const pending = collectChunks(lazy.translate(segment, options(controller.signal)));
+    await flushTasks();
+    controller.abort();
+    await expect(pending).rejects.toMatchObject({ code: 'aborted' });
+
+    const retry = collectChunks(lazy.translate(segment, options()));
+    first.reject(abortError());
+    const chunks = await retry;
+    expect(chunks.at(-1)).toMatchObject({ final: '新しい' });
+    expect(loadRuntime).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not count an old generation as a waiter for a retry', async () => {
+    const stale = deferred<never>();
+    const next = deferred<never>();
+    const signals: AbortSignal[] = [];
+    const engine = new LazyInBrowserEngine({
+      loadRuntime: async (signal) => {
+        signals.push(signal);
+        return signals.length === 1 ? stale.promise : next.promise;
+      },
+    });
+    const input = [{ id: 'a', text: 'Hello.' }];
+    const first = collectChunks(engine.translate(input, options()));
+    await flushTasks();
+    engine.reset();
+    const controller = new AbortController();
+    const second = collectChunks(engine.translate(input, options(controller.signal)));
+    await flushTasks();
+    controller.abort();
+    await expect(second).rejects.toMatchObject({ code: 'aborted' });
+    const aborted = signals.map((signal) => signal.aborted);
+    stale.reject(abortError());
+    next.reject(abortError());
+    await expect(first).rejects.toMatchObject({ code: 'aborted' });
+    expect(aborted).toEqual([true, true]);
+  });
+
   it('does not adopt a load that finishes after reset', async () => {
     const stale = deferred<{ runtime: FakeRuntime; selection: BackendSelection }>();
     const firstRuntime = new FakeRuntime(() => '古い');

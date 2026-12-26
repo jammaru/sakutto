@@ -1,7 +1,6 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte';
   import { browser } from 'wxt/browser';
-  import { ocrReadyToRetry } from '@/background/ocr-readiness';
   import { DEFAULT_MODEL_ID } from '@sakutto/models/catalog';
   import { encodeOcrImage } from '@/engine/ocr/codec';
   import { abortError } from '@sakutto/core/engine/errors';
@@ -11,7 +10,7 @@
   import { buildTranslatedPdf, translatedPdfName } from '@/pdf/export';
   import { OcrUserMessageError } from '@/pdf/ocr';
   import { PdfOcrModelMissingError, PdfReader, type ReaderProgress } from '@/pdf/reader';
-  import { pdfConcurrencyFor } from '@/pdf/session';
+  import { pdfReaderConcurrencyFor, pdfReaderPageLookaheadFor } from '@/pdf/session';
   import { pdfStatusKind } from '@/pdf/status';
   import { hasLicenseConsent } from '@/shared/agreement';
   import { currentUiLanguage, t } from '@/shared/i18n';
@@ -23,6 +22,7 @@
     requestEngineWarm,
     requestModelDownload,
     requestOcrDownload,
+    requestOcrInspect,
     requestOcrRecognizeDetailed,
   } from '@/shared/messages';
   import { MAX_PDF_BYTES, PDF_ID_PARAM } from '@/shared/pdf';
@@ -307,14 +307,21 @@
     root.replaceChildren();
     const ocrTier = ocrTierOf(settings?.selectedOcrTier);
 
+    const concurrency = pdfReaderConcurrencyFor(
+      engineTier,
+      engineSource,
+      settings?.localServerParallel,
+    );
     reader = new PdfReader(root, geometries, {
       document: document_,
       initiallyVisible: !document.hidden,
       engine: readerEngine,
+      toolbar: document.querySelector<HTMLElement>('.toolbar'),
       targetLanguage,
       form: settings?.form ?? 'polite',
       ops,
-      ...(engineTier !== null ? { concurrency: pdfConcurrencyFor(engineTier, engineSource) } : {}),
+      ...(concurrency !== undefined ? { concurrency } : {}),
+      pageLookahead: pdfReaderPageLookaheadFor(engineTier, engineSource),
       ...(settings && settings.glossary.length > 0 ? { glossary: settings.glossary } : {}),
       labels: {
         translate: t('translateThisPage'),
@@ -344,6 +351,7 @@
       },
       ocr: {
         tier: ocrTier,
+        inspect: requestOcrInspect,
         recognize: async (image, signal) => {
           const tier = ocrTierOf(settings?.selectedOcrTier);
           const outcome = await requestOcrRecognizeDetailed(tier, encodeOcrImage(image), signal);
@@ -469,12 +477,7 @@
 
     const onMessage = (message: unknown) => {
       if (isOcrProgressMessage(message)) {
-        // Pages waiting on a bundle show the same progress the settings page does. `ready` is
-        // when a finished download first makes recognition possible; waiting only for `loaded`
-        // left pages that failed while the bundle was missing stuck untranslated whenever no
-        // recognition ran to warm the runtime afterwards.
         reader?.updateOcrDownload(message.status);
-        if (ocrReadyToRetry(message.status)) reader?.retryOcr();
         return;
       }
       if (!isModelProgressMessage(message)) return;

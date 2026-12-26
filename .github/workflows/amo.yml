@@ -39,7 +39,7 @@ jobs:
       contents: read
       actions: write
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/package-extension
         with:
           target: firefox
@@ -53,20 +53,20 @@ jobs:
       contents: read
       actions: read
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: pnpm/action-setup@v6
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           version: 12.15.0
 
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           cache: pnpm
 
       - run: pnpm install --frozen-lockfile
 
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: firefox-mv3-zip
           path: store-zip
@@ -84,7 +84,10 @@ jobs:
           for zip in "${zips[@]}"; do
             cp -- "${zip}" dist-zip/
           done
-          source_zip=$(find dist-zip -type f -name '*sources*' | sort | head -n 1)
+          source_zip=$(find dist-zip -type f -name 'sakutto-firefox-sources.zip' | head -n 1)
+          if [ -z "${source_zip}" ]; then
+            source_zip=$(find dist-zip -type f -name '*sources*' | sort | head -n 1)
+          fi
           ext_zip=$(find dist-zip -type f -name '*.zip' ! -name '*sources*' | sort | head -n 1)
           if [ -z "${ext_zip}" ]; then
             echo "the Firefox extension zip is missing" >&2
