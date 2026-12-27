@@ -9126,6 +9126,53 @@ describe('the lang of a translated block', () => {
     expect(post.lang).toBe('ko');
   });
 
+  it.each(['fr', '', null])('keeps a page edit to lang (%j) through streaming', async (lang) => {
+    document.body.innerHTML = loggedIn;
+    const partial = Promise.withResolvers<void>();
+    const final = Promise.withResolvers<void>();
+    const session = start(
+      document,
+      engineOf(async function* (segments) {
+        for (const segment of segments) {
+          yield { id: segment.id, textDelta: '今日は', engine: 'plamo' as const };
+          await partial.promise;
+          yield { id: segment.id, textDelta: 'いい天気', engine: 'plamo' as const };
+          await final.promise;
+          yield { id: segment.id, final: japanese, engine: 'plamo' as const };
+        }
+      }),
+      { reveal: 'stream' },
+    );
+    const post = document.getElementById('post') as HTMLElement;
+
+    try {
+      await session.translate();
+      await vi.waitFor(() => expect(post.textContent).toBe('今日は'));
+      expect(post.lang).toBe('ja');
+
+      if (lang === null) post.removeAttribute('lang');
+      else post.setAttribute('lang', lang);
+      partial.resolve();
+
+      await vi.waitFor(() => expect(post.textContent).toBe('今日はいい天気'));
+      expect(post.getAttribute('lang')).toBe(lang);
+      expect(post.hasAttribute('data-sakutto-source-lang')).toBe(false);
+      expect(post.hasAttribute('data-sakutto-target-lang')).toBe(false);
+
+      final.resolve();
+      await session.whenIdle();
+      await vi.waitFor(() => expect(post.textContent).toBe(japanese));
+      expect(post.getAttribute('lang')).toBe(lang);
+
+      session.restore();
+      expect(post.textContent).toBe(korean);
+      expect(post.getAttribute('lang')).toBe(lang);
+    } finally {
+      partial.resolve();
+      final.resolve();
+    }
+  });
+
   it('applies to any replaced block that declares its own language', async () => {
     const { session, post } = await translated(`<p id="post" lang="ko">${korean}</p>`);
     expect(post.lang).toBe('ja');
