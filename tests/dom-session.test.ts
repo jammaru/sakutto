@@ -8997,3 +8997,154 @@ describe('read-only Slate/Plate article bodies', () => {
     );
   });
 });
+
+describe('the lang of a translated block', () => {
+  const korean = '오늘 날씨가 좋습니다. 내일도 맑으면 좋겠습니다.';
+  const japanese = '今日はいい天気です。明日も晴れるといいですね。';
+  const loggedIn =
+    '<article><div id="post" data-testid="tweetText" lang="ko" dir="auto">' +
+    `<span>${korean}</span></div></article>`;
+  const guest =
+    '<article><div id="post" lang="ko" dir="auto" class="whitespace-pre-wrap">' +
+    `<span>${korean}</span></div></article>`;
+
+  async function translated(
+    html: string,
+    overrides: Partial<SessionPreferences> = {},
+  ): Promise<{ session: PageSession; post: HTMLElement; seen: string[] }> {
+    document.documentElement.lang = 'ja';
+    document.body.innerHTML = html;
+    const seen: string[] = [];
+    const session = start(
+      document,
+      immediate((source) => {
+        seen.push(source);
+        return japanese;
+      }),
+      overrides,
+    );
+    await session.translate();
+    await session.whenIdle();
+    return { session, post: document.getElementById('post') as HTMLElement, seen };
+  }
+
+  const line = (post: HTMLElement): HTMLElement | null => post.querySelector('sakutto-line');
+
+  it.each([
+    ['logged-in', loggedIn],
+    ['guest', guest],
+  ])('keeps a short %s X post beside its translation', async (_name, html) => {
+    const { post } = await translated(html, { display: 'bilingual' });
+
+    expect(post.querySelector('span')?.textContent).toBe(korean);
+    expect(post.lang).toBe('ko');
+    expect(line(post)?.textContent).toBe(japanese);
+    expect(line(post)?.lang).toBe('ja');
+  });
+
+  it.each(['stream', 'smooth', 'sentence'] as const)(
+    'declares the target on a replaced post with %s reveal and restores it',
+    async (reveal) => {
+      const { session, post } = await translated(loggedIn, { reveal });
+      await vi.waitFor(() => expect(post.textContent).toBe(japanese));
+      expect(post.lang).toBe('ja');
+
+      session.restore();
+
+      expect(post.textContent).toBe(korean);
+      expect(post.lang).toBe('ko');
+      expect(post.getAttributeNames().filter((name) => name.startsWith('data-sakutto'))).toEqual(
+        [],
+      );
+    },
+  );
+
+  it('follows the display mode back and forth', async () => {
+    const { session, post } = await translated(loggedIn);
+
+    await session.toggleDisplay();
+    expect(post.lang).toBe('ko');
+    expect(line(post)?.lang).toBe('ja');
+
+    await session.toggleDisplay();
+    expect(post.lang).toBe('ja');
+    expect(line(post)).toBeNull();
+
+    session.restore();
+    expect(post.lang).toBe('ko');
+  });
+
+  it('leaves a lang the page changed after the translation', async () => {
+    const { session, post } = await translated(loggedIn);
+
+    post.lang = 'fr';
+    session.restore();
+
+    expect(post.lang).toBe('fr');
+  });
+
+  it('reads the new text of a replaced post under its own source language', async () => {
+    const { session, post, seen } = await translated(loggedIn);
+    const next = '새로운 게시물입니다. 다시 번역해야 합니다.';
+
+    (post.querySelector('span') as HTMLElement).textContent = next;
+
+    await vi.waitFor(() => expect(seen).toContain(next));
+    await session.whenIdle();
+    await vi.waitFor(() => expect(post.textContent).toBe(japanese));
+    expect(post.lang).toBe('ja');
+    session.restore();
+    expect(post.lang).toBe('ko');
+  });
+
+  it('declares the target while the answer is still streaming', async () => {
+    document.body.innerHTML = loggedIn;
+    let release = (): void => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const session = start(
+      document,
+      engineOf(async function* (segments) {
+        for (const segment of segments) {
+          yield { id: segment.id, textDelta: '今日は', engine: 'plamo' as const };
+          await held;
+          yield { id: segment.id, final: japanese, engine: 'plamo' as const };
+        }
+      }),
+      { reveal: 'stream' },
+    );
+    const post = document.getElementById('post') as HTMLElement;
+
+    await session.translate();
+    await vi.waitFor(() => expect(post.textContent).toBe('今日は'));
+    expect(post.lang).toBe('ja');
+
+    release();
+    await session.whenIdle();
+    session.restore();
+    expect(post.lang).toBe('ko');
+  });
+
+  it('applies to any replaced block that declares its own language', async () => {
+    const { session, post } = await translated(`<p id="post" lang="ko">${korean}</p>`);
+    expect(post.lang).toBe('ja');
+    session.restore();
+    expect(post.lang).toBe('ko');
+  });
+
+  it('adds no lang to a block that declares none', async () => {
+    const { post } = await translated(`<p id="post">${korean}</p>`);
+    expect(post.textContent).toBe(japanese);
+    expect(post.hasAttribute('lang')).toBe(false);
+  });
+
+  it('still replaces a short label outside an X post in bilingual mode', async () => {
+    const { post } = await translated(`<div id="post" lang="ko">${korean}</div>`, {
+      display: 'bilingual',
+    });
+    expect(line(post)).toBeNull();
+    expect(post.textContent).toBe(japanese);
+    expect(post.lang).toBe('ja');
+  });
+});

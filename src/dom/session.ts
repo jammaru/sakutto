@@ -78,6 +78,7 @@ import {
   SELECTION_REPLACE_ATTR,
   type RepeatedRowCache,
 } from './blocks';
+import { restoreBlockLanguage, setBlockLanguage } from './block-lang';
 import { githubCommentForBlock, isGitHubCodeFileView, previousCodeRow } from './github-code';
 import type { OverlayLabels } from './overlay';
 import { PageOverlay, PAGE_STYLE_ELEMENT_ID } from './overlay';
@@ -121,7 +122,7 @@ import {
 } from './segment';
 import { REVEAL_STREAM_AFTER_MS, Revealer, type RevealKind } from './reveal';
 import type { SiteAuto, SiteRule } from './sites';
-import { shouldPreserveNewlines } from './x-post';
+import { isXPostText, shouldPreserveNewlines } from './x-post';
 
 /** The engine packs by the same rule, so a request the page packs is not split up again. */
 const PACK_TOKEN_LIMIT = DEFAULT_BATCHING.maxBatchTokens;
@@ -3726,6 +3727,9 @@ export class PageSession {
       model.block.setAttribute('data-sakutto-id', item.id);
       if (item.engine) model.block.setAttribute('data-sakutto-engine', item.engine);
 
+      if (bilingual) restoreBlockLanguage(model.block);
+      else setBlockLanguage(model.block, this.prefs.targetLanguage);
+
       if (bilingual) {
         // A pre-wrap body is translated one source line per request. Keep each answer
         // on its own line while the rest are still decoding, including sentence-mode
@@ -3859,6 +3863,7 @@ export class PageSession {
     if (!model) return;
     this.editDom(() => {
       removeTranslationUi(model.block);
+      restoreBlockLanguage(model.block);
       for (const node of item.created) node.remove();
       item.created.length = 0;
       for (const slot of allSlots(model)) {
@@ -3982,6 +3987,7 @@ export class PageSession {
     const model = item.model;
     if (!model) return;
     this.editDom(() => {
+      restoreBlockLanguage(model.block);
       for (const slot of allSlots(model)) {
         const painted = this.expected.get(slot.node);
         const current = slot.node.nodeValue ?? '';
@@ -4736,6 +4742,7 @@ export class PageSession {
       this.shown.delete(block);
       this.editDom(() => {
         removeTranslationUi(block);
+        restoreBlockLanguage(block);
         block.removeAttribute('data-sakutto-pending');
         block.removeAttribute('data-sakutto-engine');
         block.removeAttribute('data-sakutto-id');
@@ -4857,7 +4864,9 @@ export class PageSession {
 
   private keepsOriginalVisible(item: Live): boolean {
     const block = item.model?.block;
-    return item.kind === 'prose' && !item.heading && block !== undefined && isBodyCopy(block);
+    if (block === undefined || item.heading || !isBodyCopy(block)) return false;
+    // A short X post ranks with the UI in the queue, but it is still copy the reader reads.
+    return item.kind === 'prose' || isXPostText(block);
   }
 
   private bindPointerRoot(root: Document | ShadowRoot): void {
