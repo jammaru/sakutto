@@ -8,11 +8,11 @@ rendering.
 
 ## Requirements
 
-Node.js 22.23+ (Node 24 recommended) and npm. The Cloudflare CLI (`cf`) and
-the Cloudflare Vite plugin are pinned development dependencies; no global
-install and no Wrangler configuration are needed. The plugin emits Cloudflare
-Build Output from the static Astro build, which is what `cf build` and `cf
-deploy --dry-run` validate.
+Node.js 22.23+ (Node 24 recommended) and npm. The Cloudflare CLI (`cf`) is a
+pinned development dependency; no global install and no Wrangler configuration
+are needed. `astro build` writes the static site to `dist/`, and `cf build`
+and `cf deploy` package that directory as the assets-only Worker Build Output
+in `.cloudflare/output/`.
 
 ## Commands
 
@@ -23,6 +23,7 @@ npm run dev        # astro dev on 127.0.0.1
 npm run build      # refresh social stats, then astro build into dist/
 npm run preview    # cf dev (local preview of the built project)
 npm run check      # astro check
+npm run test:cloudflare  # verify .cloudflare output after cf build/deploy
 npm run optimize-media  # regenerate compressed/responsive public/ media
 npm run deploy     # cf deploy (real deploy; do not run casually)
 ```
@@ -32,7 +33,9 @@ For a credential-free validation run, use offline stats and a dry run:
 ```sh
 SAKUTTO_STATS_OFFLINE=1 npm run build
 npx cf build
+npm run test:cloudflare
 npx cf deploy --dry-run
+npm run test:cloudflare
 ```
 
 `cf deploy --dry-run` builds and validates the assets-only Worker without
@@ -96,5 +99,7 @@ outside the scope of this README and must be performed deliberately with
 `npm run deploy`.
 
 `astro.config.mjs` pins the local tsconfig for Vite so a nested checkout does
-not resolve a tsconfig from the repository above `site/`. Static assets are
-served from the client build output; there is no Worker entrypoint and no SSR.
+not resolve a tsconfig from the repository above `site/`. Astro writes the
+static site to `dist/`; `cf build` and `cf deploy` copy it into the
+assets-only Build Output under `.cloudflare/output/`. There is no Worker
+entrypoint and no SSR.

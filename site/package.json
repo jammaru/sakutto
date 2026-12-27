@@ -14,7 +14,8 @@
     "optimize-media": "node scripts/optimize-media.mjs",
     "deploy": "cf deploy",
     "check": "astro check",
-    "test": "node scripts/check-metadata.mjs"
+    "test": "node scripts/check-metadata.mjs",
+    "test:cloudflare": "node scripts/check-cloudflare-output.mjs"
   },
   "dependencies": {
     "@astrojs/starlight": "^0.43.4",
@@ -33,7 +34,6 @@
   },
   "devDependencies": {
     "@astrojs/check": "^0.9.10",
-    "@cloudflare/vite-plugin": "^2.2.3",
     "@types/node": "^26.6.12",
     "cf": "1.3.0",
     "sharp": "^0.35.6",

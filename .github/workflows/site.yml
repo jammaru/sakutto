@@ -45,6 +45,14 @@ jobs:
         working-directory: site
         run: npx cf build
 
+      - name: Verify Cloudflare build assets
+        working-directory: site
+        run: npm run test:cloudflare
+
       - name: Validate deploy without credentials
         working-directory: site
         run: npx cf deploy --dry-run
+
+      - name: Verify deploy dry-run assets
+        working-directory: site
+        run: npm run test:cloudflare

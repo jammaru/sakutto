@@ -3,19 +3,19 @@ import { readFile } from 'node:fs/promises';
 const origin = 'https://sakutto.jammaru.com';
 const pages = [
   {
-    file: '.cloudflare/output/v1/workers/default/assets/index.html',
+    file: 'dist/index.html',
     canonical: `${origin}/`,
     hreflang: { ja: `${origin}/`, en: `${origin}/en/`, 'x-default': `${origin}/` },
     ogImage: `${origin}/og-ja.jpg`,
   },
   {
-    file: '.cloudflare/output/v1/workers/default/assets/en/index.html',
+    file: 'dist/en/index.html',
     canonical: `${origin}/en/`,
     hreflang: { ja: `${origin}/`, en: `${origin}/en/`, 'x-default': `${origin}/` },
     ogImage: `${origin}/og-en.jpg`,
   },
   {
-    file: '.cloudflare/output/v1/workers/default/assets/privacy/index.html',
+    file: 'dist/privacy/index.html',
     canonical: `${origin}/privacy/`,
     hreflang: {
       ja: `${origin}/privacy/`,
@@ -25,7 +25,7 @@ const pages = [
     ogImage: `${origin}/og-ja.jpg`,
   },
   {
-    file: '.cloudflare/output/v1/workers/default/assets/en/privacy/index.html',
+    file: 'dist/en/privacy/index.html',
     canonical: `${origin}/en/privacy/`,
     hreflang: {
       ja: `${origin}/privacy/`,
@@ -112,7 +112,7 @@ const docsOgTags = [
 
 for (const localePath of ['', 'en/']) {
   for (const page of docsPages) {
-    const file = `.cloudflare/output/v1/workers/default/assets/${localePath}${page}/index.html`;
+    const file = `dist/${localePath}${page}/index.html`;
     const html = await readFile(new URL(`../${file}`, import.meta.url), 'utf8');
     for (const [attributeName, name, expected] of docsOgTags) {
       const actual = metaContent(html, attributeName, name);

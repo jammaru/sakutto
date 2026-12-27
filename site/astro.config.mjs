@@ -1,5 +1,4 @@
 import { fileURLToPath } from "node:url";
-import { cloudflare } from "@cloudflare/vite-plugin";
 import starlight from "@astrojs/starlight";
 import { defineConfig } from "astro/config";
 
@@ -80,7 +79,6 @@ export default defineConfig({
   ],
   vite: {
     plugins: [
-      cloudflare(),
       {
         name: "sakutto-pin-tsconfig",
         configResolved(config) {
