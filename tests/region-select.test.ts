@@ -91,6 +91,30 @@ describe('screen region selector', () => {
     await expect(selection.result).resolves.toBeNull();
   });
 
+  it.each(['blur', 'resize'])('cancels an active drag on window %s', async (type) => {
+    const add = vi.spyOn(window, 'addEventListener');
+    const remove = vi.spyOn(window, 'removeEventListener');
+    const { selection, host, pointer } = open();
+    try {
+      pointer('pointerdown', 20, 20);
+      pointer('pointermove', 60, 60);
+      window.dispatchEvent(new Event(type));
+      pointer('pointerup', 70, 70);
+
+      await expect(selection.result).resolves.toBeNull();
+      expect(host.isConnected).toBe(false);
+      for (const event of ['blur', 'resize']) {
+        const listener = add.mock.calls.find(([name]) => name === event)?.[1];
+        expect(listener).toBeTypeOf('function');
+        expect(remove).toHaveBeenCalledWith(event, listener);
+      }
+    } finally {
+      selection.cancel();
+      add.mockRestore();
+      remove.mockRestore();
+    }
+  });
+
   it('clamps a drag that leaves the viewport', () => {
     expect(dragRect({ x: 90, y: 70 }, { x: -20, y: 500 }, { width: 100, height: 200 })).toEqual({
       x: 0,
@@ -161,6 +185,34 @@ describe('appendOnTop', () => {
     host.remove();
     viewer.remove();
     video.remove();
+  });
+
+  it('prefers the modal containing focus over a later modal in DOM order', () => {
+    const focused = document.createElement('dialog');
+    const later = document.createElement('dialog');
+    const button = document.createElement('button');
+    focused.append(button);
+    document.body.append(focused, later);
+    focused.showModal();
+    later.showModal();
+    button.focus();
+    vi.spyOn(button, 'closest').mockImplementation((selector) =>
+      selector === 'dialog:modal' ? focused : null,
+    );
+    vi.spyOn(document, 'querySelectorAll').mockReturnValue([
+      focused,
+      later,
+    ] as unknown as NodeListOf<Element>);
+    const host = document.createElement('div');
+
+    try {
+      expect(document.activeElement).toBe(button);
+      appendOnTop(document, host);
+      expect(host.parentElement).toBe(focused);
+    } finally {
+      focused.remove();
+      later.remove();
+    }
   });
 
   it('uses the document element when there is no modal dialog', () => {

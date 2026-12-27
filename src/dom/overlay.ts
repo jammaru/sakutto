@@ -546,7 +546,9 @@ export function attachUiShadow(host: HTMLElement): ShadowRoot {
 export function appendOnTop(doc: Document, host: HTMLElement): void {
   let modal: Element | undefined;
   try {
-    modal = Array.from(doc.querySelectorAll('dialog:modal')).at(-1);
+    modal =
+      doc.activeElement?.closest('dialog:modal') ??
+      Array.from(doc.querySelectorAll('dialog:modal')).at(-1);
   } catch {
     // A DOM without the `:modal` selector has no modal dialog to sit inside.
   }

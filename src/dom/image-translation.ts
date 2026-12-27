@@ -310,18 +310,16 @@ function requestOpenSetup(): void {
  */
 function regionCaptureGeometry(rect: ImageCaptureRect): ImageCaptureGeometry {
   const visual = window.visualViewport;
-  const scale = visual?.scale ?? 1;
-  if (!visual || scale === 1) {
-    return { rect, viewportWidth: window.innerWidth, viewportHeight: window.innerHeight };
-  }
+  const viewportWidth = visual?.width ?? window.innerWidth;
+  const viewportHeight = visual?.height ?? window.innerHeight;
   return {
-    rect: {
-      ...rect,
-      x: Math.max(0, rect.x - visual.offsetLeft),
-      y: Math.max(0, rect.y - visual.offsetTop),
-    },
-    viewportWidth: window.innerWidth / scale,
-    viewportHeight: window.innerHeight / scale,
+    rect: visibleImageRect(
+      { ...rect, x: rect.x - (visual?.offsetLeft ?? 0), y: rect.y - (visual?.offsetTop ?? 0) },
+      viewportWidth,
+      viewportHeight,
+    ),
+    viewportWidth,
+    viewportHeight,
   };
 }
 
@@ -446,7 +444,8 @@ export class ImageTranslationController {
     await nextFrame();
     await nextFrame();
     if (generation !== this.generation) return;
-    const pixels = await this.capturePixels(regionCaptureGeometry(rect)).catch(() => null);
+    const geometry = regionCaptureGeometry(rect);
+    const pixels = geometry.rect ? await this.capturePixels(geometry).catch(() => null) : null;
     if (generation !== this.generation) return;
     await this.start(pixels, anchor);
   }

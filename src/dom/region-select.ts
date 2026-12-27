@@ -73,10 +73,13 @@ export function selectRegion(doc: Document, hint: string): RegionSelection {
     if (done) return;
     done = true;
     view.removeEventListener('keydown', onKeyDown, true);
+    view.removeEventListener('blur', cancel);
+    view.removeEventListener('resize', cancel);
     host.remove();
     if (previousFocus instanceof HTMLElement) previousFocus.focus({ preventScroll: true });
     settle(rect);
   };
+  const cancel = (): void => finish(null);
   const rectTo = (event: PointerEvent, from: { x: number; y: number }): ImageCaptureRect =>
     dragRect(
       from,
@@ -133,9 +136,11 @@ export function selectRegion(doc: Document, hint: string): RegionSelection {
   });
   layer.addEventListener('wheel', (event) => event.preventDefault(), { passive: false });
   view.addEventListener('keydown', onKeyDown, true);
+  view.addEventListener('blur', cancel);
+  view.addEventListener('resize', cancel);
 
   appendOnTop(doc, host);
   layer.focus({ preventScroll: true });
 
-  return { result, cancel: () => finish(null) };
+  return { result, cancel };
 }

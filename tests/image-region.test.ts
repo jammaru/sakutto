@@ -240,7 +240,12 @@ describe('ImageTranslationController screen region', () => {
   it('maps the selection into the screenshot under pinch zoom', async () => {
     stubCanvas();
     fakeScreenshot();
-    vi.stubGlobal('visualViewport', { scale: 2, offsetLeft: 4, offsetTop: 6 });
+    vi.stubGlobal('visualViewport', {
+      width: window.innerWidth / 2,
+      height: window.innerHeight / 2,
+      offsetLeft: 4,
+      offsetTop: 6,
+    });
     const { controller, recognize } = regionController(async () => 'data:image/png;base64,cG5n');
     await controller.startRegion(rect);
 
@@ -250,6 +255,42 @@ describe('ImageTranslationController screen region', () => {
     });
     // The fake screenshot is twice the window, and the zoomed view shows half of it.
     expect(recognize.mock.calls[0]?.[0]).toMatchObject({ width: 800, height: 400 });
+    controller.close();
+  });
+
+  it('clips to the actual panned visual viewport and scales to the bitmap', async () => {
+    stubCanvas();
+    fakeScreenshot();
+    vi.stubGlobal('visualViewport', {
+      width: window.innerWidth / 4,
+      height: window.innerHeight / 4,
+      scale: 2,
+      offsetLeft: 50,
+      offsetTop: 60,
+    });
+    const { controller, recognize } = regionController(async () => 'data:image/png;base64,cG5n');
+    await controller.startRegion({ x: 10, y: 100, width: 500, height: 500 });
+
+    const height = window.innerHeight / 4 - 40;
+    expect(extension.sendMessage).toHaveBeenCalledWith({
+      type: 'image:capture',
+      rect: { x: 0, y: 40, width: window.innerWidth / 4, height },
+    });
+    expect(recognize.mock.calls[0]?.[0]).toMatchObject({
+      width: window.innerWidth * 2,
+      height: height * 8,
+    });
+    controller.close();
+  });
+
+  it('does not capture when the selection is fully outside the visual viewport', async () => {
+    vi.stubGlobal('visualViewport', { width: 300, height: 200, offsetLeft: 300, offsetTop: 0 });
+    const { controller, recognize, sendMessage, body } = regionController(async () => null);
+    await controller.startRegion(rect);
+
+    expect(sendMessage).not.toHaveBeenCalled();
+    expect(recognize).not.toHaveBeenCalled();
+    expect(body()).toBe('Capture failed');
     controller.close();
   });
 
