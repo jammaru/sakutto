@@ -1328,10 +1328,6 @@
       </div>
     {/if}
   {/if}
-
-  <footer class="footer">
-    <p class="notice">{t('unofficialNotice')}</p>
-  </footer>
 </main>
 
 <style>
@@ -1873,10 +1869,6 @@
 
   .shortcut-error {
     justify-self: end;
-  }
-
-  .notice {
-    white-space: pre-line;
   }
 
   @media (prefers-reduced-motion: reduce) {

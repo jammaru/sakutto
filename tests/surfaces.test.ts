@@ -931,6 +931,15 @@ describe('offscreen debug profile wiring', () => {
   });
 });
 
+describe('unofficial notice surfaces', () => {
+  it('omits the unofficial notice from the toolbar popup but keeps it on settings', () => {
+    expect(popup).not.toContain('unofficialNotice');
+    expect(source('entrypoints/options/App.svelte')).toContain('unofficialNotice');
+    expect(onboarding).toContain('unofficialNotice');
+    expect(typed).toContain('unofficialNotice');
+  });
+});
+
 describe('screen region translation from the popup', () => {
   it('closes the popup only after the page accepted the selector', () => {
     expect(popup).toContain('data-sakutto="popup-translate-region"');
