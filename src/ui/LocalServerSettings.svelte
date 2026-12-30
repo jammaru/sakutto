@@ -520,7 +520,7 @@
     margin: 0;
   }
 
-  .local-server > .error {
+  .engine-choice > .error {
     margin: 0 20px 12px;
   }
 </style>
