@@ -461,9 +461,9 @@ describe('displayShortcut', () => {
   });
 
   it('leaves the spelling a Windows or Linux Chrome reports alone', () => {
-    expect(displayShortcut('Alt+A')).toBe('Alt+A');
-    expect(displayShortcut('Ctrl+Shift+5')).toBe('Ctrl+Shift+5');
-    expect(displayShortcut('')).toBe('');
+    expect(displayShortcut('Alt+A', { mac: false })).toBe('Alt+A');
+    expect(displayShortcut('Ctrl+Shift+5', { mac: false })).toBe('Ctrl+Shift+5');
+    expect(displayShortcut('', { mac: false })).toBe('');
   });
 
   it('names Mac Alt defaults as Option', () => {
