@@ -10,7 +10,7 @@
   let { leadKey, sizeLabel, compact = false }: Props = $props();
 </script>
 
-<div class="benefits" class:compact>
+<div class={['benefits', { compact }]}>
   <p>{t(leadKey)}</p>
   <ul>
     <li>{t('modelFolderBenefitShare')}</li>

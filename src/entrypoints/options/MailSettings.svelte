@@ -92,8 +92,9 @@
 
   {#if settings.gmailTranslateBanner}
     {#each lists as list (list.kind)}
-      {@const languages =
-        list.kind === 'auto' ? settings.gmailAutoTranslateLangs : settings.gmailNeverTranslateLangs}
+      {const languages = $derived(
+        list.kind === 'auto' ? settings.gmailAutoTranslateLangs : settings.gmailNeverTranslateLangs,
+      )}
       {#if languages.length > 0}
         <div class="setting sub" data-sakutto={list.attr}>
           <div class="setting-text">

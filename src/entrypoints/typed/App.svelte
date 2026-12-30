@@ -523,7 +523,7 @@
   </header>
 
   <div class="mode-switch" role="radiogroup" aria-label={t('typedModeLabel')}>
-    <label class:active={mode === 'text'}>
+    <label class={{ active: mode === 'text' }}>
       <input
         type="radio"
         name="typed-mode"
@@ -533,7 +533,7 @@
       />
       <span>{t('typedModeText')}</span>
     </label>
-    <label class:active={mode === 'pdf'}>
+    <label class={{ active: mode === 'pdf' }}>
       <input
         type="radio"
         name="typed-mode"
@@ -576,7 +576,7 @@
             {t('typedClear')}
           </button>
         </div>
-        <div class="source-box" class:break-marks={widerMode}>
+        <div class={['source-box', { 'break-marks': widerMode }]}>
           <textarea
             bind:this={sourceEl}
             bind:value={sourceText}
@@ -593,7 +593,7 @@
           {#if widerMode && sourceText.length > 0}
             <p class="legend">{t('typedSourceBreakLegend')}</p>
           {/if}
-          <p id="typed-counter" class="counter" class:over={tooLong}>
+          <p id="typed-counter" class={['counter', { over: tooLong }]}>
             {t('typedCounter', [String(trimmed.length), String(MAX_TYPED_CHARS)])}
           </p>
         </div>
@@ -706,10 +706,10 @@
         </div>
 
         <div
-          class="pdf-drop"
-          class:active={pdfDragActive}
-          class:busy={pdfBusy}
-          class:blocked={pdfChromeOnlyBlocked}
+          class={[
+            'pdf-drop',
+            { active: pdfDragActive, busy: pdfBusy, blocked: pdfChromeOnlyBlocked },
+          ]}
           role="group"
           aria-label={t('typedPdfDrop')}
           aria-busy={pdfBusy ? 'true' : 'false'}

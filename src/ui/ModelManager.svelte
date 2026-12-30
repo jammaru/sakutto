@@ -318,17 +318,22 @@
 
     <ul class="models">
       {#each models as id (id)}
-        {@const status = statuses[id]}
-        {@const state = status?.state ?? 'absent'}
-        {@const downloading = state === 'downloading'}
-        {@const verifying = state === 'verifying'}
-        {@const offerRecorded =
-          shouldOfferRecordedFolderModel(sharedFolder, id, state) && activeId !== id}
-        {@const deleteLabel = sharedFolderDelete ? t('modelDeleteSharedFolder') : t('modelDelete')}
-        {@const hasBrowserCopy =
-          state !== 'absent' || (sharedFolder?.opfsCopies?.includes(id) ?? false)}
-        {@const showDelete =
-          hasBrowserCopy && (!sharedFolderDelete || canDeleteBrowserCopy(sharedFolder, id))}
+        {const status = $derived(statuses[id])}
+        {const state = $derived(status?.state ?? 'absent')}
+        {const downloading = $derived(state === 'downloading')}
+        {const verifying = $derived(state === 'verifying')}
+        {const offerRecorded = $derived(
+          shouldOfferRecordedFolderModel(sharedFolder, id, state) && activeId !== id,
+        )}
+        {const deleteLabel = $derived(
+          sharedFolderDelete ? t('modelDeleteSharedFolder') : t('modelDelete'),
+        )}
+        {const hasBrowserCopy = $derived(
+          state !== 'absent' || (sharedFolder?.opfsCopies?.includes(id) ?? false),
+        )}
+        {const showDelete = $derived(
+          hasBrowserCopy && (!sharedFolderDelete || canDeleteBrowserCopy(sharedFolder, id)),
+        )}
         <li>
           <div class="summary">
             <div class="summary-head">
@@ -345,7 +350,7 @@
             </p>
           {/if}
           {#if status?.error}
-            {@const message = errorText(id, status.error)}
+            {const message = $derived(errorText(id, status.error))}
             {#if message}
               <p class="error" role="alert">{message}</p>
             {/if}
@@ -430,9 +435,9 @@
     {/if}
     <ul class="models">
       {#each ocrTiers as tier (tier)}
-        {@const status = ocrStatuses[tier]}
-        {@const state = status?.state ?? 'absent'}
-        {@const downloading = state === 'downloading' || state === 'verifying'}
+        {const status = $derived(ocrStatuses[tier])}
+        {const state = $derived(status?.state ?? 'absent')}
+        {const downloading = $derived(state === 'downloading' || state === 'verifying')}
         <li>
           <div class="summary">
             <div class="summary-head">
@@ -447,7 +452,7 @@
             <p class="muted">{formatByteSize(status.received)} / {formatByteSize(status.total)}</p>
           {/if}
           {#if status?.error}
-            {@const message = ocrErrorText(status.error)}
+            {const message = $derived(ocrErrorText(status.error))}
             {#if message}
               <p class="error" role="alert">{message}</p>
             {/if}

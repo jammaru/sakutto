@@ -687,7 +687,7 @@
           </div>
           <div class="group padded">
             {#if settings}
-              {@const current = settings}
+              {const current = $derived(settings)}
               <LocalServerSettings settings={current} onUpdate={updateSettings}>
                 {#snippet builtin()}
                   <div class="engine-rows">

@@ -968,7 +968,7 @@
         <h1>{t('extensionName')}</h1>
         {#if !folderNeedsPermission && !modelNeedsInstall && !gateOnly}
           <p class="status" aria-live="polite">
-            {#if engineTone !== 'none'}<span class="dot" class:warn={engineTone === 'warn'}
+            {#if engineTone !== 'none'}<span class={['dot', { warn: engineTone === 'warn' }]}
               ></span>{/if}{engineText}
           </p>
         {/if}
@@ -1051,7 +1051,7 @@
         {/if}
       </div>
     {:else}
-      <div class="body" class:unsettled={!layoutSettled} inert={!layoutSettled}>
+      <div class={['body', { unsettled: !layoutSettled }]} inert={!layoutSettled}>
         <!-- This page and this site: the one thing to do now, then how it reads here. -->
         <section class="card">
           {#if pdfUrl.length > 0}
@@ -1066,10 +1066,14 @@
             </button>
           {:else if pageReady || !pageKnown}
             <button
-              class="button hero"
-              class:secondary={translated}
-              class:busy={progress !== null}
-              class:waiting={!pageReady || !canStart}
+              class={[
+                'button hero',
+                {
+                  secondary: translated,
+                  busy: progress !== null,
+                  waiting: !pageReady || !canStart,
+                },
+              ]}
               type="button"
               aria-keyshortcuts={toggleKeys}
               aria-busy={!paused && view?.pending ? 'true' : 'false'}
