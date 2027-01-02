@@ -158,13 +158,13 @@
 </script>
 
 {#if visible}
-  <div class="restore" class:compact role="alert">
-    <p class:muted={compact}>{t('modelFolderPermissionNeeded')}</p>
+  <div class={['restore', { compact }]} role="alert">
+    <p class={{ muted: compact }}>{t('modelFolderPermissionNeeded')}</p>
     {#if presentHint}
-      <p class:muted={compact}>{t('modelFolderPermissionPresent')}</p>
+      <p class={{ muted: compact }}>{t('modelFolderPermissionPresent')}</p>
     {/if}
     {#if braveBrowser}
-      <p class:muted={compact}>{t('modelFolderBravePermissionHint')}</p>
+      <p class={{ muted: compact }}>{t('modelFolderBravePermissionHint')}</p>
     {/if}
     <button class="button" type="button" disabled={granting} onclick={() => void grantAccess()}>
       {t('modelFolderPermissionGrant')}

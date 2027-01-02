@@ -64,7 +64,7 @@
     <div class="break-scroll" style:transform="translateY(-{scrollTop}px)">
       <div class="break-mirror" style:width="{boxWidth}px">
         {#each segments as segment, index (index)}
-          {@const mark = markByLine.get(index)}
+          {const mark = $derived(markByLine.get(index))}
           <div class="mirror-line">
             {segment.text.length > 0 ? segment.text : '\u00a0'}
             {#if mark?.kind === 'mid-sentence'}
