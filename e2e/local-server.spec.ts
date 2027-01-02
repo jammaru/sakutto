@@ -405,11 +405,11 @@ test.describe('local server options', () => {
       await page.getByText('Local server (experimental)', { exact: true }).click();
 
       await expect(page.getByRole('button', { name: 'Use local server' })).toHaveCount(0);
-      await expect(
-        page.getByRole('alert').filter({
-          hasText: 'The browser did not grant access to this address.',
-        }),
-      ).toBeVisible();
+      const denied = page.getByRole('alert').filter({
+        hasText: 'The browser did not grant access to this address.',
+      });
+      await expect(denied).toBeVisible();
+      await expect(denied).toHaveCSS('margin', '0px 20px 12px');
       await expect(builtin).toBeChecked();
       await expect(local).not.toBeChecked();
       await expect(
